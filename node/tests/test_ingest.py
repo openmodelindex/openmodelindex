@@ -273,6 +273,33 @@ class Classification(Base):
         self.assertIn("alpha-1b", self.listing_keys()[0])
         self.assertNotIn(self.listing_keys()[0], self.queue())
 
+    def test_held_lead_is_queued_but_cannot_be_approved(self):
+        """A lead the source could not confirm (issue #3: gated, missing evidence) is shown to the operator
+        in the review queue, is never published, and cannot be approved."""
+        import types
+        from unittest import mock
+        fake = types.ModuleType("source_pirateface")
+        fake.fetch_fresh = lambda f: (b"leads", {"sha256": "ab" * 32}, True)
+        IA = G.imp()["IA"]
+        orig = IA.gather
+
+        def gather(ns, f, sel):
+            if ns.source == ["pirateface"]:
+                yield "reject", {"source": "pirateface", "id": "lab/model-x@0123abcd", "hold": True,
+                                 "reason": "gated: account and license acceptance required"}
+                return
+            yield from orig(ns, f, sel)
+        with mock.patch.dict(sys.modules, {"source_pirateface": fake}), mock.patch.object(IA, "gather", gather):
+            code, sm = self.run_ingest(sources=("pirateface",), auto=("6529", "pirateface"))
+        self.assertEqual(code, 0, sm["errors"])
+        e = self.queue()["lab/model-x@0123abcd"]
+        self.assertTrue(e["held"])
+        self.assertEqual([r["code"] for r in e["reasons"]], ["held"])
+        self.assertEqual(self.relay.store, {})
+        code, out = self.cli("approve", "lab/model-x@0123abcd")
+        self.assertNotEqual(code, 0)
+        self.assertIn("cannot be approved", out)
+
     def test_openface_never_auto_publishes(self):
         code, sm = self.run_ingest(auto=("6529", "openface"))
         self.assertEqual(code, 0, sm["errors"])

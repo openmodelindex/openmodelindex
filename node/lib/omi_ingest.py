@@ -907,6 +907,9 @@ class Ingest:
             ident = str(obj.get("id"))
             if deferred:
                 return Item(src, ident, "deferred", [_r("deferred", obj.get("reason", "")[:300])])
+            if obj.get("hold"):
+                # A lead the source could not confirm (gated, missing evidence): the operator decides.
+                return Item(src, ident, "review", [_r("held", str(obj.get("reason", ""))[:300])])
             return Item(src, ident, "rejected", rejected_reason=str(obj.get("reason", ""))[:500])
         rec = obj
         if rec.key in seen:
@@ -1058,6 +1061,16 @@ class Ingest:
         now = int(time.time())
         keep = set()
         for it in items:
+            if it.cls == "review" and it.rec is None and any(r["code"] == "held" for r in it.reasons):
+                # A lead held for missing evidence: listed for the operator, but there is no record to approve.
+                keep.add(it.key)
+                e = q.get(it.key) or {"first_seen": now}
+                e.update({"key": it.key, "id": short_id(it.key), "source": src, "class": "review", "held": True,
+                          "reasons": it.reasons, "identity": None, "title": it.key, "publisher": None,
+                          "license": None, "upstream": None, "revision": None, "last_seen": now,
+                          "run": self.summary["run_id"], "changes": None, "decision": None})
+                q[it.key] = e
+                continue
             if it.cls not in ("review", "new-eligible", "approved") or it.rec is None or it.key in self._staged:
                 continue
             keep.add(it.key)
@@ -1456,6 +1469,12 @@ def _decide(node, keys, decision, note=None):
                     bad += 1
                     continue
                 e = match[0]
+                if decision == "approved" and e.get("held"):
+                    print("omi ingest: %s cannot be approved: the source could not confirm it (%s)" % (
+                        CLI.safe(e["key"], 200), "; ".join(CLI.safe(r.get("text", ""), 200) for r in e.get("reasons", []))),
+                        file=sys.stderr)
+                    bad += 1
+                    continue
                 state["decisions"][e["key"]] = {"decision": decision, "identity": e.get("identity"),
                                                 "note": " ".join((note or "").split())[:500] or None,
                                                 "at": int(time.time())}
