@@ -22,10 +22,10 @@
 <tr><td>Peering over <code>wss://</code> through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning</td><td>Tested locally by <code>deploy/test-local-topology.sh</code> with 20,000 synthetic events (42 of 42 checks passed at commits 5ec6dcb, a60f891, c1fd564 and e480e12; the search page check used the release's own omi-web from a60f891 on)</td></tr>
 <tr><td><code>deploy/backup.sh</code>, restore into a fresh node, <code>deploy/healthcheck.sh</code></td><td>Tested locally</td></tr>
 <tr><td>Release layout, <code>deploy/upgrade.sh</code> upgrade, <code>--rollback</code>, no-op re-upgrade</td><td>Tested locally without systemd (<code>--no-systemd</code>)</td></tr>
-<tr><td><code>deploy/bootstrap.sh</code> (apt, omi user, hardened system units, Caddy apt repo, ufw, swap)</td><td><strong>Not run yet.</strong> Needs Linux with systemd. A CI job that runs it as root on Ubuntu 24.04 runners is drafted for Agent 1</td></tr>
-<tr><td>systemd hardening options in <code>deploy/systemd/*.service</code></td><td><strong>Not run yet</strong> (same CI job)</td></tr>
-<tr><td>Root never follows links planted by the omi user (<code>deploy/test-root-safety.sh</code>)</td><td><strong>Not run yet</strong> (needs root on Linux; in the drafted CI job)</td></tr>
-<tr><td><code>node/Dockerfile</code> and <code>deploy/container-entrypoint.sh</code></td><td><strong>Not run yet</strong> (no Docker locally; CI job drafted)</td></tr>
+<tr><td><code>deploy/bootstrap.sh</code> (apt, omi user, hardened system units, Caddy apt repo, ufw, swap)</td><td>Tested in CI as root on Ubuntu 24.04 amd64 and arm64 throwaway runners, run twice (run 49007663627, green)</td></tr>
+<tr><td>systemd hardening options in <code>deploy/systemd/*.service</code></td><td>Tested in the same CI job, with upgrade and rollback under systemd</td></tr>
+<tr><td>Root never follows links planted by the omi user (<code>deploy/test-root-safety.sh</code>)</td><td>Tested in the same CI job (0 failures)</td></tr>
+<tr><td><code>node/Dockerfile</code>, <code>deploy/container-entrypoint.sh</code>, <code>deploy/compose/docker-compose.yml</code></td><td>Tested in CI on amd64 and arm64 (compose test 21/21 incl. two stacks peering over wss, run 49006501998); release dry run green, nothing pushed. Image not yet bit-for-bit reproducible: only the strfry binary differs between builds</td></tr>
 <tr><td>Search page behind Caddy (<code>omi serve</code> on loopback, route <code>/</code>, search query)</td><td>Tested locally with the release's own installed <code>omi-web</code> (installed by <code>node/install.sh</code>)</td></tr>
 <tr><td>Hosting price comparison</td><td>Read from public pricing pages on 2026-12-12; nothing purchased</td></tr>
 </table>
@@ -131,8 +131,10 @@ STRFRY_BINARY=... NAK_BINARY=... sh deploy/test-local-topology.sh</code></pre>
 </table>
 <p>Every listed plan is enough for the pilot (bandwidth needs are tiny: a full bootstrap of 100,000 events is a few hundred MB). 1 vCPU plans work but the strfry build takes longer.</p>
 <p>Example: OVHcloud VPS-1 ($4.54) + Hetzner CPX22 (about $19) + DigitalOcean 2 GB ($18) is about $42 per month for three nodes, plus a domain per operator (typically $10 to $20 per year). A cheaper mix (OVHcloud, Akamai 2 GB, Vultr 2 GB) is about $27 per month.</p>
+<h2 id="simplest-option-docker-compose">Simplest option: Docker Compose</h2>
+<p>One node on any Docker host, including the first public node: <a href="run-a-node.html">docs/run-a-node.md</a> and <a href="hostinger.html">docs/hostinger.md</a>. The rest of this page is the systemd install without Docker.</p>
 <h2 id="checklist">Checklist</h2>
-<ul><li>[ ] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)</li><li>[ ] release tag created on a commit with green CI</li><li>[ ] three operators, providers, DNS names, SSH keys decided</li><li>[ ] DNS A/AAAA records point at each server</li><li>[ ] bootstrap.sh run on each node with the other two as peers</li><li>[ ] healthcheck.sh exits 0 on all three (after the first sync round)</li><li>[ ] each operator copies a snapshot off-host</li><li>[ ] provider firewall (if any) allows 22, 80, 443 only</li></ul>
+<ul><li>[x] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)</li><li>[ ] release tag created on a commit with green CI</li><li>[ ] three operators, providers, DNS names, SSH keys decided</li><li>[ ] DNS A/AAAA records point at each server</li><li>[ ] bootstrap.sh run on each node with the other two as peers</li><li>[ ] healthcheck.sh exits 0 on all three (after the first sync round)</li><li>[ ] each operator copies a snapshot off-host</li><li>[ ] provider firewall (if any) allows 22, 80, 443 only</li></ul>
 </main>
 <footer>
 <p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">DEPLOYMENT.md</a> by docs/build-site.py. Pilot draft 0.2.

@@ -33,7 +33,17 @@ Verified by actual runs (macOS unless noted):
   are byte-identical; the published release imports into a fresh node (27/27).
 - All unit tests pass; web tests against a real relay pass.
 
+CI on the final commits (Agent 1): linux, compose (21/21 including two stacks peering over wss),
+server setup scripts (bootstrap twice, hardening, root safety, upgrade and rollback under systemd,
+topology 43/43) and the release dry run are green on amd64 and arm64. Every workflow action is
+pinned to a full commit SHA, with Dependabot to update them.
+
 Not verified, and why:
+
+- **Bit-for-bit reproducible image.** Two builds of the same commit differ only in the strfry
+  binary (likely GCC link-time optimization). Base and package layers match. Next to try:
+  `-flto-partition=one` or building strfry without LTO. Release checksums and digests are still
+  exact for what was published; this only means a second party cannot yet rebuild the same bytes.
 
 - **The Hostinger screens.** Needs a Hostinger account and VPS. The link follows Hostinger's
   documented format; whether Docker Manager lets you set environment variables before the first

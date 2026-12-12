@@ -13,10 +13,10 @@ operator on a different provider. No node is privileged: every node peers with t
 | Peering over `wss://` through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning | Tested locally by `deploy/test-local-topology.sh` with 20,000 synthetic events (42 of 42 checks passed at commits 5ec6dcb, a60f891, c1fd564 and e480e12; the search page check used the release's own omi-web from a60f891 on) |
 | `deploy/backup.sh`, restore into a fresh node, `deploy/healthcheck.sh` | Tested locally |
 | Release layout, `deploy/upgrade.sh` upgrade, `--rollback`, no-op re-upgrade | Tested locally without systemd (`--no-systemd`) |
-| `deploy/bootstrap.sh` (apt, omi user, hardened system units, Caddy apt repo, ufw, swap) | **Not run yet.** Needs Linux with systemd. A CI job that runs it as root on Ubuntu 24.04 runners is drafted for Agent 1 |
-| systemd hardening options in `deploy/systemd/*.service` | **Not run yet** (same CI job) |
-| Root never follows links planted by the omi user (`deploy/test-root-safety.sh`) | **Not run yet** (needs root on Linux; in the drafted CI job) |
-| `node/Dockerfile` and `deploy/container-entrypoint.sh` | **Not run yet** (no Docker locally; CI job drafted) |
+| `deploy/bootstrap.sh` (apt, omi user, hardened system units, Caddy apt repo, ufw, swap) | Tested in CI as root on Ubuntu 24.04 amd64 and arm64 throwaway runners, run twice (run 49007663627, green) |
+| systemd hardening options in `deploy/systemd/*.service` | Tested in the same CI job, with upgrade and rollback under systemd |
+| Root never follows links planted by the omi user (`deploy/test-root-safety.sh`) | Tested in the same CI job (0 failures) |
+| `node/Dockerfile`, `deploy/container-entrypoint.sh`, `deploy/compose/docker-compose.yml` | Tested in CI on amd64 and arm64 (compose test 21/21 incl. two stacks peering over wss, run 49006501998); release dry run green, nothing pushed. Image not yet bit-for-bit reproducible: only the strfry binary differs between builds |
 | Search page behind Caddy (`omi serve` on loopback, route `/`, search query) | Tested locally with the release's own installed `omi-web` (installed by `node/install.sh`) |
 | Hosting price comparison | Read from public pricing pages on 2026-12-12; nothing purchased |
 
@@ -231,9 +231,14 @@ Example: OVHcloud VPS-1 ($4.54) + Hetzner CPX22 (about $19) + DigitalOcean 2 GB 
 $42 per month for three nodes, plus a domain per operator (typically $10 to $20 per year).
 A cheaper mix (OVHcloud, Akamai 2 GB, Vultr 2 GB) is about $27 per month.
 
+## Simplest option: Docker Compose
+
+One node on any Docker host, including the first public node: [docs/run-a-node.md](docs/run-a-node.md)
+and [docs/hostinger.md](docs/hostinger.md). The rest of this page is the systemd install without Docker.
+
 ## Checklist
 
-- [ ] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)
+- [x] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)
 - [ ] release tag created on a commit with green CI
 - [ ] three operators, providers, DNS names, SSH keys decided
 - [ ] DNS A/AAAA records point at each server

@@ -51,6 +51,11 @@ update_mirror() {
   else
     git -c safe.directory='*' --git-dir="$OMI_ROOT/repo.git" fetch --quiet --prune --tags "$OMI_REPO_URL" '+refs/heads/*:refs/heads/*'
   fi
+  # The mirror decides what code root installs: root-owned and writable by root only, whatever
+  # the umask or default ACLs of the host (CI runners showed drwxrwxrwx+).
+  chown -R root:root "$OMI_ROOT/repo.git" 2>/dev/null || true
+  setfacl -R -b "$OMI_ROOT/repo.git" 2>/dev/null || true
+  chmod -R go-w "$OMI_ROOT/repo.git"
 }
 
 resolve_ref() {  # prints the full commit hash of a tag, branch or commit
