@@ -132,10 +132,14 @@ else
   # The Makefile lists sources with `find`, whose order follows the file system and changed the
   # link order (and so the code layout) between two otherwise identical builds can change; pass the same
   # list sorted.
+  # The bundled uWebSockets library is built first on its own, because command-line variables
+  # (SRCS) would also override its sub-make's variables.
   if [ "$OS" = linux ]; then SEED_FLAGS='-frandom-seed=$@'; else SEED_FLAGS=""; fi
+  strfry_make() { if [ -n "$SEED_FLAGS" ]; then make -j"$JOBS" XCXXFLAGS="$SEED_FLAGS" "$@"; else make -j"$JOBS" "$@"; fi; }
   ( cd "$DIR" && make setup-golpe \
+    && strfry_make golpe/external/uWebSockets/libuWS.a \
     && SRCS_SORTED="golpe/logging.cpp build/main.cpp $(golpe/if-feature.pl config build/config.cpp) $(find src/ -name '*.cpp' -type f | LC_ALL=C sort | tr '\n' ' ')" \
-    && if [ -n "$SEED_FLAGS" ]; then make -j"$JOBS" SRCS="$SRCS_SORTED" XCXXFLAGS="$SEED_FLAGS"; else make -j"$JOBS" SRCS="$SRCS_SORTED"; fi ) \
+    && strfry_make SRCS="$SRCS_SORTED" ) \
     > "$PREFIX/src/strfry-build.log" 2>&1 \
     || { tail -n 15 "$PREFIX/src/strfry-build.log" >&2
          fail "strfry build failed; install the build dependencies (see the top of install.sh), try --jobs 1 on machines with little memory, and see $PREFIX/src/strfry-build.log"; }
