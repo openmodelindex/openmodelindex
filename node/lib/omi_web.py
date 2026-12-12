@@ -58,6 +58,7 @@ SNAPSHOT_NAME = re.compile(r"^omi-snapshot-[0-9]{8}T[0-9]{6}Z(\.jsonl|\.jsonl\.g
 DEFAULTS = {
     "name": "omi-node",
     "title": "Open Model Index node",
+    "wordmark": "",
     # {omi} becomes a link to docs_url named "Open Model Index". Without it, the page adds
     # "Powered by Open Model Index" after the tagline.
     "tagline": "Search open-weight AI models that may be freely redistributed, powered by {omi}.",
@@ -1035,7 +1036,7 @@ class Pages:
 <body class="theme-{theme}">
 <a class="skip" href="#main">Skip to content</a>
 <header>
-<div class="masthead"><a class="brand" href="/">{site}</a> <span class="tagline">{tagline}</span></div>
+<div class="masthead"><a class="brand" href="/">{brand}</a> <span class="tagline">{tagline}</span></div>
 <nav aria-label="Main">{nav}</nav>
 <form class="searchbar" role="search" action="/search" method="get">
 <label for="q">Search listings</label>
@@ -1054,6 +1055,8 @@ class Pages:
 </body>
 </html>
 """.format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=self.tagline(), maxq=MAX_QUERY,
+           brand=('<img class="wordmark" src="/static/piraitebay-wordmark.svg" alt="%s" width="1041" height="252">' % h(c["title"]))
+           if c.get("wordmark") == "piraitebay" and c["theme"] == "pirate" else h(c["title"]),
            q=h(q), notice=notice, body=body, footer=self.with_omi(c["footer"]), name=h(c["name"]), nav=self.nav(current),
            source=h(c["source_url"] or DEFAULTS["source_url"]),
            support=' <a href="/support">Support this node</a>.' if c.get("donations") else "")
@@ -1617,7 +1620,8 @@ class App:
         self.pages = Pages(cfg, projection)
         self.static = {}
         web_dir = web_dir or find_web_dir()
-        for name, ctype in (("style.css", "text/css; charset=utf-8"), ("copy.js", "text/javascript; charset=utf-8")):
+        for name, ctype in (("style.css", "text/css; charset=utf-8"), ("copy.js", "text/javascript; charset=utf-8"),
+                            ("piraitebay-wordmark.svg", "image/svg+xml")):
             data = b""
             if web_dir:
                 try:
