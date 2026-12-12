@@ -10,7 +10,7 @@ operator on a different provider. No node is privileged: every node peers with t
 |---|---|
 | Caddyfile routing (WebSocket and NIP-11 to strfry, everything else to the search page, 503 fallback, HTTP to HTTPS redirect) | Tested locally (macOS, Caddy 2.11.9, `tls internal`) |
 | nginx alternative (`deploy/nginx/omi.conf`) | Tested locally (nginx 1.31, `nginx -t`, NIP-11, wss sync) |
-| Peering over `wss://` through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning | Tested locally by `deploy/test-local-topology.sh` with 20,000 synthetic events (42 of 42 checks passed at commit 5ec6dcb) |
+| Peering over `wss://` through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning | Tested locally by `deploy/test-local-topology.sh` with 20,000 synthetic events (42 of 42 checks passed at commits 5ec6dcb, a60f891, c1fd564 and e480e12; the search page check used the release's own omi-web from a60f891 on) |
 | `deploy/backup.sh`, restore into a fresh node, `deploy/healthcheck.sh` | Tested locally |
 | Release layout, `deploy/upgrade.sh` upgrade, `--rollback`, no-op re-upgrade | Tested locally without systemd (`--no-systemd`) |
 | `deploy/bootstrap.sh` (apt, omi user, hardened system units, Caddy apt repo, ufw, swap) | **Not run yet.** Needs Linux with systemd. A CI job that runs it as root on Ubuntu 24.04 runners is drafted for Agent 1 |
