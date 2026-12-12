@@ -1,51 +1,54 @@
-# OMI protocol — design draft 0.1
+# OMI interoperability profile — pilot draft 0.2
 
-Status: proposed; not yet a stable wire standard. Normative language here describes the intended pilot behavior. Resolve open issues in ROADMAP.md before freezing a public version.
+Status: selected for implementation, not a stable public wire standard. This supersedes draft 0.1; earlier research fixtures remain experimental. See SCHEMA.md and OPERATOR-PROFILE.md for the pilot record and node requirements. MUST denotes a pilot conformance requirement.
 
-## Existing standards first
+## Reuse existing standards
 
-- Nostr [NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md): immutable event envelope, SHA-256 event IDs, BIP-340 Schnorr signatures, WebSocket messages and filters.
-- [NIP-77](https://github.com/nostr-protocol/nips/blob/master/77.md): Negentropy set reconciliation.
-- [NIP-11](https://github.com/nostr-protocol/nips/blob/master/11.md): relay capability discovery.
-- [NIP-94](https://github.com/nostr-protocol/nips/blob/master/94.md): related file metadata vocabulary. Evaluate interoperability for single-file listings; OMI needs release-level, multi-file and attestation semantics, so do not assume NIP-94 is sufficient.
-- BitTorrent [BEP 3](https://www.bittorrent.org/beps/bep_0003.html), [BEP 5](https://www.bittorrent.org/beps/bep_0005.html), [BEP 9](https://www.bittorrent.org/beps/bep_0009.html), [BEP 52](https://www.bittorrent.org/beps/bep_0052.html): torrent metadata, DHT, magnets, v2 and hybrid torrents.
+- Nostr [NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md): signed persistent events, event IDs, BIP-340 signatures, filters and WebSocket transport.
+- [NIP-77](https://github.com/nostr-protocol/nips/blob/master/77.md): Negentropy reconciliation; use existing implementations.
+- [NIP-35](https://github.com/nostr-protocol/nips/blob/master/35.md): torrent listings with a v1 infohash. OMI adds a model-specific tag profile.
+- [NIP-32](https://github.com/nostr-protocol/nips/blob/master/32.md): signed labels for independent attestations and author withdrawals.
+- [NIP-11](https://github.com/nostr-protocol/nips/blob/master/11.md): relay capability documents.
+- BitTorrent BEP [3](https://www.bittorrent.org/beps/bep_0003.html), [5](https://www.bittorrent.org/beps/bep_0005.html), [9](https://www.bittorrent.org/beps/bep_0009.html), [52](https://www.bittorrent.org/beps/bep_0052.html); [IPFS CID and addressing standards](https://docs.ipfs.tech/how-to/address-ipfs-on-web/); [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) for new canonical JSON manifests.
 
-Use mature libraries; do not implement cryptography, BitTorrent or Negentropy from scratch. Pin compatible upstream revisions and document them before release.
+OMI defines metadata and operator behavior, not new cryptography, consensus, networking, storage or file distribution. Pin upstream versions and preserve their licenses. The initial package uses unmodified strfry (LMDB) and existing signing/sync tooling. Other implementations MUST pass the same conformance tests. Khatru is a candidate, not certified.
 
 ## Roles and topology
 
-A full node consists of a persistent event store, a Nostr-compatible relay endpoint, a replication client and a derived search index. These can be one process or separate components. A node can initiate outbound sync or accept incoming sync. A read-only mirror may participate without accepting new public submissions.
+A full node provides durable event storage, a relay endpoint, a means of initiating bidirectional reconciliation with configured peers, and local search (CLI is sufficient for pilot). The components may be separate processes. Read-only mirrors may contribute to replication without accepting public submissions. Search indexes are rebuildable projections; do not introduce a second authoritative database.
 
-An operator supplies one or more peer WebSocket URLs. Nodes may join any reachable compatible peer; no hardcoded seed is necessary. Initial pilot peer configuration is manual. Later, optional peer advertisements may be exchanged; they are untrusted hints, not authority. NIP-65 describes user relay preferences rather than a complete peer discovery mechanism. Evaluate reuse before adding any OMI-specific discovery event.
+Operators supply peer WebSocket URLs. A node can bootstrap from any compatible reachable peer or independently obtained snapshot. No default peer, OMI domain, central registry, account, blockchain or third-party service is mandatory. Peer configuration is manual in this pilot; later evaluate NIP-66 relay advertisements as untrusted optional hints. Never automatically connect to arbitrary advertised URLs. This avoids creating a new discovery protocol prematurely.
 
-At least one reachable peer or an independently obtained snapshot is required for bootstrap. Network partitions, blocked hosts, lost peer addresses and deliberate filtering may prevent global convergence.
+A disconnected network cannot discover unknown peers by magic. Retention, independent operators, addresses, and reachable connections are necessary. Partitions or divergent local policies can produce different catalogs.
 
-## Event validation and storage
+## Signed event storage and admission
 
-See SCHEMA.md for the proposed OMI event profile. Verify NIP-01 event ID and signature over the original serialized fields, validate schema and size, and apply the operator's admission policy before persisting. Never re-sign remote events. Store originals without modification and deduplicate by event ID. Receiving the same event twice is harmless.
+Store original NIP-01 events and deduplicate by event ID. Verify the event ID and signature, structural and OMI schema validity, resource limits and local admission policy on EVERY ingestion path, including sync, local submission and snapshot import. Never re-sign remote events. Do not treat a valid signature as evidence of authenticity of the model.
 
-Use regular persistent events, not replaceable or ephemeral events. Corrections, attestations and withdrawals are new signed events. A withdrawal is a statement by its author, not a command to delete data from other nodes. An operator can remove or suppress local records as required; no global delete primitive exists.
+Use only persistent regular events within the selected profile. Refuse NIP-09 deletion requests and NIP-40 expiration tags at OMI relay admission; there is no protocol-wide erase or expiry. Author withdrawals, corrections and third-party warnings are new events. An operator may remove locally held records or suppress them. Configure rejection policy as needed to prevent automatic re-admission. No node can force another to retain or remove an event.
 
-Search visibility and willingness to accept/relay are separate policies. Nodes need not preserve material they choose not to store. Do not claim that every node has the same catalog. Two connected nodes with compatible policies should eventually contain the same admitted events.
+Relay admission, relay/export disclosure and search presentation are distinct policies. The reference node accepts and serves only its OMI catalog; document any additional restrictions and apply them consistently. Nodes may legitimately differ. Eventual convergence is expected between connected nodes with compatible admission/disclosure policies, not among all nodes globally.
 
 ## Bidirectional synchronization
 
-Use NIP-01 EVENT, REQ, EOSE, OK and CLOSE messages for event transport. A relay's OK acceptance is not proof of availability elsewhere. Use NIP-77 NEG-OPEN/NEG-MSG/NEG-CLOSE to determine missing IDs in both directions, then fetch missing events by ID and push locally held events using NIP-01. Verify all received events independently. Track rejected events per peer and avoid tight retry loops; refresh rejection state after policy changes.
+Use NIP-77 to learn event IDs missing on each side and NIP-01 EVENT/REQ to exchange the original signed objects. Both peers can contribute records. Use the same profile filters on both sides; in a dedicated OMI-only database a complete full-database sync is permitted. A successful reconciliation of IDs alone is not proof that event transfer or admission completed.
 
-For the first small pilot a complete event exchange is acceptable if the chosen relay exposes complete matching sets without truncation; implement NIP-77 before the public release. Never treat EOSE alone as proof a limited query returned the entire index. No exclusive timestamp cursor: old, delayed and same-second events must converge. Repeat reconciliation periodically with backoff, bounded concurrency and jitter, and after reconnection. New events arriving during a session are recovered in subsequent sessions.
+A relay MUST reconcile the complete matching set or explicitly fail (NEG-ERR or an observable session failure). Silent truncation is nonconformant. A client MUST report partial/incomplete transfer or rejected events distinctly from successful synchronization and retry transient failures with backoff. Do not advance a checkpoint on partial success. If resource limits prevent complete filtered reconciliation, use disjoint, exhaustive supported filters or a validated snapshot, then reconcile; never silently discard old events. Do not rely on timestamp-only pagination for completeness (same-second collisions).
 
-Advertise NIP-77 support via NIP-11 when implemented. Prefer WSS for public peers and normal TLS certificate validation; local test environments may use WS. The signing key identifies an event author, not the relay operator or a legal identity.
+Run periodic bidirectional sync with configurable peer list, bounded time/concurrency, jitter, failure backoff and diagnostics. Use existing strfry sync --dir both initially; test handling of its actual exit statuses and transfer outcomes. Persistent policy disagreement should not trigger tight retry loops. Avoid new custom reconciliation code; add rejected-ID suppression only if measured need and existing tooling cannot address it. New records during sync are caught in subsequent rounds. Optional live router may be added after scheduled sync works.
+
+Public peer connections use WSS and normal TLS validation. Local isolated testing may use WS. NIP-11 should advertise actual supported NIPs; do not claim conformance solely from a capability document.
 
 ## Portable recovery
 
-Export the accepted original event objects as UTF-8 NDJSON (one NIP-01 event per line), without private keys, operator configuration, access logs or derived indexes. An optional separate manifest records export format version, event count, byte length and SHA-256 of the exact uncompressed file. A gzip-compressed copy may be offered. Snapshot publishers may sign a manifest, but importers must independently validate each event and apply local policy. A snapshot digest detects corruption, not completeness or authenticity by itself.
+Export exact original event objects as UTF-8 JSONL/NDJSON (one per line). Include a separate manifest with format version, profile marker, event count, uncompressed byte length and SHA-256 of exact snapshot bytes. Optionally compress with gzip and sign manifest using existing tools. No secrets, logs, local settings or derived search indexes. Snapshots contain metadata only.
 
-Import is streaming and idempotent. Rebuild search indexes locally. Snapshots can be copied over HTTPS, local files, removable media or independent torrents. No particular snapshot origin is authoritative. A newly restored node can reconcile missing events from any compatible peer. A snapshot contains metadata only, never model weights.
+Import MUST validate the snapshot integrity (if a manifest is supplied), each event's ID/signature, schema and local policy before insertion. Native bulk import that bypasses admission MUST NOT receive unvalidated input. Use normal verified admission or a verified, policy-filtered offline staging path with equivalent behavior. Report invalid/rejected lines and outcomes; no silent partial restore. Bound input and decompression, allow streaming, and make repeated imports idempotent. Rebuild search projections locally.
 
-## Operational security
+Snapshots may be published independently over HTTPS, BitTorrent, IPFS or removable media. No specific origin is trusted or mandatory. Digest/signature checks do not establish completeness or provenance of every claim. A restored node reconciles later events with any compatible peer.
 
-Default public search to read-only access; model submission and signing can use a local CLI or separately enabled endpoint. Allow peer event intake without an account; apply limits by size, connection, rate and local resource budget. No private key is sent to another node. Bound decompression, parsing, database growth, reconciliation sessions and export requests. Do not evaluate submitted code, fetch arbitrary URLs, render raw HTML or automatically download model files. Public deployments require TLS, secure key storage, least privilege, backups, and explicit peer configuration. Guard outbound peer connections against SSRF and private-network access unless the operator explicitly configures a local peer. Treat peer announcements as untrusted.
+## Operational requirements and release gates
 
-## Open decisions
+OPERATOR-PROFILE.md defines mandatory operational constraints. SCHEMA.md defines the draft pilot event kinds and their limitations. Do not send provisional events to unrelated public relays. Public interoperability is gated on resolving kind/identifier allocation, independent-host TLS testing, safe import and full-set reconciliation. Existing upstream NIPs are drafts; pin versions for reproducibility.
 
-Event kind allocation and upstream coordination; minimal relay/library selection; exact OMI discovery extension (if any); policy interoperability; signed snapshot manifests; resource limits and version negotiation. No new global service should be introduced to resolve these questions.
+Research basis: research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md, research/CLAUDE-ASSESSMENT.md, research/CLAUDE-PROPOSAL.md and research/CLAUDE-TESTS.md. Local experiments support the design but do not certify this revised profile or production readiness.
