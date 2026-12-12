@@ -1,0 +1,603 @@
+"""Shared code for the OMI archive importers (Python 3.8+ standard library only).
+
+The importers read public metadata published by model archives and upstream
+hosts, and write UNSIGNED OMI 0.2 event templates (JSONL) for `omi publish`.
+They never download model weights. See README.md in this directory.
+
+Main pieces:
+- Fetcher: polite HTTPS fetches with an on-disk cache and rate limiting.
+- Record: one package description in neutral form, built by a source module.
+- build_listing(): Record -> listing template that fits the event limits.
+- fingerprint(), State: deduplication against earlier runs and a node.
+"""
+
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import omi_validate as V  # noqa: E402
+
+IMPORTER = "omi-import-archive"
+IMPORTER_VERSION = "0.1.0"
+USER_AGENT = "%s/%s (+https://github.com/openmodelindex/openmodelindex; metadata only)" % (IMPORTER, IMPORTER_VERSION)
+
+# Room left for id, pubkey, sig, created_at and JSON punctuation added at signing.
+SIGNING_OVERHEAD = 400
+TEMPLATE_BYTES = V.LIMITS["event_bytes"] - SIGNING_OVERHEAD
+TEMPLATE_TAGS = V.LIMITS["tags"]
+
+HEX40 = re.compile(r"^[0-9a-f]{40}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HF_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
+
+
+class ImportError_(Exception):
+    """A record cannot be converted; the message is the rejection reason."""
+
+
+def log(*parts):
+    print(*parts, file=sys.stderr)
+
+
+# ---------------------------------------------------------------- canonical JSON
+
+def canonical_json(obj):
+    """RFC 8785 (JCS) serialization for the value types the importer produces.
+
+    Inputs are dicts with ASCII keys, lists, strings, booleans, None and
+    integers (no floats), for which sorted keys plus compact separators and
+    UTF-8 output give the JCS form.
+    """
+    def check(v):
+        if isinstance(v, float):
+            raise ValueError("floats are not used in importer manifests")
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if not isinstance(k, str) or not k.isascii():
+                    raise ValueError("manifest keys must be ASCII strings")
+                check(x)
+        elif isinstance(v, list):
+            for x in v:
+                check(x)
+    check(obj)
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def compact(ev):
+    return json.dumps(ev, ensure_ascii=False, separators=(",", ":"))
+
+
+def sha256_hex(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+# ---------------------------------------------------------------- fetching
+
+class Fetcher:
+    """HTTPS GET with a cache directory and a minimum interval per host.
+
+    Cached bodies live in CACHE/<host>/<sha256(url)[:24]>.body with a .meta
+    JSON file (url, fetched_at, sha256, bytes). offline=True serves only
+    from the cache. Refuses non-https URLs and bodies over max_bytes.
+    """
+
+    def __init__(self, cache_dir, min_interval=1.0, offline=False, max_bytes=64 * 1024 * 1024,
+                 timeout=60, retries=4, refresh=False):
+        self.cache_dir = cache_dir
+        self.min_interval = min_interval
+        self.offline = offline
+        self.max_bytes = max_bytes
+        self.timeout = timeout
+        self.retries = retries
+        self.refresh = refresh
+        self._last = {}
+        self.requests = 0
+        self.cache_hits = 0
+
+    def _paths(self, url):
+        host = urllib.parse.urlsplit(url).hostname or "unknown"
+        h = sha256_hex(url.encode("utf-8"))[:24]
+        d = os.path.join(self.cache_dir, re.sub(r"[^a-z0-9.-]", "_", host.lower()))
+        return d, os.path.join(d, h + ".body"), os.path.join(d, h + ".meta")
+
+    def cached_meta(self, url):
+        _, body, meta = self._paths(url)
+        if os.path.exists(body) and os.path.exists(meta):
+            with open(meta, encoding="utf-8") as fh:
+                return json.load(fh)
+        return None
+
+    def get(self, url, max_bytes=None):
+        """Return the response body (bytes). Raises ImportError_ on failure."""
+        why = V.check_https(url)
+        if why:
+            raise ImportError_("refusing URL %s: %s" % (url[:120], why))
+        limit = max_bytes or self.max_bytes
+        d, body, meta = self._paths(url)
+        if os.path.exists(body) and os.path.exists(meta) and not self.refresh:
+            self.cache_hits += 1
+            with open(body, "rb") as fh:
+                return fh.read()
+        if self.offline:
+            raise ImportError_("not in cache (offline): %s" % url)
+        host = urllib.parse.urlsplit(url).hostname
+        delay = 0.0
+        for attempt in range(self.retries + 1):
+            wait = self._last.get(host, 0) + self.min_interval - time.monotonic()
+            if max(wait, delay) > 0:
+                time.sleep(max(wait, delay))
+            self._last[host] = time.monotonic()
+            self.requests += 1
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    declared = resp.headers.get("Content-Length")
+                    if declared and declared.isdigit() and int(declared) > limit:
+                        raise ImportError_("response too large (%s bytes > %d): %s" % (declared, limit, url))
+                    data = resp.read(limit + 1)
+                    if len(data) > limit:
+                        raise ImportError_("response exceeds %d bytes: %s" % (limit, url))
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (429, 500, 502, 503, 504) and attempt < self.retries:
+                    ra = e.headers.get("Retry-After", "") if e.headers else ""
+                    delay = min(float(ra), 120.0) if ra.isdigit() else min(2.0 * (2 ** attempt), 60.0)
+                    log("  HTTP %d for %s, retrying in %.0fs" % (e.code, url, delay))
+                    continue
+                raise ImportError_("HTTP %d for %s" % (e.code, url))
+            except (urllib.error.URLError, OSError) as e:
+                if attempt < self.retries:
+                    delay = min(2.0 * (2 ** attempt), 60.0)
+                    continue
+                raise ImportError_("fetch failed for %s: %s" % (url, e))
+        os.makedirs(d, exist_ok=True)
+        tmp = body + ".tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, body)
+        info = {"url": url, "fetched_at": int(time.time()), "sha256": sha256_hex(data), "bytes": len(data)}
+        with open(meta + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(info, fh, indent=1, sort_keys=True)
+        os.replace(meta + ".tmp", meta)
+        return data
+
+    def get_json(self, url, max_bytes=None):
+        data = self.get(url, max_bytes)
+        try:
+            return json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as e:
+            raise ImportError_("invalid JSON from %s: %s" % (url, e))
+
+
+# ---------------------------------------------------------------- licenses
+
+# Hugging Face license ids (lowercase) to SPDX identifiers. Anything not listed
+# becomes LicenseRef-hf-<id> and is never treated as permissive.
+HF_TO_SPDX = {
+    "apache-2.0": "Apache-2.0", "mit": "MIT", "bsd-2-clause": "BSD-2-Clause", "bsd-3-clause": "BSD-3-Clause",
+    "bsd-3-clause-clear": "BSD-3-Clause-Clear", "isc": "ISC", "unlicense": "Unlicense", "cc0-1.0": "CC0-1.0",
+    "cc-by-4.0": "CC-BY-4.0", "cc-by-3.0": "CC-BY-3.0", "cc-by-sa-4.0": "CC-BY-SA-4.0", "cc-by-sa-3.0": "CC-BY-SA-3.0",
+    "cc-by-nc-4.0": "CC-BY-NC-4.0", "cc-by-nc-sa-4.0": "CC-BY-NC-SA-4.0", "cc-by-nc-nd-4.0": "CC-BY-NC-ND-4.0",
+    "cc-by-nc-2.0": "CC-BY-NC-2.0", "cc-by-nd-4.0": "CC-BY-ND-4.0", "odc-by": "ODC-By-1.0", "odbl": "ODbL-1.0",
+    "pddl": "PDDL-1.0", "cdla-sharing-1.0": "CDLA-Sharing-1.0", "cdla-permissive-2.0": "CDLA-Permissive-2.0",
+    "mpl-2.0": "MPL-2.0", "lgpl-3.0": "LGPL-3.0-only", "gpl-3.0": "GPL-3.0-only", "agpl-3.0": "AGPL-3.0-only",
+    "gpl-2.0": "GPL-2.0-only", "artistic-2.0": "Artistic-2.0", "bsl-1.0": "BSL-1.0", "zlib": "Zlib",
+    "wtfpl": "WTFPL", "creativeml-openrail-m": "CreativeML-OpenRAIL-M",
+}
+
+# Licenses under which redistribution of weights needs only the notices that
+# travel with the files. Used to choose the initial dataset; never written as
+# a claim of permission.
+PERMISSIVE = {"Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "BSD-3-Clause-Clear", "ISC", "Unlicense",
+              "CC0-1.0", "CC-BY-4.0", "Zlib", "BSL-1.0"}
+
+SPDX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$")
+
+
+def license_from_hf(value):
+    """Map a Hugging Face license field to (expression, known_spdx: bool) or None if absent/unknown."""
+    if isinstance(value, list):
+        value = value[0] if len(value) == 1 else ",".join(str(v) for v in value)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    v = value.strip().lower()
+    if v in ("unknown", "none", "n/a"):
+        return None
+    if v in HF_TO_SPDX:
+        return HF_TO_SPDX[v], True
+    ref = re.sub(r"[^a-z0-9.-]+", "-", v).strip("-")[:48] or "other"
+    return "LicenseRef-hf-" + ref, False
+
+
+def license_from_spdx(value):
+    """Normalize an archive-provided SPDX id. Returns (expression, known) or None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    v = value.strip()
+    for spdx in list(HF_TO_SPDX.values()):
+        if spdx.lower() == v.lower():
+            return spdx, True
+    if v.startswith("LicenseRef-") and SPDX_ID.match(v):
+        return v, False
+    return license_from_hf(v)
+
+
+# ---------------------------------------------------------------- files and roles
+
+WEIGHT_EXT = (".safetensors", ".gguf", ".bin", ".pt", ".pth", ".ckpt", ".onnx", ".h5", ".msgpack", ".pkl",
+              ".npz", ".tflite", ".mlmodel", ".nemo", ".pte", ".ggml")
+PICKLE_EXT = (".bin", ".pt", ".pth", ".ckpt", ".pkl")
+
+
+def role_for_path(path):
+    """Heuristic role for a file whose source gives none. A claim by the importer, see README."""
+    base = path.rsplit("/", 1)[-1].lower()
+    if base.startswith(("license", "licence", "copying", "notice")) or base in ("use_policy.md",):
+        return "license"
+    if base in ("readme.md", "model_card.md"):
+        return "model-card"
+    if base.endswith(WEIGHT_EXT) and not base.startswith("training_args"):
+        return "weights"
+    if base.startswith(("tokenizer", "vocab", "merges", "special_tokens", "added_tokens", "spiece", "sentencepiece")) \
+            or base.endswith((".tiktoken", ".spm")) or base == "normalizer.json":
+        return "tokenizer"
+    if base.endswith((".json", ".yaml", ".yml", ".toml")) and ("config" in base or base in ("modules.json",)):
+        return "config"
+    return "other"
+
+
+def package_format(files, declared=None):
+    if declared:
+        d = declared.strip().lower()
+        if d in ("safetensors", "gguf", "onnx", "ggml", "mlx"):
+            return d
+    exts = set()
+    for f in files:
+        if f.get("role") == "weights":
+            base = f["path"].lower()
+            for e in WEIGHT_EXT:
+                if base.endswith(e):
+                    exts.add(e.lstrip("."))
+    if not exts:
+        return "other"
+    if len(exts) == 1:
+        e = exts.pop()
+        return {"bin": "pytorch-bin", "pt": "pytorch", "pth": "pytorch", "ckpt": "ckpt"}.get(e, e)
+    return "mixed"
+
+
+# ---------------------------------------------------------------- records
+
+class Record:
+    """Neutral description of one package from one archive.
+
+    Built by source modules; turned into templates by build_listing().
+    """
+
+    def __init__(self, archive, key, source_url):
+        self.archive = archive          # "openface" | "6529"
+        self.key = key                  # dedup key: upstream id @ revision # locator
+        self.source_url = source_url    # archive document the record came from
+        self.upstream_id = ""           # e.g. hf:microsoft/VibeVoice-1.5B
+        self.title = ""
+        self.publisher = ""
+        self.r = ""
+        self.revision = ""
+        self.license = ""
+        self.license_known = False
+        self.license_url = ""
+        self.format = "other"
+        self.size = 0
+        self.files = []                 # dicts: path, size, sha256 (or ""), role
+        self.size_matches_files = False
+        self.x = None                   # v1 infohash
+        self.btmh = None                # "1220..." v2 multihash
+        self.ipfs = []                  # package-level CIDs (v1 base32)
+        self.downloads = []
+        self.manifest = None            # (sha256, uri) external complete manifest
+        self.quantization = None
+        self.architecture = None
+        self.base_models = []
+        self.categories = ["model"]
+        self.content = ""
+        self.created_at = 0             # source observation time, see README "created_at policy"
+        self.claims = []                # label specs, see make_label_specs in sources
+        self.notes = []                 # free text for the summary
+        self.facts = {}                 # which source each field came from
+        self.cls = "initial"            # initial | review
+        self.review_reasons = []
+        self.related = []
+
+    def review(self, reason):
+        if reason not in self.review_reasons:
+            self.review_reasons.append(reason)
+        self.cls = "review"
+
+
+def file_tag(f):
+    t = ["file", f["path"], str(f["size"])]
+    if f.get("sha256") or f.get("role"):
+        t.append(f.get("sha256") or "")
+    if f.get("role"):
+        t.append(f["role"])
+    return t
+
+
+def _fits(tmpl):
+    return len(tmpl["tags"]) <= TEMPLATE_TAGS and len(compact(tmpl).encode("utf-8")) <= TEMPLATE_BYTES
+
+
+def omi_manifest(files):
+    """omi-manifest-0.2 document (SCHEMA.md section 4) as canonical bytes."""
+    doc = {"format": "omi-manifest-0.2",
+           "files": [dict({"path": f["path"], "size_bytes": int(f["size"]), "sha256": f["sha256"]},
+                          **({"role": f["role"]} if f.get("role") else {}))
+                     for f in sorted(files, key=lambda f: f["path"].encode("utf-8"))]}
+    return canonical_json(doc)
+
+
+def build_listing(rec, manifest_dir=None, manifest_base_url=None):
+    """Return (template, info) for a Record. Raises ImportError_ if it cannot fit.
+
+    info: {"files_inline": n, "files_total": m, "manifest_written": path or None}
+    """
+    kind = V.KIND_TORRENT if rec.x else V.KIND_LISTING
+    head = [["t", V.PROFILE_MARKER]]
+    for c in rec.categories:
+        head.append(["t", c])
+    head += [["title", rec.title], ["publisher", rec.publisher], ["r", rec.r], ["revision", rec.revision],
+             ["license", rec.license], ["license_url", rec.license_url], ["format", rec.format],
+             ["size", str(rec.size)]]
+    if rec.quantization:
+        head.append(["quantization", rec.quantization])
+    if rec.architecture:
+        head.append(["architecture", rec.architecture])
+    for b in rec.base_models:
+        head.append(["base_model", b])
+    loc = []
+    if rec.x:
+        loc.append(["x", rec.x])
+    if rec.btmh:
+        loc.append(["i", "btmh:" + rec.btmh])
+    for cid in rec.ipfs:
+        loc.append(["i", "ipfs:" + cid])
+    for u in rec.downloads:
+        loc.append(["download", u])
+    tail = [["imported_from", rec.archive, rec.key, rec.source_url]]
+
+    files = sorted(rec.files, key=lambda f: f["path"].encode("utf-8"))
+    all_digest = all(HEX64.match(f.get("sha256") or "") for f in files)
+    complete_possible = bool(files) and all_digest and rec.size_matches_files
+    manifest = rec.manifest
+    info = {"files_inline": 0, "files_total": len(files), "manifest_written": None}
+
+    def assemble(inline, with_index, complete, manifest_ref, note):
+        tags = list(head)
+        if manifest_ref:
+            tags.append(["manifest", manifest_ref[0], manifest_ref[1]])
+        tags.append(["files_complete", "true" if complete else "false"])
+        tags += loc
+        tags += [file_tag(f) for f in inline]
+        if with_index:
+            seen = set()
+            for f in inline:
+                d = f.get("sha256")
+                if f.get("role") == "weights" and d and d not in seen:
+                    seen.add(d)
+                    tags.append(["i", "sha256:" + d])
+        tags += tail
+        content = rec.content + (("\n\n" + note) if note else "")
+        return {"kind": kind, "content": content, "tags": tags}
+
+    # 1. everything inline
+    t = assemble(files, True, complete_possible, manifest, "")
+    if _fits(t):
+        info["files_inline"] = len(files)
+        return t, info
+    t = assemble(files, False, complete_possible, manifest, "")
+    if _fits(t):
+        info["files_inline"] = len(files)
+        return t, info
+
+    # 2. too large: need an external manifest for completeness
+    if manifest is None and complete_possible and manifest_dir and manifest_base_url:
+        body = omi_manifest(files)
+        digest = sha256_hex(body)
+        os.makedirs(manifest_dir, exist_ok=True)
+        path = os.path.join(manifest_dir, digest + ".json")
+        with open(path, "wb") as fh:
+            fh.write(body)
+        manifest = (digest, manifest_base_url.rstrip("/") + "/" + digest + ".json")
+        info["manifest_written"] = path
+    # Inline the weight files first, then others, as many as fit. Never claim completeness.
+    ordered = [f for f in files if f.get("role") == "weights"] + [f for f in files if f.get("role") != "weights"]
+    lo, hi, best = 0, len(ordered), None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        inline = sorted(ordered[:mid], key=lambda f: f["path"].encode("utf-8"))
+        where = ("the manifest referenced by the manifest tag" if manifest else
+                 "no published manifest; the importer had no place to publish one")
+        note = ("File list is partial: %d of %d files are listed inline because the full list exceeds the "
+                "event size limit. Complete list: %s." % (mid, len(files), where))
+        cand = assemble(inline, True, False, manifest, note)
+        if _fits(cand):
+            best, lo = (cand, mid), mid + 1
+        else:
+            hi = mid - 1
+    if best is None:
+        raise ImportError_("listing does not fit the event limits even without file tags")
+    info["files_inline"] = best[1]
+    return best[0], info
+
+
+# ---------------------------------------------------------------- fingerprints and state
+
+def fingerprint(tmpl):
+    """Stable identity of a template's statement: kind, content and tags without supersedes.
+
+    created_at is excluded, so a change of timestamp policy alone is not a change.
+    """
+    tags = [t for t in tmpl.get("tags", []) if not (t and t[0] == "e" and len(t) >= 4 and t[3] == "supersedes")]
+    return sha256_hex(canonical_json({"kind": tmpl.get("kind"), "content": tmpl.get("content", ""), "tags": tags}))
+
+
+def import_key(ev):
+    for t in ev.get("tags", []):
+        if t and t[0] == "imported_from" and len(t) >= 3:
+            return t[1], t[2]
+    return None
+
+
+class State:
+    """Per-importer state file: what earlier runs emitted and what a node holds.
+
+    {"version": 1, "records": {key: {"fingerprint", "archive", "event_id", "author", "created_at",
+                                       "status": "emitted"|"published", "updated": unix}}}
+    """
+
+    def __init__(self, path):
+        self.path = path
+        self.data = {"version": 1, "records": {}}
+        if path and os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                self.data = json.load(fh)
+            if self.data.get("version") != 1:
+                raise SystemExit("unsupported state file version in %s" % path)
+
+    def get(self, key):
+        return self.data["records"].get(key)
+
+    def put(self, key, **kw):
+        rec = self.data["records"].setdefault(key, {})
+        rec.update({k: v for k, v in kw.items() if v is not None})
+
+    def save(self):
+        if not self.path:
+            return
+        d = os.path.dirname(os.path.abspath(self.path))
+        os.makedirs(d, exist_ok=True)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(self.data, fh, indent=1, sort_keys=True)
+            fh.write("\n")
+        os.replace(tmp, self.path)
+
+
+def read_events(path):
+    """Read signed events from a JSON array (omi search --json) or JSONL (strfry scan/export, nak)."""
+    with open(path, encoding="utf-8") as fh:
+        data = fh.read()
+    s = data.lstrip()
+    out = []
+    if s.startswith("["):
+        arr = json.loads(s)
+        out = [e for e in arr if isinstance(e, dict)]
+    else:
+        for line in data.splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    pass
+    return out
+
+
+class NodeIndex:
+    """What an existing node already holds, keyed by import key."""
+
+    def __init__(self, events, author=None):
+        self.listings = {}   # key -> list of events (newest first)
+        self.labels = set()  # (author, target, claim, method, locator)
+        self.locators = {}   # (author, locator) -> key
+        self.digests = {}    # weight sha256 -> set of (event id, title, key)
+        self.author = author
+        for ev in events:
+            if not isinstance(ev, dict) or "id" not in ev:
+                continue
+            if ev.get("kind") == V.KIND_LABEL:
+                tv = lambda n: V.tag_value(ev, n)  # noqa: E731
+                ls = [t for t in ev.get("tags", []) if t and t[0] == "l" and len(t) > 1]
+                for t in ev.get("tags", []):
+                    if t and t[0] == "e" and len(t) > 1:
+                        self.labels.add((ev.get("pubkey"), t[1], ls[0][1] if ls else None, tv("method"),
+                                         tv("locator")))
+                continue
+            if ev.get("kind") not in (V.KIND_TORRENT, V.KIND_LISTING):
+                continue
+            k = import_key(ev)
+            title = V.tag_value(ev, "title") or ""
+            for d in V.weight_digests(ev):
+                self.digests.setdefault(d, set()).add((ev["id"], title, k[1] if k else ""))
+            if not k:
+                continue
+            self.listings.setdefault(k[1], []).append(ev)
+            for loc in V.locators(ev):
+                self.locators[(ev.get("pubkey"), loc)] = k[1]
+        for k in self.listings:
+            self.listings[k].sort(key=lambda e: (-e.get("created_at", 0), e["id"]))
+
+    def latest(self, key):
+        """Newest listing for key by our author (or any author if none given)."""
+        for ev in self.listings.get(key, []):
+            if self.author is None or ev.get("pubkey") == self.author:
+                return ev
+        return None
+
+    def superseded_ids(self):
+        out = set()
+        for evs in self.listings.values():
+            for ev in evs:
+                for t in ev.get("tags", []):
+                    if t and t[0] == "e" and len(t) >= 4 and t[3] == "supersedes":
+                        out.add(t[1])
+        return out
+
+
+# ---------------------------------------------------------------- labels
+
+def label_template(target, claim, result, method, observed_at, content, locator=None, evidence=None,
+                   created_at=None):
+    tags = [["t", V.PROFILE_MARKER], ["L", V.NAMESPACE], ["l", claim, V.NAMESPACE], ["e", target],
+            ["result", result], ["observed_at", str(int(observed_at))], ["method", method]]
+    if locator:
+        tags.append(["locator", locator])
+    for ev in evidence or []:
+        tags.append(["evidence"] + list(ev))
+    t = {"kind": V.KIND_LABEL, "content": content, "tags": tags}
+    if created_at is not None:
+        t["created_at"] = int(created_at)
+    return t
+
+
+def iso_to_unix(s):
+    """Parse 2026-12-11T07:38:44Z (or with offset/fraction) to unix seconds; None if unparseable."""
+    import datetime
+    if not isinstance(s, str):
+        return None
+    s = s.strip().replace("Z", "+00:00")
+    try:
+        d = datetime.datetime.fromisoformat(s)
+    except ValueError:
+        m = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?([+-]\d\d:\d\d)$", s)
+        if not m:
+            return None
+        d = datetime.datetime.fromisoformat(m.group(1) + m.group(3))
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=datetime.timezone.utc)
+    return int(d.timestamp())
+
+
+def hf_url(repo, rev, path=None, kind="blob"):
+    base = "https://huggingface.co/%s" % repo
+    if path is None:
+        return "%s/tree/%s" % (base, rev)
+    return "%s/%s/%s/%s" % (base, kind, rev, urllib.parse.quote(path, safe="/"))
