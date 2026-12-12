@@ -74,6 +74,13 @@ class Primitives(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 V.parse_cid(bad)
 
+    def test_cidv0_normalization(self):
+        # Example pair from the IPFS documentation (docs.ipfs.tech, "Content addressing").
+        self.assertEqual(V.cidv0_to_v1("QmbWqxBEKC3P8tqsKc98xmWNzrzDtRLMiMPL8wBuTGsMnR"),
+                         "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi")
+        with self.assertRaises(ValueError):
+            V.cidv0_to_v1("QmNotAValidCid")
+
     def test_https(self):
         self.assertIsNone(V.check_https("https://example.org/a?b=c"))
         for bad in ("http://example.org", "https://", "https://u@example.org", "https://example.org/\x00",

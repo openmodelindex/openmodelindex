@@ -226,7 +226,7 @@ relay {{
     realIpHeader = ""
     info {{
         name = {name}
-        description = "Open Model Index node (pilot draft 0.2)"
+        description = "Open Model Index node (pilot draft 0.2). Limits: event 65536 bytes, 256 tags, tag value 4096 bytes, short labels 256 bytes, created_at at most 900 s in the future, no lower bound."
         nips = "[1,11,77]"
     }}
     maxWebsocketPayloadSize = 131072
@@ -558,8 +558,7 @@ def sync_peer(node, url):
             return res
         if n == 0:
             res["have"], res["need"] = int(m.group(1)), int(m.group(2))
-        w = RE_WRITER.search(text)
-        if w:
+        for w in RE_WRITER.finditer(text):  # one line per writer batch
             res["added"] += int(w.group(1))
             res["dups"] += int(w.group(2))
         local.update({m.group(1): m.group(2) for m in map(RE_LOCAL_REJECT.search, text.splitlines()) if m})
@@ -731,6 +730,16 @@ def publish_local(node, ev):
     return ok, reason
 
 
+def normalize_template(tmpl):
+    """Publication-time normalization required by SCHEMA.md: ipfs CIDv0 becomes CIDv1 base32."""
+    for t in tmpl.get("tags", []):
+        if isinstance(t, list) and len(t) >= 2 and t[0] == "i" and isinstance(t[1], str) and t[1].startswith("ipfs:Qm"):
+            try:
+                t[1] = "ipfs:" + V.cidv0_to_v1(t[1][5:])
+            except ValueError:
+                pass  # left as is; validation reports it
+
+
 def cmd_publish(node, a):
     node.require()
     sec = read_key(node)
@@ -740,6 +749,7 @@ def cmd_publish(node, a):
     for lineno, text in read_events_file(a.file):
         try:
             tmpl = V.parse_event_json(text)
+            normalize_template(tmpl)
             problems = V.validate_event(tmpl, template=True)
             if problems:
                 raise OmiError("; ".join(problems))
@@ -1015,6 +1025,7 @@ def cmd_import(node, a):
             keep = [l for l in open(staged_path, encoding="utf-8") if json.loads(l)["id"] not in set(bad_sig)]
             with open(staged_path, "w", encoding="utf-8") as fh:
                 fh.writelines(keep)
+            staged_lines = keep
             invalid += [(0, "bad id/signature %s" % i[:12]) for i in bad_sig]
         # Pass 2: normal relay admission (signature, profile, local policy) via WebSocket upload.
         # strfry upload waits for an OK per event; a relay that answers with a NOTICE
@@ -1028,17 +1039,22 @@ def cmd_import(node, a):
                 raise OmiError("upload to local relay did not finish within %ds; nothing is reported as imported" % limit)
         text = r.stdout + r.stderr
         rejected = re.findall(r'Event not written: \["OK","([0-9a-f]{64})",false,"(.*?)"\]', text)
-        sent = re.search(r"Sent (\d+) events, (\d+) accepted", text)
+        # strfry upload prints cumulative totals after each batch; the last line is the total.
+        batches = re.findall(r"Sent (\d+) events, (\d+) accepted", text)
+        sent = (int(batches[-1][0]), int(batches[-1][1])) if batches else None
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print("lines read: %d, invalid before upload: %d, uploaded: %s, accepted (new or already present): %s, rejected by policy: %d" % (
-        n, len(invalid), sent.group(1) if sent else "?", sent.group(2) if sent else "?", len(rejected)))
+        n, len(invalid), sent[0] if sent else "?", sent[1] if sent else "?", len(rejected)))
     for lineno, why in invalid[:20]:
         print("  invalid line %d: %s" % (lineno, safe(why)))
     for i, why in rejected[:20]:
         print("  rejected %s: %s" % (i[:12], safe(why)))
     if r.returncode != 0 or not sent:
         raise OmiError("upload to local relay failed")
+    if sent[0] != len(staged_lines) or sent[1] + len(rejected) != sent[0]:
+        raise OmiError("upload incomplete: staged %d, sent %d, accepted %d, rejected %d"
+                       % (len(staged_lines), sent[0], sent[1], len(rejected)))
     if invalid or rejected:
         print("import PARTIAL: some events were not admitted (listed above)")
         sys.exit(2)

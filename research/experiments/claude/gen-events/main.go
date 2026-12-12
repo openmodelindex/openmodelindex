@@ -19,6 +19,7 @@ func main() {
 	seed := flag.Int("seed", 1, "seed; same seed and index give the same keys and content")
 	start := flag.Int("start", 0, "first index")
 	authors := flag.Int("authors", 50, "distinct authors")
+	profile := flag.String("profile", "v0", "v0 (original research events) or v0.2 (valid OMI 0.2 pilot listings)")
 	flag.Parse()
 	keys := make([]nostr.SecretKey, *authors)
 	for i := range keys {
@@ -44,6 +45,17 @@ func main() {
 				{"file", "model.safetensors", "1048576", hex.EncodeToString(v2[:])},
 				{"license", "Apache-2.0"}, {"format", "safetensors"}, {"size", "1048576"},
 			},
+		}
+		if *profile == "v0.2" {
+			ev.Tags = nostr.Tags{
+				{"t", "omi-v0.2"}, {"title", fmt.Sprintf("synthetic-model-%d", i)}, {"publisher", "Synthetic Lab"},
+				{"r", fmt.Sprintf("https://example.invalid/synthetic/%d", i)}, {"revision", "v1"},
+				{"license", "Apache-2.0"}, {"license_url", "https://example.invalid/LICENSE"},
+				{"format", "safetensors"}, {"size", "1048576"},
+				{"x", hex.EncodeToString(x[:20])}, {"i", "btmh:1220" + hex.EncodeToString(v2[:])},
+				{"file", "model.safetensors", "1048576", hex.EncodeToString(v2[:]), "weights"},
+				{"files_complete", "true"}, {"i", "sha256:" + hex.EncodeToString(v2[:])},
+			}
 		}
 		if err := ev.Sign(keys[i%*authors]); err != nil {
 			panic(err)

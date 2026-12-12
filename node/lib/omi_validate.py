@@ -181,6 +181,28 @@ def parse_cid(s):
     return codec, mh_code, mh_len
 
 
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def cidv0_to_v1(s):
+    """Convert a CIDv0 (Qm..., dag-pb sha2-256) to canonical CIDv1 base32.
+
+    Used only by publishing tools (SCHEMA.md: normalize on publication).
+    Admission never converts; it accepts only CIDv1 base32.
+    """
+    if not (isinstance(s, str) and len(s) == 46 and s.startswith("Qm") and all(c in _B58 for c in s)):
+        raise ValueError("not a CIDv0")
+    n = 0
+    for c in s:
+        n = n * 58 + _B58.index(c)
+    raw = n.to_bytes(34, "big")
+    if raw[:2] != b"\x12\x20":
+        raise ValueError("CIDv0 must be a sha2-256 multihash")
+    cid = "b" + base64.b32encode(b"\x01\x70" + raw).decode().rstrip("=").lower()
+    parse_cid(cid)
+    return cid
+
+
 def check_ipfs_uri(uri):
     if not uri.startswith("ipfs://"):
         return "not an ipfs:// URI"
