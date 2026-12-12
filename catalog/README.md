@@ -8,7 +8,7 @@ Nothing here has been published to any public relay.
 | Path | Contents |
 |---|---|
 | `initial/listings.jsonl` | 27 listings: 15 OpenFace BitTorrent packages (kind 2003), 12 6529 AI IPFS folders (kind 7864) |
-| `initial/claims.jsonl` | label specs for those listings (18 origin_match confirmed by the importer's own upstream comparison, 12 locator_availability relayed as unknown, 6 security_warning on pickle-capable files, 9 origin_match relays) |
+| `initial/claims.jsonl` | label specs for those listings: 27 origin_match confirmed by the importer's own upstream comparison, 12 locator_availability relayed as unknown, 6 security_warning on pickle-capable files (45 labels) |
 | `review/listings.jsonl`, `review/claims.jsonl` | 6 listings with conditional or unclear licenses |
 | `review/reasons.json` | why each review record is not in initial, and the 3 rejected selections |
 | `summary.json` | full import summary, including related packages |
