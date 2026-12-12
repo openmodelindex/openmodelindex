@@ -108,9 +108,17 @@ if ! id "$OMI_USER" >/dev/null 2>&1; then
   useradd --system --home-dir "$OMI_DATA" --create-home --shell /usr/sbin/nologin "$OMI_USER"
   say "created user $OMI_USER"
 fi
-install -d -m 0750 -o "$OMI_USER" -g "$OMI_USER" "$OMI_DATA" "$OMI_BACKUP_DIR"
+# Directories inside omi-owned trees are created as omi, never by root, so a link the omi
+# user planted cannot redirect a root chown/chmod. Root-owned paths are checked for links.
+for d in "$OMI_DATA" "$OMI_ROOT" "$OMI_ROOT/releases"; do
+  [ -L "$d" ] && fail "$d is a symbolic link; refusing"
+done
+install -d -m 0750 -o "$OMI_USER" -g "$OMI_USER" "$OMI_DATA"
 install -d -m 0755 -o root -g root "$OMI_ROOT" "$OMI_ROOT/releases"
+[ -L "$OMI_ROOT/build" ] && fail "$OMI_ROOT/build is a symbolic link; refusing"
 install -d -m 0755 -o "$OMI_USER" -g "$OMI_USER" "$OMI_ROOT/build"
+as_omi sh -c 'umask 027; [ -L "$1" ] && { echo "$1 is a symbolic link; refusing" >&2; exit 1; }; mkdir -p "$1"' sh "$OMI_BACKUP_DIR" \
+  || fail "cannot create $OMI_BACKUP_DIR"
 
 # 4. release --------------------------------------------------------------------------
 update_mirror
@@ -137,9 +145,12 @@ fi
 for p in $PEERS; do omi_cur peer add "$p"; done
 # Search page settings: show this node's public relay address; no access log (request
 # lines include search terms). Written once; edit freely afterwards.
-if [ ! -f "$OMI_HOME/web.conf" ]; then
-  printf '# Search page settings (omi-web). See node/web/README.md.\n[web]\nrelay_url = wss://%s\naccess_log = false\n' "$DOMAIN" > "$OMI_HOME/web.conf"
-  chown "$OMI_USER:$OMI_USER" "$OMI_HOME/web.conf"
+# Written by the omi user (not root), refusing links, so it cannot be redirected.
+if [ ! -e "$OMI_HOME/web.conf" ] && [ ! -L "$OMI_HOME/web.conf" ]; then
+  printf '# Search page settings (omi-web). See node/web/README.md.\n[web]\nrelay_url = wss://%s\naccess_log = false\n' "$DOMAIN" |
+    as_omi sh -c 'umask 027; set -C; cat > "$1"' sh "$OMI_HOME/web.conf" || fail "cannot write $OMI_HOME/web.conf"
+elif [ -L "$OMI_HOME/web.conf" ]; then
+  warn "$OMI_HOME/web.conf is a symbolic link; left alone"
 fi
 # Logs: under systemd the relay, sync and search page log to the journal (strfry's relay
 # log there contains only 127.0.0.1 behind Caddy). Keep the journal for 14 days.

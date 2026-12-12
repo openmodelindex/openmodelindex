@@ -66,7 +66,12 @@ if not a.no_systemd and shutil.which("systemctl"):
 # relay and peers
 status = None
 try:
-    r = subprocess.run([omi_cmd(), "--home", a.home, "status", "--json"], capture_output=True, text=True, timeout=60)
+    cmd = [omi_cmd(), "--home", a.home, "status", "--json"]
+    if os.geteuid() == 0:
+        # Never run node tools as root on the node home (root-owned LMDB lock files would
+        # break the services, and the home is controlled by the omi user).
+        cmd = ["runuser", "-u", os.environ.get("OMI_USER") or "omi", "--"] + cmd
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=60, cwd="/")
     status = json.loads(r.stdout) if r.returncode == 0 else None
     if status is None:
         rec("FAIL", "relay", "omi status failed: " + (r.stderr.strip() or "exit %d" % r.returncode))

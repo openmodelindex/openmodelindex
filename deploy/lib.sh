@@ -73,11 +73,17 @@ install_release() {
     return 0
   fi
   build="$OMI_ROOT/build/$rel"
-  rm -rf "$RELEASE_DIR" "$build"
-  mkdir -p "$build" "$RELEASE_DIR"
-  git --git-dir="$OMI_ROOT/repo.git" archive "$sha" | tar -x -C "$build"
-  [ -f "$build/node/install.sh" ] || fail "commit $sha has no node/install.sh"
-  pins="$(sh -c '. "$1"; printf "%s %s" "$STRFRY_COMMIT" "$NAK_VERSION"' sh "$build/node/VERSIONS")"
+  # Safety when running as root: $OMI_ROOT/build is writable by the omi user, so root never
+  # reads, writes or executes anything there. The source tree is extracted and built as omi;
+  # root takes the pins and deploy/ straight from the root-owned git mirror, and takes
+  # ownership of the release (without following links) before writing into it.
+  rm -rf "$RELEASE_DIR"
+  as_omi rm -rf "$build"
+  as_omi mkdir -p "$build"
+  mkdir -p "$RELEASE_DIR"
+  git --git-dir="$OMI_ROOT/repo.git" archive "$sha" | as_omi tar -x -C "$build"
+  git --git-dir="$OMI_ROOT/repo.git" cat-file -e "$sha:node/install.sh" 2>/dev/null || fail "commit $sha has no node/install.sh"
+  pins="$(git --git-dir="$OMI_ROOT/repo.git" show "$sha:node/VERSIONS" | sh -c '. /dev/stdin; printf "%s %s" "$STRFRY_COMMIT" "$NAK_VERSION"')"
   want_strfry="$(printf '%.7s' "${pins% *}")"
   want_nak="${pins#* }"
   cur="$OMI_ROOT/current/bin"
@@ -88,21 +94,25 @@ install_release() {
   if [ -z "$nak_bin" ] && [ -x "$cur/nak" ] && "$cur/nak" --version </dev/null 2>/dev/null | grep -q "$want_nak"; then
     nak_bin="$cur/nak"
   fi
-  if is_root; then chown -R "$OMI_USER:$OMI_USER" "$build" "$RELEASE_DIR"; fi
+  if is_root; then chown -h "$OMI_USER:$OMI_USER" "$RELEASE_DIR"; fi
   set -- --prefix "$RELEASE_DIR"
   [ -n "$strfry_bin" ] && set -- "$@" --strfry-binary "$strfry_bin"
   [ -n "$nak_bin" ] && set -- "$@" --nak-binary "$nak_bin"
   [ -z "$strfry_bin" ] && say "building strfry $want_strfry (5 to 15 minutes on a small server)"
   as_omi sh "$build/node/install.sh" "$@" || fail "node/install.sh failed for $rel"
-  rm -rf "$RELEASE_DIR/deploy"
-  if [ -d "$build/deploy" ]; then cp -R "$build/deploy" "$RELEASE_DIR/deploy"; else warn "commit $rel has no deploy/ directory"; fi
-  printf 'ref=%s\ncommit=%s\ninstalled=%s\n' "$ref" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RELEASE_DIR/RELEASE"
   if is_root; then
-    chown -R root:root "$RELEASE_DIR"
+    chown -hR root:root "$RELEASE_DIR"
     chmod -R go-w "$RELEASE_DIR"
   fi
+  rm -rf "$RELEASE_DIR/deploy" "$RELEASE_DIR/RELEASE"
+  if git --git-dir="$OMI_ROOT/repo.git" cat-file -e "$sha:deploy" 2>/dev/null; then
+    git --git-dir="$OMI_ROOT/repo.git" archive "$sha" deploy | tar -x -C "$RELEASE_DIR"
+  else
+    warn "commit $rel has no deploy/ directory"
+  fi
+  printf 'ref=%s\ncommit=%s\ninstalled=%s\n' "$ref" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RELEASE_DIR/RELEASE"
   touch "$RELEASE_DIR/.complete"
-  rm -rf "$build"
+  as_omi rm -rf "$build"
   say "installed release $rel ($ref)"
 }
 
