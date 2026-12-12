@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import omi_web as W  # noqa: E402
 
@@ -493,30 +494,56 @@ class TakePart(Base):
 
     def test_links_on_every_page(self):
         self.start([listing("One")])
-        for path in ("/", "/browse", "/about", "/snapshot", "/run", "/connect"):
+        for path in ("/", "/browse", "/about", "/snapshot", "/run", "/connect", "/support"):
             st, _, body = self.get(path)
             self.assertEqual(st, 200, path)
-            for text in ("Run your own node", "Download this index", "Connect to this node", "Source code"):
+            for text in ("Support the Network", "Run your own node", "Download this index", "Connect to this node",
+                         "Source code", "https://openmodelindex.org/"):
                 self.assertIn(text, body, path)
 
-    def test_donations_off_by_default(self):
+    def test_support_page_puts_running_a_node_first(self):
         self.start([listing("One")])
-        st, _, body = self.get("/support")
-        self.assertEqual(st, 404)
-        _, _, home = self.get("/")
-        self.assertNotIn("/support", home)
+        _, _, body = self.get("/support")
+        self.assertIn("run an independent node", body)
+        self.assertIn("https://openmodelindex.org/agent.md", body)
+        self.assertIn("hostinger.com/docker-hosting?compose_url=", body)
+        self.assertLess(body.index("ask your AI agent"), body.index("Deploy on Hostinger"))
+        _, _, run = self.get("/run")
+        self.assertLess(run.index("ask your AI agent"), run.index("Manual installation"))
 
-    def test_donations_validated_and_escaped(self):
+    def test_donations_off_by_default_and_never_preset(self):
+        self.start([listing("One")])
+        _, _, body = self.get("/support")
+        self.assertNotIn("Donate to this node", body)
+        self.assertNotIn("<svg", body)
+        for name in os.listdir(os.path.join(ROOT, "web", "brands")):
+            with open(os.path.join(ROOT, "web", "brands", name)) as fh:
+                text = fh.read()
+            self.assertNotRegex(text, r"(?m)^\s*donate_(addresses|enabled)\s*=\s*\S", name)
+
+    def test_enabled_without_valid_addresses_shows_none(self):
+        self.start([listing("One")], donate_enabled="true", donate_addresses="Bitcoin | Bitcoin | bc1qnotreal")
+        _, _, body = self.get("/support")
+        self.assertNotIn("Donate to this node", body)
+
+    def test_donations_validated_escaped_with_network_and_qr(self):
+        btc = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+        evm = "0x52908400098527886E0F7030069857D2E4169EE7"
         self.start([listing("One")], donate_enabled="true",
-                   donate_addresses="Bitcoin: bc1qexampleexampleexample\n<script>: x\nMonero: \"><img src=x>",
+                   donate_addresses="Bitcoin | Bitcoin | %s\nUSDC | Base | %s\n<script> | x | y\n"
+                                    "Monero | Monero | \"><img src=x>\nOld style: %s" % (btc, evm, btc),
                    donate_text="<b>thanks</b>")
         st, _, body = self.get("/support")
         self.assertEqual(st, 200)
-        self.assertIn("bc1qexampleexampleexample", body)
+        self.assertIn(btc, body)
+        self.assertIn("USDC <span class=\"network\">on Base</span>", body)
+        self.assertIn("Send only USDC on the Base network", body)
+        self.assertEqual(body.count("<svg class=\"qr\""), 2)
         self.assertNotIn("<script>", body)
         self.assertNotIn("<img", body)
         self.assertIn("&lt;b&gt;thanks&lt;/b&gt;", body)
-        self.assertIn("running your own node", body)
+        self.assertLess(body.index("run an independent node"), body.index("Donate to this node"))
+
 
     def test_environment_configuration(self):
         os.environ["OMI_WEB_RELAY_URL"] = "wss://node.example.org"
@@ -544,6 +571,38 @@ class TakePart(Base):
         os.environ["OMI_WEB_BRAND"] = "../../etc"
         with self.assertRaises(SystemExit):
             W.load_config(self.home)
+
+
+class Donations(unittest.TestCase):
+    def parse(self, text):
+        warnings = []
+        return W.parse_donations({"donate_addresses": text}, warnings.append), warnings
+
+    def test_known_good_addresses(self):
+        good = ["Bitcoin | Bitcoin | bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+                "Bitcoin | Bitcoin | bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0",
+                "Bitcoin | Bitcoin | 1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
+                "Bitcoin | Bitcoin | 3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy",
+                "ETH | Ethereum | 0x52908400098527886E0F7030069857D2E4169EE7",
+                "XMR | Monero | 4AdUndXHHZ6cfufTMvppY6JwXNouMBzSkbLYfpAV5Usx3skxNgYeYTRj5UzqtReoS44qo9mtmXCqY45DJ852K5Jv2684Rge",
+                "SOL | Solana | 11111111111111111111111111111111"]
+        out, warnings = self.parse("; ".join(good))
+        self.assertEqual(len(out), len(good), warnings)
+        self.assertEqual(warnings, [])
+
+    def test_typos_and_old_format_rejected(self):
+        bad = ["Bitcoin | Bitcoin | bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5",   # checksum
+               "Bitcoin | Bitcoin | 1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3",           # checksum
+               "ETH | Ethereum | 0x52908400098527886E0F7030069857D2E4169EE",       # length
+               "Bitcoin: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",              # no network
+               "Coin | Some Chain | has space"]
+        out, warnings = self.parse("\n".join(bad))
+        self.assertEqual(out, [])
+        self.assertEqual(len(warnings), len(bad))
+
+    def test_unknown_network_gets_generic_check(self):
+        out, _ = self.parse("TOKEN | Example Chain | exampleaddress123456")
+        self.assertEqual(out, [{"asset": "TOKEN", "network": "Example Chain", "address": "exampleaddress123456"}])
 
 
 class ProjectionRefresh(Base):

@@ -24,6 +24,7 @@ admission path; this module re-checks the OMI profile only.
 
 import argparse
 import configparser
+import hashlib
 import html
 import json
 import os
@@ -40,6 +41,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import omi_validate as V  # noqa: E402
+import omi_qr as QR  # noqa: E402
 
 VERSION = "0.2.0-pilot"
 LIB = os.path.dirname(os.path.realpath(__file__))
@@ -61,7 +63,8 @@ DEFAULTS = {
               "This node hosts no model files.",
     "theme": "plain",
     "relay_url": "",
-    "docs_url": "https://github.com/openmodelindex/openmodelindex",
+    "docs_url": "https://openmodelindex.org/",
+    "agent_url": "https://openmodelindex.org/agent.md",
     "source_url": "https://github.com/openmodelindex/openmodelindex",
     "compose_url": "https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml",
     "releases_url": "https://github.com/openmodelindex/openmodelindex/releases",
@@ -115,18 +118,106 @@ def read_ini(path, cfg):
                 cfg[k] = v.strip()
 
 
+AGENT_PROMPT = ("Set up an Open Model Index node for me by following {url} exactly. Ask me before spending money, "
+                "changing anything already running on a server, opening network ports or changing DNS. When it is "
+                "running, show me how you verified it.")
 DONATE_LABEL = re.compile(r"^[A-Za-z0-9 ._()-]{1,40}$")
 DONATE_ADDR = re.compile(r"^[A-Za-z0-9:._@+/=?&-]{8,200}$")
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+_BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+EVM_NETWORKS = {"ethereum", "base", "arbitrum", "arbitrum one", "optimism", "polygon", "bnb smart chain",
+                "bsc", "avalanche c-chain", "gnosis", "linea", "scroll", "zksync era"}
 
 
-def parse_donations(cfg):
-    """donate_addresses: one 'LABEL: ADDRESS' per line (or separated by ';'). Invalid lines are dropped."""
+def _b58decode(text):
+    n = 0
+    for ch in text:
+        i = _B58.find(ch)
+        if i < 0:
+            return None
+        n = n * 58 + i
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    return b"\0" * (len(text) - len(text.lstrip("1"))) + raw
+
+
+def _b58check(text, versions):
+    raw = _b58decode(text)
+    if not raw or len(raw) != 25 or raw[0] not in versions:
+        return False
+    return hashlib.sha256(hashlib.sha256(raw[:-4]).digest()).digest()[:4] == raw[-4:]
+
+
+def _bech32_ok(addr, hrp):
+    a = addr.lower()
+    if addr != a and addr != addr.upper():
+        return False
+    pos = a.rfind("1")
+    if a[:pos] != hrp or pos + 7 > len(a) or len(a) > 90:
+        return False
+    try:
+        data = [_BECH32.index(c) for c in a[pos + 1:]]
+    except ValueError:
+        return False
+    gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
+    chk = 1
+    for v in [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + data:
+        top = chk >> 25
+        chk = (chk & 0x1ffffff) << 5 ^ v
+        for i in range(5):
+            chk ^= gen[i] if (top >> i) & 1 else 0
+    # bech32 (witness v0) or bech32m (v1+)
+    return (data[0] == 0 and chk == 1) or (data[0] != 0 and chk == 0x2bc830a3)
+
+
+def check_donation_address(network, addr):
+    """Return None if addr looks valid for network, else a reason. Unknown networks get the generic check
+    only; the operator remains responsible for the address being right."""
+    n = network.lower().strip()
+    if n == "bitcoin":
+        if addr.lower().startswith("bc1"):
+            return None if _bech32_ok(addr, "bc") else "not a valid Bitcoin bech32 address (checksum)"
+        return None if _b58check(addr, (0x00, 0x05)) else "not a valid Bitcoin address (checksum)"
+    if n == "litecoin":
+        if addr.lower().startswith("ltc1"):
+            return None if _bech32_ok(addr, "ltc") else "not a valid Litecoin bech32 address (checksum)"
+        return None if _b58check(addr, (0x30, 0x32, 0x05)) else "not a valid Litecoin address (checksum)"
+    if n in EVM_NETWORKS:
+        return None if re.match(r"^0x[0-9a-fA-F]{40}$", addr) else "not a 0x-prefixed 40-hex address"
+    if n == "monero":
+        return None if re.match(r"^[48][%s]{94}([%s]{11})?$" % (_B58, _B58), addr) else \
+            "not a Monero address (95 or 106 base58 characters starting with 4 or 8)"
+    if n == "solana":
+        raw = _b58decode(addr) if 32 <= len(addr) <= 44 else None
+        return None if raw is not None and len(raw) == 32 else "not a Solana address (32 bytes, base58)"
+    return None
+
+
+def parse_donations(cfg, warn=None):
+    """donate_addresses: entries separated by newlines or ';', each 'ASSET | NETWORK | ADDRESS', for example
+    'Bitcoin | Bitcoin | bc1q...' or 'USDC | Base | 0x...'. The network is required so visitors know which chain
+    to send on. Invalid entries are dropped and reported through warn(message); there are no defaults."""
+    warn = warn or (lambda msg: print("omi-web: " + msg, file=sys.stderr))
     out = []
-    for line in re.split(r"[\n;]", cfg.get("donate_addresses", ""))[:12]:
-        label, sep, addr = line.partition(":")
-        label, addr = label.strip(), addr.strip()
-        if sep and DONATE_LABEL.match(label) and DONATE_ADDR.match(addr) and not V.has_control(addr):
-            out.append((label, addr))
+    entries = [e.strip() for e in re.split(r"[\n;]", cfg.get("donate_addresses", "")) if e.strip()]
+    for n, entry in enumerate(entries[:12], 1):
+        parts = [x.strip() for x in entry.split("|")]
+        if len(parts) != 3:
+            warn("donation entry %d ignored: expected 'ASSET | NETWORK | ADDRESS'" % n)
+            continue
+        asset, network, addr = parts
+        if not (DONATE_LABEL.match(asset) and DONATE_LABEL.match(network)):
+            warn("donation entry %d ignored: asset and network may use letters, digits, spaces and ._()-" % n)
+            continue
+        if not DONATE_ADDR.match(addr) or V.has_control(addr):
+            warn("donation entry %d (%s on %s) ignored: address has unexpected characters" % (n, asset, network))
+            continue
+        why = check_donation_address(network, addr)
+        if why:
+            warn("donation entry %d (%s on %s) ignored: %s" % (n, asset, network, why))
+            continue
+        out.append({"asset": asset, "network": network, "address": addr})
+    if len(entries) > 12:
+        warn("only the first 12 donation entries are used")
     return out
 
 
@@ -171,7 +262,7 @@ def load_config(home, brand=None, overrides=None):
         cfg[k] = cfg[k][:300]
     if cfg["relay_url"] and not re.match(r"^wss?://[^\s<>\"']+$", cfg["relay_url"]):
         cfg["relay_url"] = ""
-    for k in ("docs_url", "source_url", "compose_url", "releases_url"):
+    for k in ("docs_url", "agent_url", "source_url", "compose_url", "releases_url"):
         if cfg[k] and V.check_https(cfg[k]):
             cfg[k] = DEFAULTS[k] if not V.check_https(DEFAULTS[k]) else ""
     cfg["donations"] = parse_donations(cfg) if cfg.bool("donate_enabled") else []
@@ -947,7 +1038,7 @@ class Pages:
 <header>
 <div class="masthead"><a class="brand" href="/">{site}</a> <span class="tagline">{tagline}</span></div>
 <nav aria-label="Main"><a href="/">Search</a> <a href="/browse">Browse</a> <a href="/snapshot">Snapshot</a> <a href="/about">About</a></nav>
-<nav class="actions" aria-label="Take part"><a href="/run">Run your own node</a> <a href="/snapshot">Download this index</a> <a href="/connect">Connect to this node</a> <a href="{source}" rel="noopener noreferrer">Source code</a></nav>
+<nav class="actions" aria-label="Take part"><a class="support" href="/support">Support the Network</a> <a href="/run">Run your own node</a> <a href="/snapshot">Download this index</a> <a href="/connect">Connect to this node</a> <a href="{source}" rel="noopener noreferrer">Source code</a></nav>
 <form class="searchbar" role="search" action="/search" method="get">
 <label for="q">Search listings</label>
 <input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="name, publisher, description, sha256 or infohash">
@@ -959,7 +1050,7 @@ class Pages:
 </main>
 <footer>
 <p>{footer}</p>
-<p>Node: {name}. <a href="/about">About this node</a>. <a href="/snapshot">Download a snapshot</a>.{donate} Open Model Index pilot draft 0.2.</p>
+<p>Node: {name}. <a href="/about">About this node</a>. <a href="/support">Support the Network</a>. <a href="/snapshot">Download a snapshot</a>.{docs} Open Model Index pilot draft 0.2.</p>
 </footer>
 <script src="/static/copy.js"></script>
 </body>
@@ -967,7 +1058,8 @@ class Pages:
 """.format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=h(c["tagline"]), maxq=MAX_QUERY,
            q=h(q), notice=notice, body=body, footer=h(c["footer"]), name=h(c["name"]),
            source=h(c["source_url"] or DEFAULTS["source_url"]),
-           donate=' <a href="/support">Support this project</a>.' if c.get("donations") else "")
+           docs=(' <a href="%s" rel="noopener noreferrer">Open Model Index documentation</a>.' % h(c["docs_url"]))
+           if c["docs_url"] else "")
 
     def badges(self, r):
         out = []
@@ -1331,40 +1423,56 @@ policy) and reports anything it rejected. Repeating an import is harmless.</p>
             return '<code class="copytext">%s</code>%s' % (h(r), copy_button(r))
         return "this operator has not published a relay address (set <code>relay_url</code>)"
 
+    def agent_prompt(self):
+        return AGENT_PROMPT.format(url=self.cfg["agent_url"] or DEFAULTS["agent_url"])
+
+    def ways_to_run(self, heading="h2"):
+        """The three easiest ways to run a node, easiest first. Shared by /run and /support."""
+        c = self.cfg
+        prompt = self.agent_prompt()
+        hostinger = "https://www.hostinger.com/docker-hosting?compose_url=" + c["compose_url"] if c["compose_url"] else ""
+        out = ["""<{h} id="agent">Easiest: ask your AI agent</{h}>
+<p>If you use Claude Code, Codex or another agent that can work on a server, give it this prompt. It follows
+the published deployment guide, asks before spending money, changing existing services or opening ports, and
+checks the node at the end.</p>
+<pre class="prompt"><code class="copytext">{prompt}</code></pre>{copy}
+<p>Guide the agent follows: {guide}</p>""".format(h=heading, prompt=h(prompt), copy=copy_button(prompt),
+                                                   guide=ext_link(c["agent_url"] or DEFAULTS["agent_url"]))]
+        if hostinger:
+            out.append("""<{h} id="hostinger">One click on a Hostinger VPS</{h}>
+<p>{link} creates the node from the public Compose file. You still choose and pay for the VPS (Hostinger's
+prices), and afterwards set your domain so the node gets HTTPS. Until then it answers on plain HTTP at the
+server's address. This site has no arrangement with Hostinger.</p>""".format(
+                h=heading, link='<a href="%s" rel="noopener noreferrer">Deploy on Hostinger</a>' % h(hostinger)))
+        out.append("""<{h} id="docker">Two commands on any server with Docker</{h}>
+<pre>curl -fsSLO {compose}
+docker compose up -d</pre>
+<p>Your node starts, copies the index from its first peer and serves this search page on port 80. For HTTPS on
+your own domain, point the domain at the server and run <code>OMI_DOMAIN=your.domain docker compose up -d</code>.</p>""".format(
+            h=heading, compose=h(c["compose_url"])))
+        return "\n".join(out)
+
     def run(self):
         c = self.cfg
         peer = c["relay_url"] or "wss://peer.example.org"
-        hostinger = "https://www.hostinger.com/docker-hosting?compose_url=" + c["compose_url"] if c["compose_url"] else ""
         body = """<h1>Run your own node</h1>
 <p>The index survives because many independent people keep copies of it. Running a node is the most useful
 way to help: it keeps the index alive if this node disappears, and you decide what your node lists. A node
 stores signed metadata only, never model files, and needs about 1 GB of memory and a few GB of disk.</p>
-
-<h2>1. With Docker (any server or computer)</h2>
-<pre>curl -fsSLO {compose}
-docker compose up -d</pre>
-<p>Your node starts, syncs with the default peer and serves this search page on port 80. To use your own
-domain with automatic HTTPS, point its DNS at the server and run
-<code>OMI_DOMAIN=your.domain docker compose up -d</code>. Data lives in Docker volumes and survives restarts and upgrades.</p>
-{hostinger_block}
-<h2>2. Without Docker (Linux or macOS)</h2>
+{ways}
+<details><summary>Manual installation without Docker (Linux or macOS)</summary>
 <pre>git clone {source}
 sh openmodelindex/node/install.sh --link-dir ~/.local/bin
 omi init --peer {peer}
 omi start
 omi sync</pre>
-
-<h2>Starting from a copy instead of a peer</h2>
-<p>Download this node's <a href="/snapshot">index snapshot</a> and run <code>omi import FILE --manifest MANIFEST</code>.
-Every event is checked again on import, so you do not have to trust this node.</p>
-
+<p>Or start from a copy: download this node's <a href="/snapshot">index snapshot</a> and run
+<code>omi import FILE --manifest MANIFEST</code>. Every event is checked again on import.</p>
+</details>
 <h2>Peers</h2>
 <p>Any OMI node can be your peer, not just this one. This node's address is {relay}. You can add or remove
 peers at any time with <code>omi peer add URL</code> and <code>omi peer remove URL</code>.</p>
-{docs}""".format(compose=h(c["compose_url"]), source=h(c["source_url"]), peer=h(peer), relay=self.relay_display(),
-                 hostinger_block=("<h2>Or on a Hostinger VPS</h2><p>Hostinger can create a server from the same Compose "
-                                  "file: %s. It uses only the public Compose file above; this site has no "
-                                  "arrangement with Hostinger.</p>" % ext_link(hostinger)) if hostinger else "",
+{docs}""".format(ways=self.ways_to_run(), source=h(c["source_url"]), peer=h(peer), relay=self.relay_display(),
                  docs=('<p>Full documentation: %s</p>' % ext_link(c["docs_url"])) if c["docs_url"] else "")
         return self.page("Run your own node", body)
 
@@ -1389,17 +1497,40 @@ and the provisional kind 7864; labels use kind 1985 (NIP-32).</p>
 
     def support(self):
         c = self.cfg
-        rows = "".join('<tr><th scope="row">%s</th><td><code class="copytext">%s</code>%s</td></tr>' % (
-            h(label), h(addr), copy_button(addr)) for label, addr in c["donations"])
-        body = """<h1>Support this project</h1>
-<p>The best support is <a href="/run">running your own node</a>: an index copied by many independent people
-cannot be shut down by losing any one of them, including this one. Money cannot buy that.</p>
+        donations = ""
+        if c.get("donations"):
+            items = []
+            for d in c["donations"]:
+                try:
+                    qr = QR.svg(d["address"], label="QR code for the %s address on %s" % (d["asset"], d["network"]))
+                except QR.QRError:
+                    qr = ""
+                items.append("""<li class="donation">
+<h3>{asset} <span class="network">on {network}</span></h3>
+<p class="network-warning">Network: <strong>{network}</strong>. Send only {asset} on the {network} network to this
+address; anything sent on another network may be lost.</p>
+<p><code class="copytext">{addr}</code>{copy}</p>
+{qr}
+</li>""".format(asset=h(d["asset"]), network=h(d["network"]), addr=h(d["address"]), copy=copy_button(d["address"]),
+                qr=qr))
+            donations = """<h2 id="donate">Donate to this node's operator</h2>
 {text}
-<p>If you would still like to help the operator of this node pay for it, these addresses are published by the
-operator. Check them through another channel before sending anything; this page cannot prove who controls them.</p>
-<table class="facts"><tbody>{rows}</tbody></table>""".format(text=("<p>%s</p>" % h(c["donate_text"])) if c["donate_text"] else "",
-                                                             rows=rows)
-        return self.page("Support", body)
+<p>These addresses are set by the operator of this node and go to them, not to Open Model Index as a whole or to
+other nodes. Check an address through another channel you trust before sending anything: this page cannot
+prove who controls it. Running a node, above, helps the network more than money.</p>
+<ul class="donations">{items}</ul>""".format(text=("<p>%s</p>" % h(c["donate_text"])) if c["donate_text"] else "",
+                                             items="".join(items))
+        body = """<h1>Support the Network</h1>
+<p class="lead">The best way to support Open Model Index is to <strong>run an independent node</strong>. Every
+node keeps a full copy of the index and serves it to others, so the network survives even if this node, or any
+other, disappears. It takes a few minutes and no special knowledge.</p>
+{ways}
+<p>More detail and manual installation: <a href="/run">Run your own node</a>.</p>
+<h2 id="copy">Keep a copy of the index</h2>
+<p>Even without a node, you can <a href="/snapshot">download this index</a> and keep it, or share it. Every record
+inside is signed by its author and is checked again when anyone imports it.</p>
+{donations}""".format(ways=self.ways_to_run(heading="h3"), donations=donations)
+        return self.page("Support the Network", body)
 
     # about
     def nip11(self):
@@ -1662,7 +1793,7 @@ def make_handler(app):
                 return self.send(200, app.pages.run())
             if path == "/connect":
                 return self.send(200, app.pages.connect())
-            if path == "/support" and app.cfg.get("donations"):
+            if path == "/support":
                 return self.send(200, app.pages.support())
             if path == "/api/about":
                 return self.json(200, app.pages.about_data(db))

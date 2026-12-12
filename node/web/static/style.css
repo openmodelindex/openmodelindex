@@ -20,6 +20,18 @@ header { border-bottom: 1px solid var(--line); padding: .75rem 0; }
 nav a { margin-right: .75rem; }
 nav.actions { margin-top: .35rem; padding: .3rem .4rem; background: var(--head); border: 1px solid var(--line); }
 nav.actions a { font-weight: bold; }
+nav.actions a.support { padding: .1rem .45rem; border: 2px solid currentColor; }
+p.lead { font-size: 1.08rem; }
+pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
+ul.donations { list-style: none; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+li.donation { border: 1px solid var(--line); padding: .5rem .75rem; }
+li.donation h3 { margin: .2rem 0 .4rem; font-size: 1.05rem; }
+li.donation .network { font-weight: normal; }
+li.donation code { overflow-wrap: anywhere; }
+.network-warning { font-size: .92rem; }
+svg.qr { display: block; width: 12rem; height: auto; max-width: 100%; }
+details { margin: 1rem 0; }
+details summary { cursor: pointer; font-weight: bold; }
 .searchbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
 .searchbar label { font-weight: bold; }
 .searchbar input { flex: 1 1 20rem; min-width: 0; padding: .35rem; font: inherit; border: 1px solid #767676; }
