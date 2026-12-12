@@ -62,6 +62,12 @@ DEFAULTS = {
     "theme": "plain",
     "relay_url": "",
     "docs_url": "https://github.com/openmodelindex/openmodelindex",
+    "source_url": "https://github.com/openmodelindex/openmodelindex",
+    "compose_url": "https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml",
+    "releases_url": "https://github.com/openmodelindex/openmodelindex/releases",
+    "donate_enabled": "false",
+    "donate_text": "",
+    "donate_addresses": "",
     "show_peers": "false",
     "trusted_verifiers": "",
     "trust_forwarded": "false",
@@ -109,6 +115,21 @@ def read_ini(path, cfg):
                 cfg[k] = v.strip()
 
 
+DONATE_LABEL = re.compile(r"^[A-Za-z0-9 ._()-]{1,40}$")
+DONATE_ADDR = re.compile(r"^[A-Za-z0-9:._@+/=?&-]{8,200}$")
+
+
+def parse_donations(cfg):
+    """donate_addresses: one 'LABEL: ADDRESS' per line (or separated by ';'). Invalid lines are dropped."""
+    out = []
+    for line in re.split(r"[\n;]", cfg.get("donate_addresses", ""))[:12]:
+        label, sep, addr = line.partition(":")
+        label, addr = label.strip(), addr.strip()
+        if sep and DONATE_LABEL.match(label) and DONATE_ADDR.match(addr) and not V.has_control(addr):
+            out.append((label, addr))
+    return out
+
+
 def load_config(home, brand=None, overrides=None):
     cfg = Config(DEFAULTS)
     cfg["home"] = os.path.abspath(home)
@@ -125,8 +146,22 @@ def load_config(home, brand=None, overrides=None):
     web_conf = os.path.join(cfg["home"], "web.conf")
     if os.path.exists(web_conf):
         read_ini(web_conf, cfg)
+    brand = brand or os.environ.get("OMI_WEB_BRAND") or None
     if brand:
+        if os.sep not in brand and not brand.endswith(".conf"):
+            named = os.path.join(find_web_dir() or "", "brands", brand + ".conf")
+            if not re.match(r"^[a-z0-9_-]{1,40}$", brand) or not os.path.isfile(named):
+                raise SystemExit("omi-web: unknown brand %r (see web/brands/)" % brand)
+            brand = named
+        if not os.path.isfile(brand):
+            raise SystemExit("omi-web: brand file %s not found" % brand)
         read_ini(brand, cfg)
+    # Containers configure the page through environment variables: OMI_WEB_<KEY>, e.g.
+    # OMI_WEB_RELAY_URL=wss://node.example.org, OMI_WEB_DONATE_ENABLED=true.
+    for k in DEFAULTS:
+        v = os.environ.get("OMI_WEB_" + k.upper())
+        if v is not None and k not in ("bind", "port", "search_db", "snapshot_dir"):
+            cfg[k] = v.replace("\\n", "\n").strip()
     for k, v in (overrides or {}).items():
         if v is not None:
             cfg[k] = str(v)
@@ -136,8 +171,10 @@ def load_config(home, brand=None, overrides=None):
         cfg[k] = cfg[k][:300]
     if cfg["relay_url"] and not re.match(r"^wss?://[^\s<>\"']+$", cfg["relay_url"]):
         cfg["relay_url"] = ""
-    if cfg["docs_url"] and V.check_https(cfg["docs_url"]):
-        cfg["docs_url"] = ""
+    for k in ("docs_url", "source_url", "compose_url", "releases_url"):
+        if cfg[k] and V.check_https(cfg[k]):
+            cfg[k] = DEFAULTS[k] if not V.check_https(DEFAULTS[k]) else ""
+    cfg["donations"] = parse_donations(cfg) if cfg.bool("donate_enabled") else []
     cfg["search_db"] = cfg["search_db"] or os.path.join(cfg["home"], "state", "search.db")
     cfg["snapshot_dir"] = cfg["snapshot_dir"] or os.path.join(cfg["home"], "snapshots")
     cfg["trusted"] = set(k for k in cfg["trusted_verifiers"].split() if V.HEX64.match(k))
@@ -910,6 +947,7 @@ class Pages:
 <header>
 <div class="masthead"><a class="brand" href="/">{site}</a> <span class="tagline">{tagline}</span></div>
 <nav aria-label="Main"><a href="/">Search</a> <a href="/browse">Browse</a> <a href="/snapshot">Snapshot</a> <a href="/about">About</a></nav>
+<nav class="actions" aria-label="Take part"><a href="/run">Run your own node</a> <a href="/snapshot">Download this index</a> <a href="/connect">Connect to this node</a> <a href="{source}" rel="noopener noreferrer">Source code</a></nav>
 <form class="searchbar" role="search" action="/search" method="get">
 <label for="q">Search listings</label>
 <input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="name, publisher, description, sha256 or infohash">
@@ -921,13 +959,15 @@ class Pages:
 </main>
 <footer>
 <p>{footer}</p>
-<p>Node: {name}. <a href="/about">About this node</a>. <a href="/snapshot">Download a snapshot</a>. Open Model Index pilot draft 0.2.</p>
+<p>Node: {name}. <a href="/about">About this node</a>. <a href="/snapshot">Download a snapshot</a>.{donate} Open Model Index pilot draft 0.2.</p>
 </footer>
 <script src="/static/copy.js"></script>
 </body>
 </html>
 """.format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=h(c["tagline"]), maxq=MAX_QUERY,
-           q=h(q), notice=notice, body=body, footer=h(c["footer"]), name=h(c["name"]))
+           q=h(q), notice=notice, body=body, footer=h(c["footer"]), name=h(c["name"]),
+           source=h(c["source_url"] or DEFAULTS["source_url"]),
+           donate=' <a href="/support">Support this project</a>.' if c.get("donations") else "")
 
     def badges(self, r):
         out = []
@@ -1284,6 +1324,83 @@ policy) and reports anything it rejected. Repeating an import is harmless.</p>
                     "\n# compare with \"sha256\" in %s (sha256sum works too)" % s["manifest"]))
         return self.page("Snapshot", body)
 
+    # take part
+    def relay_display(self):
+        r = self.cfg["relay_url"]
+        if r:
+            return '<code class="copytext">%s</code>%s' % (h(r), copy_button(r))
+        return "this operator has not published a relay address (set <code>relay_url</code>)"
+
+    def run(self):
+        c = self.cfg
+        peer = c["relay_url"] or "wss://peer.example.org"
+        hostinger = "https://www.hostinger.com/docker-hosting?compose_url=" + c["compose_url"] if c["compose_url"] else ""
+        body = """<h1>Run your own node</h1>
+<p>The index survives because many independent people keep copies of it. Running a node is the most useful
+way to help: it keeps the index alive if this node disappears, and you decide what your node lists. A node
+stores signed metadata only, never model files, and needs about 1 GB of memory and a few GB of disk.</p>
+
+<h2>1. With Docker (any server or computer)</h2>
+<pre>curl -fsSLO {compose}
+docker compose up -d</pre>
+<p>Your node starts, syncs with the default peer and serves this search page on port 80. To use your own
+domain with automatic HTTPS, point its DNS at the server and run
+<code>OMI_DOMAIN=your.domain docker compose up -d</code>. Data lives in Docker volumes and survives restarts and upgrades.</p>
+{hostinger_block}
+<h2>2. Without Docker (Linux or macOS)</h2>
+<pre>git clone {source}
+sh openmodelindex/node/install.sh --link-dir ~/.local/bin
+omi init --peer {peer}
+omi start
+omi sync</pre>
+
+<h2>Starting from a copy instead of a peer</h2>
+<p>Download this node's <a href="/snapshot">index snapshot</a> and run <code>omi import FILE --manifest MANIFEST</code>.
+Every event is checked again on import, so you do not have to trust this node.</p>
+
+<h2>Peers</h2>
+<p>Any OMI node can be your peer, not just this one. This node's address is {relay}. You can add or remove
+peers at any time with <code>omi peer add URL</code> and <code>omi peer remove URL</code>.</p>
+{docs}""".format(compose=h(c["compose_url"]), source=h(c["source_url"]), peer=h(peer), relay=self.relay_display(),
+                 hostinger_block=("<h2>Or on a Hostinger VPS</h2><p>Hostinger can create a server from the same Compose "
+                                  "file: %s. It uses only the public Compose file above; this site has no "
+                                  "arrangement with Hostinger.</p>" % ext_link(hostinger)) if hostinger else "",
+                 docs=('<p>Full documentation: %s</p>' % ext_link(c["docs_url"])) if c["docs_url"] else "")
+        return self.page("Run your own node", body)
+
+    def connect(self):
+        r = self.cfg["relay_url"]
+        body = """<h1>Connect to this node</h1>
+<p>Relay address: {relay}</p>
+<h2>From your own OMI node</h2>
+<pre>omi peer add {peer}
+omi sync</pre>
+<p>Syncing is two-way and each side checks every event itself. Adding this node as a peer gives it no control
+over your node.</p>
+<h2>From other Nostr software</h2>
+<p>This address is a standard Nostr relay (NIP-01, NIP-11, NIP-77). Listings use kind 2003 (NIP-35 torrents)
+and the provisional kind 7864; labels use kind 1985 (NIP-32).</p>
+<h2>Other ways to get the data</h2>
+<ul><li><a href="/snapshot">Download this index</a> as one file.</li>
+<li><a href="/api/search?q=">/api/search?q=...</a> and <code>/api/listing/&lt;event id&gt;</code> return JSON.</li>
+<li>Release snapshots: {releases}</li></ul>""".format(relay=self.relay_display(), peer=h(r or "wss://this-node.example.org"),
+                                                         releases=ext_link(self.cfg["releases_url"]) if self.cfg["releases_url"] else "none listed")
+        return self.page("Connect to this node", body)
+
+    def support(self):
+        c = self.cfg
+        rows = "".join('<tr><th scope="row">%s</th><td><code class="copytext">%s</code>%s</td></tr>' % (
+            h(label), h(addr), copy_button(addr)) for label, addr in c["donations"])
+        body = """<h1>Support this project</h1>
+<p>The best support is <a href="/run">running your own node</a>: an index copied by many independent people
+cannot be shut down by losing any one of them, including this one. Money cannot buy that.</p>
+{text}
+<p>If you would still like to help the operator of this node pay for it, these addresses are published by the
+operator. Check them through another channel before sending anything; this page cannot prove who controls them.</p>
+<table class="facts"><tbody>{rows}</tbody></table>""".format(text=("<p>%s</p>" % h(c["donate_text"])) if c["donate_text"] else "",
+                                                             rows=rows)
+        return self.page("Support", body)
+
     # about
     def nip11(self):
         now = time.monotonic()
@@ -1368,14 +1485,8 @@ files, and it never fetches the links inside listings.</p>
 <li>Labels from different signers can disagree. Nothing here is a global safety rating.</li>
 </ul>
 <h2>Run your own node</h2>
-<p>Any node can sync with any other; none is privileged. You need Python 3.8+, strfry and nak (the installer builds or downloads them).</p>
-<pre>sh node/install.sh --link-dir ~/.local/bin
-omi init --name my-node
-omi start
-omi peer add {peer_example}
-omi sync
-omi-web --home ~/.omi            # this search page, on 127.0.0.1:8077</pre>
-<p>Or start from this node's <a href="/snapshot">snapshot</a> with <code>omi import</code>.</p>
+<p>Any node can sync with any other; none is privileged. See <a href="/run">Run your own node</a> and
+<a href="/connect">Connect to this node</a>.</p>
 {docs}
 <p>Scripts can use <a href="/api/search?q=">/api/search?q=...</a> and <code>/api/listing/&lt;event id&gt;</code>, which return plain JSON.</p>
 """.format(name=h(d["name"]), relay=relay, nip_rows=nip_rows, listings=st["listings"], withdrawn=st["withdrawn"],
@@ -1541,6 +1652,12 @@ def make_handler(app):
                 return self.send(200, app.pages.browse(db, Search.from_params(params, page_size)))
             if path == "/about":
                 return self.send(200, app.pages.about(db))
+            if path == "/run":
+                return self.send(200, app.pages.run())
+            if path == "/connect":
+                return self.send(200, app.pages.connect())
+            if path == "/support" and app.cfg.get("donations"):
+                return self.send(200, app.pages.support())
             if path == "/api/about":
                 return self.json(200, app.pages.about_data(db))
             return self.error(404, "Not found.", api)

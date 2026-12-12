@@ -482,6 +482,64 @@ class Branding(Base):
         self.assertNotIn("javascript:", body)
 
 
+class TakePart(Base):
+    port = 18586
+
+    def tearDown(self):
+        for k in list(os.environ):
+            if k.startswith("OMI_WEB_"):
+                del os.environ[k]
+        super().tearDown()
+
+    def test_links_on_every_page(self):
+        self.start([listing("One")])
+        for path in ("/", "/browse", "/about", "/snapshot", "/run", "/connect"):
+            st, _, body = self.get(path)
+            self.assertEqual(st, 200, path)
+            for text in ("Run your own node", "Download this index", "Connect to this node", "Source code"):
+                self.assertIn(text, body, path)
+
+    def test_donations_off_by_default(self):
+        self.start([listing("One")])
+        st, _, body = self.get("/support")
+        self.assertEqual(st, 404)
+        _, _, home = self.get("/")
+        self.assertNotIn("/support", home)
+
+    def test_donations_validated_and_escaped(self):
+        self.start([listing("One")], donate_enabled="true",
+                   donate_addresses="Bitcoin: bc1qexampleexampleexample\n<script>: x\nMonero: \"><img src=x>",
+                   donate_text="<b>thanks</b>")
+        st, _, body = self.get("/support")
+        self.assertEqual(st, 200)
+        self.assertIn("bc1qexampleexampleexample", body)
+        self.assertNotIn("<script>", body)
+        self.assertNotIn("<img", body)
+        self.assertIn("&lt;b&gt;thanks&lt;/b&gt;", body)
+        self.assertIn("running your own node", body)
+
+    def test_environment_configuration(self):
+        os.environ["OMI_WEB_RELAY_URL"] = "wss://node.example.org"
+        os.environ["OMI_WEB_SOURCE_URL"] = "javascript:alert(1)"
+        os.environ["OMI_WEB_PORT"] = "1"  # listen settings are not taken from OMI_WEB_*
+        self.start([listing("One")])
+        self.assertEqual(self.cfg["port"], str(self.port))
+        _, _, body = self.get("/connect")
+        self.assertIn("omi peer add wss://node.example.org", body)
+        self.assertNotIn("javascript:", body)
+
+    def test_brand_by_name(self):
+        os.environ["OMI_WEB_BRAND"] = "piraitebay"
+        self.start([listing("One")])
+        _, _, body = self.get("/")
+        self.assertIn("pirAItebay", body)
+
+    def test_unknown_brand_name_refused(self):
+        os.environ["OMI_WEB_BRAND"] = "../../etc"
+        with self.assertRaises(SystemExit):
+            W.load_config(self.home)
+
+
 class ProjectionRefresh(Base):
     port = 18586
 

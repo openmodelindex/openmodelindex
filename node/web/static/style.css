@@ -18,6 +18,8 @@ header { border-bottom: 1px solid var(--line); padding: .75rem 0; }
 .brand:visited { color: var(--fg); }
 .tagline { color: var(--muted); }
 nav a { margin-right: .75rem; }
+nav.actions { margin-top: .35rem; padding: .3rem .4rem; background: var(--head); border: 1px solid var(--line); }
+nav.actions a { font-weight: bold; }
 .searchbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
 .searchbar label { font-weight: bold; }
 .searchbar input { flex: 1 1 20rem; min-width: 0; padding: .35rem; font: inherit; border: 1px solid #767676; }
