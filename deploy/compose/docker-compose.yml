@@ -1,0 +1,132 @@
+# Open Model Index node: one self-contained Docker Compose file.
+#
+# Start (any Docker host with Compose v2):
+#   curl -fsSLO https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml
+#   docker compose up -d
+#
+# That is all. The node starts, syncs with its peers, takes daily snapshots and serves its
+# search page on port 80 of this machine. For HTTPS on your own domain, point the domain's
+# DNS at this machine and start with OMI_DOMAIN set:
+#   OMI_DOMAIN=node.example.org docker compose up -d
+# (or put OMI_DOMAIN=node.example.org in a file named .env next to this one).
+#
+# This file needs nothing else: no repository checkout, no config files, no accounts.
+# Every setting below has a working default and can be changed with an environment
+# variable or a .env file. Data lives in the named volumes and survives restarts,
+# upgrades and `docker compose down` (only `docker compose down -v` deletes it).
+#
+# Settings (all optional):
+#   OMI_DOMAIN       public DNS name; enables automatic HTTPS (Let's Encrypt or ZeroSSL)
+#   OMI_ACME_EMAIL   address for certificate expiry notices
+#   OMI_NAME         node name shown on its pages (default omi-node)
+#   OMI_PEERS        space-separated wss:// peers. Default: wss://piraitebay.com, the first public
+#                    node, used only as a starting point. Any OMI node works; none is privileged.
+#                    Set it empty (OMI_PEERS=) to start with no peers.
+#   OMI_WEB_BRAND    bundled look for the search page: default, archive or piraitebay
+#   OMI_HTTP_PORT / OMI_HTTPS_PORT   host ports (default 80 / 443)
+#   OMI_BACKUP_HOURS hours between snapshots (default 24); OMI_BACKUP_KEEP snapshots kept (default 14)
+#   OMI_WEB_DONATE_ENABLED=true, OMI_WEB_DONATE_ADDRESSES="Bitcoin: bc1...;Monero: 4..." and
+#   OMI_WEB_DONATE_TEXT show an optional support page (off by default)
+#   OMI_IMAGE        node image (default: the 0.2 release line on ghcr.io)
+#
+# Useful commands:
+#   docker compose exec omi omi status
+#   docker compose exec omi omi export --gzip        # snapshot now (also on the search page)
+#   docker compose exec omi omi peer add wss://another-node.example.org
+#   docker compose pull && docker compose up -d       # upgrade
+#   docker compose logs -f
+
+name: omi
+
+services:
+  omi:
+    image: ${OMI_IMAGE:-ghcr.io/openmodelindex/omi-node:0.2}
+    restart: unless-stopped
+    environment:
+      OMI_NAME: ${OMI_NAME:-omi-node}
+      OMI_PEERS: ${OMI_PEERS-wss://piraitebay.com}
+      OMI_DOMAIN: ${OMI_DOMAIN:-}
+      OMI_WEB_BRAND: ${OMI_WEB_BRAND:-}
+      OMI_WEB_DONATE_ENABLED: ${OMI_WEB_DONATE_ENABLED:-false}
+      OMI_WEB_DONATE_ADDRESSES: ${OMI_WEB_DONATE_ADDRESSES:-}
+      OMI_WEB_DONATE_TEXT: ${OMI_WEB_DONATE_TEXT:-}
+      OMI_BACKUP_HOURS: ${OMI_BACKUP_HOURS:-24}
+      OMI_BACKUP_KEEP: ${OMI_BACKUP_KEEP:-14}
+    volumes:
+      - omi-data:/data
+    # Relay (7777) and search page (8090) are reachable only by Caddy on the internal network.
+    expose:
+      - "7777"
+      - "8090"
+    stop_grace_period: 30s
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      - omi
+    ports:
+      - "${OMI_HTTP_PORT:-80}:80"
+      - "${OMI_HTTPS_PORT:-443}:443"
+    environment:
+      OMI_DOMAIN: ${OMI_DOMAIN:-}
+      OMI_ACME_EMAIL: ${OMI_ACME_EMAIL:-}
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    # The proxy configuration is written here so this file is all you need. Routing on one
+    # hostname: WebSocket (peers, Nostr clients) and NIP-11 requests go to the relay,
+    # everything else to the search page. No access log is kept.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ -n "$${OMI_DOMAIN}" ]; then SITE="$${OMI_DOMAIN}"; else SITE=":80"; fi
+        GLOBAL=""
+        if [ -n "$${OMI_ACME_EMAIL}" ]; then GLOBAL="email $${OMI_ACME_EMAIL}"; fi
+        cat > /etc/caddy/Caddyfile <<CADDY
+        {
+        	admin off
+        	$${GLOBAL}
+        }
+        $${SITE} {
+        	@relay header_regexp Upgrade (?i)^websocket\$$
+        	@nip11 header_regexp Accept (?i)application/nostr\+json
+        	handle @relay {
+        		reverse_proxy omi:7777 {
+        			stream_close_delay 10m
+        		}
+        	}
+        	handle @nip11 {
+        		header Access-Control-Allow-Origin *
+        		reverse_proxy omi:7777
+        	}
+        	handle {
+        		request_body {
+        			max_size 64KB
+        		}
+        		encode zstd gzip
+        		header {
+        			X-Content-Type-Options nosniff
+        			Referrer-Policy no-referrer
+        			X-Frame-Options DENY
+        			-Server
+        		}
+        		reverse_proxy omi:8090
+        	}
+        	handle_errors 502 503 504 {
+        		respond "This OMI node is starting or its search page is unavailable. Try again in a minute." 503
+        	}
+        }
+        CADDY
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+
+volumes:
+  omi-data:
+  caddy-data:
+  caddy-config:

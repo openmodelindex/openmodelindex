@@ -501,6 +501,12 @@ def cmd_init(node, a):
     _conf_str(a.bind)
     if "\n" in a.name or "\n" in a.bind:
         raise OmiError("name and bind must be single-line values")
+    # Validate peers before creating anything, so a typo leaves no half-made node.
+    peers = []
+    for u in getattr(a, "peer", None) or []:
+        u = check_peer_url(u, False)
+        if u not in peers:
+            peers.append(u)
     old = os.umask(0o077)
     try:
         for d in ("", "db", "logs", "state", "keys", "snapshots"):
@@ -513,13 +519,16 @@ def cmd_init(node, a):
     _atomic_write(node.p("policy.conf"), DEFAULT_POLICY)
     _atomic_write(node.p("deny-ids.txt"), "# Event ids removed by this operator (one per line).\n")
     node.cp.read(node.conf_path)
-    node.write_peers([])
+    peers = [u for u in peers if u not in (node.local_url, node.local_url.replace("127.0.0.1", "localhost"))]
+    node.write_peers(peers)
     write_runtime_files(node)
     print("Initialized OMI node in %s (relay %s)" % (node.home, node.local_url))
+    for u in peers:
+        print("added peer " + u)
     if a.bind not in ("127.0.0.1", "::1", "localhost"):
         print("warning: the relay listens on %s, not only loopback. Anyone who can reach this address can "
               "connect without TLS; prefer 127.0.0.1 behind a TLS reverse proxy." % a.bind, file=sys.stderr)
-    print("Next: `omi start`, then `omi peer add <url>` and `omi sync`.")
+    print("Next: `omi start`, then `omi sync`." if peers else "Next: `omi start`, then `omi peer add <url>` and `omi sync`.")
 
 
 def cmd_config(node, a):
@@ -2000,6 +2009,8 @@ def main(argv=None):
     s.add_argument("--name", default="omi-node")
     s.add_argument("--bind", default="127.0.0.1")
     s.add_argument("--port", type=int, default=7777)
+    s.add_argument("--peer", action="append", metavar="URL",
+                   help="first peer to sync with (any OMI node; repeatable), e.g. wss://piraitebay.com")
     s.set_defaults(fn=cmd_init)
     sub.add_parser("config", help="regenerate strfry.conf from omi.conf").set_defaults(fn=cmd_config)
     s = sub.add_parser("key", help="author key: new, import (hex or nsec on stdin) or show")
