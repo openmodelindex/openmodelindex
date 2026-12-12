@@ -3,9 +3,8 @@
 # node/VERSIONS, nak downloaded and checked against its pinned SHA-256 (both by
 # node/install.sh), the omi tools, running as an unprivileged user.
 #
-# STATUS: written without Docker available locally. It is verified only once the CI job
-# requested in the sprint notes builds it and runs a node in it. Until then treat it as
-# untested; the systemd deployment (deploy/bootstrap.sh) is the primary path.
+# STATUS: built and run in CI on amd64 and arm64 (deploy-scripts-test, compose-test and
+# release workflows); see node/TESTING.md for what those runs cover.
 #
 # Build from the repository root:
 #   docker build -f node/Dockerfile -t omi-node .
@@ -31,19 +30,27 @@ COPY node/ node/
 COPY deploy/ deploy/
 # install.sh picks the parallel job count from CPU and memory; pass --build-arg JOBS=1 on small builders.
 ARG JOBS=""
+# Reproducible builds: no Python bytecode (it embeds source mtimes), no git metadata or build
+# log in the image (they hold timestamps); the strfry source tree itself is kept (GPL).
+ENV PYTHONDONTWRITEBYTECODE=1
 RUN OMI_BUILD_JOBS="${JOBS}" sh node/install.sh --prefix /opt/omi \
  && cp -R deploy /opt/omi/deploy \
  && git -C /opt/omi/src/strfry clean -xdfq && git -C /opt/omi/src/strfry submodule foreach --quiet git clean -xdfq \
+ && git -C /opt/omi/src/strfry rev-parse HEAD > /opt/omi/src/strfry.commit \
+ && find /opt/omi/src/strfry -name .git -prune -exec rm -rf {} + \
+ && rm -f /opt/omi/src/strfry-build.log \
  && for f in $(ldd /opt/omi/bin/strfry | awk '/=> \// {print $3}'); do \
       dpkg -S "$f" 2>/dev/null || dpkg -S "/usr$f" 2>/dev/null || dpkg -S "$(readlink -f "$f")" 2>/dev/null || true; \
     done | cut -d: -f1 | sort -u > /opt/omi/share/omi/runtime-packages.txt \
  && cat /opt/omi/share/omi/runtime-packages.txt
 
 FROM ${BASE}
+ENV PYTHONDONTWRITEBYTECODE=1
 COPY --from=build /opt/omi /opt/omi
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 ca-certificates $(cat /opt/omi/share/omi/runtime-packages.txt) \
- && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/apt /var/log/dpkg.log /var/log/alternatives.log \
+      /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old /var/lib/dpkg/*-old \
  && useradd --system --uid 10001 --user-group --home-dir /data --shell /usr/sbin/nologin omi \
  && mkdir -p /data && chown omi:omi /data \
  && ln -s /opt/omi/bin/omi /usr/local/bin/omi \

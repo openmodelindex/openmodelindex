@@ -96,20 +96,38 @@ jobs:
               m = idx["manifests"][0]["digest"].split(":")[1]
               man = json.load(t.extractfile("blobs/sha256/" + m))
               return [l["digest"] for l in man["layers"]], man["config"]["digest"]
+          import gzip, hashlib, io
+          def files(t, digest):
+              raw = t.extractfile("blobs/sha256/" + digest.split(":")[1]).read()
+              try:
+                  raw = gzip.decompress(raw)
+              except OSError:
+                  pass
+              out = {}
+              with tarfile.open(fileobj=io.BytesIO(raw)) as lt:
+                  for m in lt:
+                      data = lt.extractfile(m).read() if m.isfile() else (m.linkname or "").encode()
+                      out[m.name] = (hashlib.sha256(data).hexdigest(), m.mode, m.uid, m.gid, m.mtime)
+              return out
+          ta, tb = tarfile.open(sys.argv[1]), tarfile.open(sys.argv[2])
           a, ca = layers(sys.argv[1]); b, cb = layers(sys.argv[2])
           print("\nconfig same: %s" % (ca == cb))
           for i, (x, y) in enumerate(zip(a, b)):
               print("- layer %d: %s" % (i, "same" if x == y else "DIFFERENT"))
+              if x != y:
+                  fa, fb = files(ta, x), files(tb, y)
+                  diff = sorted(n for n in set(fa) | set(fb) if fa.get(n) != fb.get(n))
+                  print("  %d differing paths, first ones:" % len(diff))
+                  for n in diff[:25]:
+                      print("    %s %s" % (n, "content" if n in fa and n in fb and fa[n][0] != fb[n][0] else "metadata/presence"))
           EOF
           fi
-      - name: Smoke test the image (build 2 archive)
+      - name: Smoke test the image (loaded from the build cache)
         run: |
-          docker load -i "$RUNNER_TEMP/build2.tar" | tee load.txt || \
-            { skopeo copy "oci-archive:$RUNNER_TEMP/build2.tar" docker-daemon:omi-node:ci; }
-          ref="$(sed -n 's/^Loaded image[^:]*: //p' load.txt | tail -n 1)"
-          [ -n "$ref" ] || ref=omi-node:ci
-          docker run --rm --entrypoint /opt/omi/bin/omi "$ref" --version
-          docker run --rm --entrypoint /opt/omi/bin/strfry "$ref" --version
+          docker buildx build -f node/Dockerfile --platform linux/${{ matrix.arch }} --load -t omi-node:ci \
+            --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" --provenance=false --sbom=false . > /dev/null
+          docker run --rm --entrypoint /opt/omi/bin/omi omi-node:ci --version
+          docker run --rm --entrypoint /opt/omi/bin/strfry omi-node:ci --version
       - uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.arch }}
