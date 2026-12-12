@@ -161,9 +161,13 @@ Since that run the suite gained 8 checks (S10: sync lock, deterministic gzip sna
 in use; W: `omi serve` answers, `/search` and `/api/search` find a published listing), for 70 in
 total. 70/70 passed locally on macOS; their Linux results are in the next CI run.
 
-## 6. Deployment tests (`.github/workflows/deploy.yml`, owned by the deployment kit)
+## 6. Deployment script tests (`.github/workflows/deploy-scripts-test.yml`)
 
-Workflow written by the deployment work (see `DEPLOYMENT.md`), added to CI here unchanged:
+This workflow, "test deploy scripts (throwaway runners)", deploys nothing: it runs the deployment
+scripts on GitHub's ephemeral runners, which are discarded after each job (see `DEPLOYMENT.md`).
+The check step reads `/var/lib/omi` and Caddy's CA with `sudo`, because those directories are
+correctly private to the `omi` and `caddy` users; the first run failed only because the check
+ran `ls` as the unprivileged runner user.
 
 - `bootstrap`: `deploy/bootstrap.sh` run twice as root on the runner (idempotency), service, user and
   hardening checks with `systemd-analyze security`, import and backup under the hardened units,

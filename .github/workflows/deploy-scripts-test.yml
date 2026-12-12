@@ -1,6 +1,7 @@
-# Deployment tests: deploy/bootstrap.sh on a real systemd host, the multi-node topology
-# test on Linux, and the container image (node/Dockerfile). See DEPLOYMENT.md.
-name: deploy
+# This workflow deploys nothing. It only tests deploy/bootstrap.sh, the hardened systemd units,
+# upgrade/rollback, the multi-node topology test and node/Dockerfile on GitHub's ephemeral
+# runners, which are thrown away after each job. No secrets, no servers, no DNS. See DEPLOYMENT.md.
+name: test deploy scripts (throwaway runners)
 
 on:
   push:
@@ -8,19 +9,19 @@ on:
     paths:
       - "deploy/**"
       - "node/**"
-      - ".github/workflows/deploy.yml"
+      - ".github/workflows/deploy-scripts-test.yml"
   pull_request:
     paths:
       - "deploy/**"
       - "node/Dockerfile"
-      - ".github/workflows/deploy.yml"
+      - ".github/workflows/deploy-scripts-test.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-scripts-test-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
