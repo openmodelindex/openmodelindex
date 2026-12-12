@@ -303,10 +303,26 @@ def nak(*args, input=None, env_key=None, timeout=60):
 
 
 def pubkey_of(sec):
-    r = nak("key", "public", sec)
-    if r.returncode != 0:
+    # The secret goes to nak on stdin, never on the command line (visible to other users).
+    r = nak("key", "public", input=sec + "\n")
+    pk = r.stdout.strip()
+    if r.returncode != 0 or not V.HEX64.match(pk):
         raise OmiError("nak key public failed: " + r.stderr.strip())
-    return r.stdout.strip()
+    return pk
+
+
+def author_pubkey(node):
+    """Public key of the author key, from keys/author.pub (written at key creation)."""
+    try:
+        with open(node.p("keys", "author.pub")) as fh:
+            pk = fh.read().strip()
+        if V.HEX64.match(pk):
+            return pk
+    except OSError:
+        pass
+    pk = pubkey_of(read_key(node))
+    _atomic_write(node.p("keys", "author.pub"), pk + "\n")
+    return pk
 
 
 def cmd_key(node, a):
@@ -320,7 +336,8 @@ def cmd_key(node, a):
         if r.returncode != 0 or not V.HEX64.match(sec):
             raise OmiError("nak key generate failed")
         _atomic_write(path, sec + "\n", 0o600)
-        print("author pubkey: " + pubkey_of(sec))
+        _atomic_write(node.p("keys", "author.pub"), pubkey_of(sec) + "\n")
+        print("author pubkey: " + author_pubkey(node))
     elif a.action == "import":
         if os.path.exists(path):
             raise OmiError("author key already exists at %s; refusing to overwrite" % path)
@@ -328,9 +345,10 @@ def cmd_key(node, a):
         if not V.HEX64.match(sec):
             raise OmiError("expected a 64-hex secret key on stdin")
         _atomic_write(path, sec + "\n", 0o600)
-        print("author pubkey: " + pubkey_of(sec))
+        _atomic_write(node.p("keys", "author.pub"), pubkey_of(sec) + "\n")
+        print("author pubkey: " + author_pubkey(node))
     else:
-        print(pubkey_of(read_key(node)))
+        print(author_pubkey(node))
 
 
 # ---------------------------------------------------------------- relay process
@@ -420,7 +438,7 @@ def cmd_status(node, a):
     for u in node.peers():
         out["peers"][u] = state.get(u, {"last_status": "never synced"})
     try:
-        out["author"] = pubkey_of(read_key(node))
+        out["author"] = author_pubkey(node)
     except OmiError:
         out["author"] = None
     if a.json:
@@ -711,7 +729,7 @@ def cmd_publish(node, a):
             print("published %s (kind %d)" % (ev["id"], ev["kind"]))
         except (OmiError, ValueError) as e:
             failures += 1
-            print("line %d: not published: %s" % (lineno, e), file=sys.stderr)
+            print("line %d: not published: %s" % (lineno, safe(e, 2000)), file=sys.stderr)
     if failures:
         sys.exit(2)
 
@@ -730,7 +748,7 @@ def cmd_validate(node, a):
             problems = [str(e)]
         if problems:
             bad += 1
-            print("line %d: INVALID: %s" % (lineno, "; ".join(problems)))
+            print("line %d: INVALID: %s" % (lineno, safe("; ".join(problems), 2000)))
         elif a.verbose:
             print("line %d: ok" % lineno)
     print("%d checked, %d invalid" % (n, bad))
@@ -751,6 +769,18 @@ def scan(node, filt=None):
                 pass
 
 
+def safe(text, limit=200):
+    """Make untrusted text safe for a terminal: escape control, C1 and bidi characters."""
+    out = []
+    for ch in str(text)[:limit]:
+        o = ord(ch)
+        if o < 0x20 or 0x7f <= o <= 0x9f or ch in V.BIDI:
+            out.append("\\u%04x" % o)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def human_size(v):
     if not v or not v.isdigit():
         return "-"
@@ -765,7 +795,7 @@ def _summary(ev):
     t = lambda n: V.tag_value(ev, n) or "-"  # noqa: E731
     size_s = human_size(V.tag_value(ev, "size"))
     return "%s  [%s]  %s  %s  license %s  %s  by %s  %s" % (
-        ev["id"][:12], ev["kind"], t("title"), t("format"), t("license"), size_s, ev["pubkey"][:8],
+        ev["id"][:12], ev["kind"], safe(t("title")), safe(t("format")), safe(t("license")), size_s, ev["pubkey"][:8],
         time.strftime("%Y-%m-%d", time.gmtime(ev["created_at"])))
 
 
@@ -798,7 +828,7 @@ def cmd_search(node, a):
         for loc in V.locators(ev):
             print("    " + loc)
         for lab in labels.get(ev["id"], []):
-            print("    label: %s=%s by %s" % (V.tag_value(lab, "l"), V.tag_value(lab, "result"), lab["pubkey"][:8]))
+            print("    label: %s=%s by %s" % (safe(V.tag_value(lab, "l")), safe(V.tag_value(lab, "result")), lab["pubkey"][:8]))
     print("%d result(s)" % min(len(listings), a.limit) + (" of %d" % len(listings) if len(listings) > a.limit else ""))
 
 
@@ -812,7 +842,7 @@ def cmd_show(node, a):
             break
     if not target:
         raise OmiError("no event %s on this node" % a.id)
-    print(json.dumps(target, indent=1, ensure_ascii=False))
+    print(json.dumps(target, indent=1, ensure_ascii=True))  # ASCII escapes keep untrusted text inert
     if target["kind"] == V.KIND_LABEL:
         return
     print("\nlocators (constructed from validated identifiers; nothing is fetched):")
@@ -825,7 +855,7 @@ def cmd_show(node, a):
             note = ""
             if claim == "withdrawn" and ev["pubkey"] != target["pubkey"]:
                 note = "  (not by the listing author: no effect)"
-            print("  %s=%s by %s, method: %s%s" % (claim, result, ev["pubkey"][:8], V.tag_value(ev, "method"), note))
+            print("  %s=%s by %s, method: %s%s" % (safe(claim), safe(result), ev["pubkey"][:8], safe(V.tag_value(ev, "method")), note))
     mine_w, mine_f = V.weight_digests(target), V.file_tuples(target)
     print("\nrelated listings (shared declared weight digests; not equivalence):")
     for ev in events:
@@ -895,7 +925,13 @@ def _open_snapshot(path, max_bytes):
         raw.seek(0)
         stream = raw
     read = 0
-    for line in stream:
+    limit = V.LIMITS["event_bytes"] + 2
+    while True:
+        line = stream.readline(limit)  # bounded: a huge line cannot be materialized
+        if not line:
+            return
+        if len(line) >= limit and not line.endswith(b"\n"):
+            raise OmiError("snapshot line longer than %d bytes; refusing" % V.LIMITS["event_bytes"])
         read += len(line)
         if read > max_bytes:
             raise OmiError("snapshot exceeds max_import_bytes (%d); raise it in omi.conf if intended" % max_bytes)
@@ -965,9 +1001,9 @@ def cmd_import(node, a):
     print("lines read: %d, invalid before upload: %d, uploaded: %s, accepted (new or already present): %s, rejected by policy: %d" % (
         n, len(invalid), sent.group(1) if sent else "?", sent.group(2) if sent else "?", len(rejected)))
     for lineno, why in invalid[:20]:
-        print("  invalid line %d: %s" % (lineno, why))
+        print("  invalid line %d: %s" % (lineno, safe(why)))
     for i, why in rejected[:20]:
-        print("  rejected %s: %s" % (i[:12], why))
+        print("  rejected %s: %s" % (i[:12], safe(why)))
     if r.returncode != 0 or not sent:
         raise OmiError("upload to local relay failed")
     if invalid or rejected:

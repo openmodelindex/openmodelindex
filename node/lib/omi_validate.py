@@ -85,8 +85,18 @@ def utf8_len(s):
     return len(s.encode("utf-8"))
 
 
+# Bidirectional formatting characters can disguise text (e.g. reversed file names).
+BIDI = set("\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
 def has_control(s):
-    return any(ord(c) < 0x20 or ord(c) == 0x7f for c in s)
+    """C0, DEL, C1 controls or bidi formatting characters."""
+    return any(ord(c) < 0x20 or 0x7f <= ord(c) <= 0x9f or c in BIDI for c in s)
+
+
+def has_control_text(s):
+    """Like has_control, but allows newline and tab (multi-line descriptions)."""
+    return has_control(s.replace("\n", "").replace("\t", ""))
 
 
 def canonical_int(s, positive=False):
@@ -248,6 +258,9 @@ def _common(ev, errors, template=False):
         if any(utf8_len(v) > LIMITS["tag_value"] for v in t):
             errors.append("tag value longer than %d bytes" % LIMITS["tag_value"])
             return False
+        if any(has_control(v) for v in t):
+            errors.append("tag %r contains control or bidi formatting characters" % t[0][:32])
+            return False
     if len(tags) > LIMITS["tags"]:
         errors.append("more than %d tags" % LIMITS["tags"])
     if ev["kind"] not in KINDS:
@@ -260,6 +273,8 @@ def _common(ev, errors, template=False):
         errors.append("expiration tags (NIP-40) are not accepted")
     if not isinstance(ev.get("content", ""), str):
         return False
+    if has_control_text(ev.get("content", "")):
+        errors.append("content contains control or bidi formatting characters")
     if utf8_len(ev.get("content", "")) > LIMITS["description"]:
         errors.append("content longer than %d bytes" % LIMITS["description"])
     return True
