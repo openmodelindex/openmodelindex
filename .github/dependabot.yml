@@ -1,0 +1,7 @@
+# Keep the SHA-pinned GitHub Actions current (Dependabot updates the pin and the # vN comment).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

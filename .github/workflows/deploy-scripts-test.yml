@@ -36,7 +36,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0          # upgrade/rollback test needs an older commit
       # The from-source strfry build is tested once per architecture by the linux workflow's
@@ -48,7 +48,7 @@ jobs:
           echo "key=strfry-${{ matrix.arch }}-ubuntu24.04-$STRFRY_COMMIT-${{ hashFiles('node/install.sh', 'node/scripts/deps-debian.sh') }}" >> "$GITHUB_OUTPUT"
       - name: Restore strfry build
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: strfry-cache
           key: ${{ steps.key.outputs.key }}
@@ -121,7 +121,7 @@ jobs:
           sudo sh deploy/upgrade.sh --list
           grep "commit=$GITHUB_SHA" /opt/omi/current/RELEASE
           systemctl is-active omi-relay omi-sync
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: research/experiments/claude/gen-events/go.mod
           cache-dependency-path: research/experiments/claude/gen-events/go.sum
@@ -135,7 +135,7 @@ jobs:
           exit $rc
         shell: bash
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deploy-${{ matrix.arch }}
           path: |
@@ -154,7 +154,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: docker build -f node/Dockerfile
         run: |
           start=$(date +%s)

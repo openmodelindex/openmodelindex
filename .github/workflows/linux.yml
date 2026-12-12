@@ -41,7 +41,7 @@ jobs:
     outputs:
       build: ${{ steps.diff.outputs.build }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - id: diff
@@ -68,7 +68,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Build dependencies (node/scripts/deps-debian.sh)
         run: |
           sudo sh node/scripts/deps-debian.sh --install
@@ -82,7 +82,7 @@ jobs:
       - name: Restore strfry build
         id: cache
         if: env.REBUILD != 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: strfry-cache
           key: ${{ steps.key.outputs.key }}
@@ -102,7 +102,7 @@ jobs:
         run: sh node/install.sh --prefix "$RUNNER_TEMP/omi" --strfry-binary strfry-cache/strfry
       - name: Save strfry build
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: strfry-cache
           key: ${{ steps.key.outputs.key }}
@@ -112,7 +112,7 @@ jobs:
           "$RUNNER_TEMP/omi/bin/strfry" --version
           "$RUNNER_TEMP/omi/bin/nak" --version </dev/null
           ldd "$RUNNER_TEMP/omi/bin/strfry"
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: research/experiments/claude/gen-events/go.mod
           cache-dependency-path: research/experiments/claude/gen-events/go.sum
@@ -121,7 +121,7 @@ jobs:
           mkdir -p tools
           cd research/experiments/claude/gen-events && go build -o "$GITHUB_WORKSPACE/tools/gen-events" .
           cp "$RUNNER_TEMP/omi/bin/strfry" "$GITHUB_WORKSPACE/tools/strfry"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tools-${{ matrix.arch }}
           path: tools/
@@ -142,9 +142,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - if: matrix.python != 'system'
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python }}
       - name: Unit tests (standard library unittest)
@@ -165,8 +165,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: tools-${{ matrix.arch }}
           path: tools
@@ -194,8 +194,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: tools-${{ matrix.arch }}
           path: tools
@@ -230,8 +230,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: tools-${{ matrix.arch }}
           path: tools
@@ -263,8 +263,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: tools-${{ matrix.arch }}
           path: tools
@@ -304,7 +304,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Documented dependencies + install.sh from source + conformance, in a clean container
         run: |
           set +e
@@ -315,7 +315,7 @@ jobs:
           { echo "### clean ${{ matrix.image }} (${{ matrix.arch }})"; echo '```'; cat out/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: clean-${{ matrix.arch }}-${{ strategy.job-index }}
           path: out/*.log
@@ -347,9 +347,9 @@ jobs:
       - name: Skipped (build inputs unchanged; runs weekly, on demand, or when install.sh/VERSIONS/deps change)
         if: env.RUN_IT != 'true'
         run: echo "skipped"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: env.RUN_IT == 'true'
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: env.RUN_IT == 'true'
         with:
           name: tools-${{ matrix.arch }}
@@ -381,7 +381,7 @@ jobs:
           fi
           exit $rc
       - if: always() && env.RUN_IT == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: limits-${{ matrix.arch }}-${{ strategy.job-index }}
           path: out/*.log
@@ -392,7 +392,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Homebrew dependencies (node/scripts/deps-macos.sh)
         run: sh node/scripts/deps-macos.sh --install
       - name: Cache key
@@ -403,7 +403,7 @@ jobs:
       - name: Restore strfry build
         id: cache
         if: env.REBUILD != 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: strfry-cache
           key: ${{ steps.key.outputs.key }}
@@ -416,7 +416,7 @@ jobs:
           mkdir -p strfry-cache && cp "$RUNNER_TEMP/omi/bin/strfry" strfry-cache/strfry
       - name: Save strfry build
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: strfry-cache
           key: ${{ steps.key.outputs.key }}
