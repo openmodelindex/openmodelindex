@@ -163,8 +163,17 @@ Agent 2 fixed this in commit 679f71c (the pid is now checked against the process
 the check is now a normal pass/fail check. The `known` mechanism remains available in the script.
 
 Since that run the suite gained 8 checks (S10: sync lock, deterministic gzip snapshots, port already
-in use; W: `omi serve` answers, `/search` and `/api/search` find a published listing), for 70 in
-total. 70/70 passed locally on macOS; their Linux results are in the next CI run.
+in use; W: `omi serve` answers, `/search` and `/api/search` find a published listing), for 70 in total.
+
+Run 48996588151 (commit 2b40240), the first with those checks, passed every job:
+
+| Job | amd64 | arm64 |
+|---|---|---|
+| conformance | 70/70 | 70/70 |
+| macOS conformance | 70/70 | |
+| systemd user units, stale pid now a pass/fail check | 22/22 | 22/22 |
+| tool-backed unit tests | 98 tests OK (38 s) | 98 tests OK (38 s) |
+| `node/tests/security` | 7 tests OK, 1 skipped (macOS-only disk-full test), 66 s | same, 59 s |
 
 ## 6. Deployment script tests (`.github/workflows/deploy-scripts-test.yml`)
 
