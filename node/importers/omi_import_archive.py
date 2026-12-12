@@ -492,7 +492,7 @@ def main(argv=None):
     s.add_argument("--source", choices=SOURCES, required=True)
     s.add_argument("--hf", action="store_true", help="also fetch Hugging Face API data for selected records")
     s.add_argument("--hf-small-files", action="store_true",
-                   help="also fetch non-LFS files up to 1 MiB to compute their SHA-256 (never LFS/weights)")
+                   help="also fetch non-LFS files up to 10 MiB to compute their SHA-256 (never LFS/weights)")
     s.add_argument("--refresh", action="store_true", help="refetch even if cached")
     s.set_defaults(fn=cmd_fetch)
 

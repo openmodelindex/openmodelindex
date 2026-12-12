@@ -5,7 +5,7 @@ repository declares at a pinned revision: file paths, sizes, SHA-256 of LFS
 files, git blob SHA-1 of other files, and the declared license.
 
 Model weights are never downloaded. With small_files=True, files that are
-NOT stored in LFS and are at most SMALL_LIMIT bytes (configs, tokenizers,
+NOT stored in LFS and are at most SMALL_LIMIT (10 MiB) bytes (configs, tokenizers,
 model cards) are fetched so their SHA-256 can be computed after checking
 their git blob SHA-1 against the API. LFS files are never fetched.
 """
@@ -16,7 +16,7 @@ import urllib.parse
 from importer_common import HEX40, HF_REPO, ImportError_, license_from_hf
 
 API = "https://huggingface.co/api/models/%s/revision/%s?blobs=true"
-SMALL_LIMIT = 1024 * 1024
+SMALL_LIMIT = 10 * 1024 * 1024  # Hugging Face stores larger files in LFS
 
 
 def info_url(repo, rev):

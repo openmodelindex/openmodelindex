@@ -1,0 +1,135 @@
+{
+ "counts": {
+  "corrections": 0,
+  "initial": 27,
+  "manifests_written": 0,
+  "new": 33,
+  "partial_file_lists": 0,
+  "rejected": 3,
+  "review": 6,
+  "selected": 36,
+  "skipped": 0,
+  "unchanged_in_node": 0,
+  "unchanged_since_last_run": 0
+ },
+ "importer": "omi-import-archive 0.1.0",
+ "notes": [],
+ "rejected": [
+  {
+   "id": "whisper-tiny-f16",
+   "reason": "IPFS folder whisper-tiny holds 11 file(s) outside this entry (shared with other entries or different); no package-level CID identifies this entry alone",
+   "source": "6529"
+  },
+  {
+   "id": "whisper-tiny-safetensors",
+   "reason": "IPFS folder whisper-tiny holds 1 file(s) outside this entry (shared with other entries or different); no package-level CID identifies this entry alone",
+   "source": "6529"
+  },
+  {
+   "id": "openai/clip-vit-large-patch14@32bd64288804",
+   "reason": "no license declared on Hugging Face for openai/clip-vit-large-patch14@32bd64288804",
+   "source": "openface"
+  }
+ ],
+ "related_packages": [
+  {
+   "members": [
+    "run:6529:dinov2-small@ed25f3a31f01632728cabb09d1542f84ab7b0056#ipfs:bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm",
+    "run:hf:facebook/dinov2-small@ed25f3a31f01632728cabb09d1542f84ab7b0056#btih:a99df88e254243633a55e5a54d6270d09b0d6fe8"
+   ],
+   "shared_weight_digests": 1,
+   "state": "related package"
+  },
+  {
+   "members": [
+    "run:6529:qwen3-tts-1.7b-customvoice@0c0e3051f131929182e2c023b9537f8b1c68adfe#ipfs:bafybeiguyn2w7fdcz5o4fxwa52axyr2mha2g6cpmm7gs6joew7754wjggq",
+    "run:hf:Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice@0c0e3051f131929182e2c023b9537f8b1c68adfe#btih:8a536f56b14dd3c6d8b90f4a22a7b6e48222a68a"
+   ],
+   "shared_weight_digests": 2,
+   "state": "related package"
+  },
+  {
+   "members": [
+    "run:6529:roberta-base@e2da8e2f811d1448a5b465c236feacd80ffbac7b#ipfs:bafybeibuanurxm4wx7cnhp2cv4d5kkykhp623rjh67visxwnnd6tjmymje",
+    "run:hf:FacebookAI/roberta-base@e2da8e2f811d1448a5b465c236feacd80ffbac7b#btih:93f77f1651314c09e32b1ed53ba51c51a39abbd7"
+   ],
+   "shared_weight_digests": 1,
+   "state": "related package"
+  },
+  {
+   "members": [
+    "run:6529:vibevoice-1.5b@c00898d257e6b46004e3e2866a47534085fb685a#ipfs:bafybeidmhdaoh23qj4qswhxvofzf4ecdoiwktyoiu6yx2nwzz52kstapua",
+    "run:hf:microsoft/VibeVoice-1.5B@c00898d257e6b46004e3e2866a47534085fb685a#btih:d249997f65893f7c021b4b4f922f03901599df73"
+   ],
+   "shared_weight_digests": 3,
+   "state": "related package"
+  },
+  {
+   "members": [
+    "run:6529:vit-base-patch16-224@3f49326eb077187dfe1c2a2bb15fbd74e6ab91e3#ipfs:bafybeidcrhti6g75g6nlgcd4sappcv5qvt66lnvl6vd46nd54ohjhs6f5u",
+    "run:hf:google/vit-base-patch16-224@3f49326eb077187dfe1c2a2bb15fbd74e6ab91e3#btih:13a66318a1cc713dc6a1479d4250f2408250b5df"
+   ],
+   "shared_weight_digests": 1,
+   "state": "related package"
+  }
+ ],
+ "review_reasons": [
+  {
+   "id": "6529:d1-omni-600m@8eb2d2a1c5404bba8a34a88bd8e159c242197d51#ipfs:bafybeiftnvhwycj4bnwb32rblukxk6sgitsgqru22r6awcd4bra5kjjvv4",
+   "license": "LicenseRef-6529-LFM-Open-License-v1.0",
+   "reasons": [
+    "6529 license class 'conditional': Every copy carries the license and its notices. Commercial use is licensed only to an entity with less than 10 million US dollars of annual revenue.",
+    "license LicenseRef-6529-LFM-Open-License-v1.0 is not in the importer's permissive list",
+    "6529 license LicenseRef-6529-LFM-Open-License-v1.0 differs from Hugging Face 'other'"
+   ],
+   "title": "d1-omni-600M GGUF Q8_0 (6529 AI entry d1-omni-600m)"
+  },
+  {
+   "id": "6529:embeddinggemma-300m@0f741b5a6585bd53aeb15cd1372c56f2a0f65e12#ipfs:bafybeihlg4v2apdmnq7yehaonr7ov44hm2h3xf2bofhpxuzuc3ecy7nkni",
+   "license": "LicenseRef-6529-Gemma-Terms-of-Use",
+   "reasons": [
+    "6529 license class 'conditional': Every copy carries the Gemma Terms of Use. Its use restrictions, the Gemma Prohibited Use Policy, bind every user, who must be given them. Google can update the terms.",
+    "license LicenseRef-6529-Gemma-Terms-of-Use is not in the importer's permissive list"
+   ],
+   "title": "embeddinggemma-300M GGUF Q8_0 (6529 AI entry embeddinggemma-300m)"
+  },
+  {
+   "id": "6529:lfm3-1.7b@cd0c74c575b5c416f3011b5b4c298077f26ca8c2#ipfs:bafybeibydcm6tadopclezevmb3jeudb42vlyy2tmwgwswm3taaopk2wphi",
+   "license": "LicenseRef-6529-LFM-Open-License-v1.0",
+   "reasons": [
+    "6529 license class 'conditional': Every copy carries the license and its notices. Commercial use is licensed only to an entity with less than 10 million US dollars of annual revenue.",
+    "license LicenseRef-6529-LFM-Open-License-v1.0 is not in the importer's permissive list",
+    "6529 license LicenseRef-6529-LFM-Open-License-v1.0 differs from Hugging Face 'other'"
+   ],
+   "title": "LFM3-1.7B GGUF Q8_0 (6529 AI entry lfm3-1.7b)"
+  },
+  {
+   "id": "hf:Ultralytics/YOLO11@c1ac518816e34361864c80db5bdfc4fa58e68baa#btih:513465de2f7246559a9ea2a4464c6a006ba0e1cd",
+   "license": "AGPL-3.0-only",
+   "reasons": [
+    "license AGPL-3.0-only is not in the importer's permissive list"
+   ],
+   "title": "Ultralytics/YOLO11"
+  },
+  {
+   "id": "hf:coqui/XTTS-v2@6c2b0d75eae4b7047358e3b6bd9325f857d43f77#btih:1620f7d3761da88d42cf8dbf969de4844c7de7e8",
+   "license": "LicenseRef-hf-other",
+   "reasons": [
+    "license LicenseRef-hf-other is not in the importer's permissive list"
+   ],
+   "title": "coqui/XTTS-v2"
+  },
+  {
+   "id": "hf:unsloth/Llama-3.2-1B@9535bd9b1d1dea6acafbdc4813b728796aeb28da#btih:60700af74310014f123b70f5656592a9e597e99d",
+   "license": "LicenseRef-hf-llama3.2",
+   "reasons": [
+    "license LicenseRef-hf-llama3.2 is not in the importer's permissive list"
+   ],
+   "title": "unsloth/Llama-3.2-1B"
+  }
+ ],
+ "sources": [
+  "openface",
+  "6529"
+ ]
+}

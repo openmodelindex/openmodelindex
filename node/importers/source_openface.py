@@ -185,6 +185,9 @@ def convert(rec_line, catalog_meta, fetcher, use_hf=True, small_files=False):
     snap_sha = catalog_meta.get("sha256")
     snap_time = catalog_meta.get("fetched_at") or r.created_at
     ev_cat = [(CATALOG_URL, snap_sha)] if snap_sha else [(CATALOG_URL,)]
+    if hf_check and hf_check["by_sha256"] < len(files):
+        r.review("upstream comparison incomplete: %d of %d files compared by SHA-256 (small files need "
+                 "--hf-small-files)" % (hf_check["by_sha256"], len(files)))
     if hf_check and hf_check["by_sha256"] == len(files):
         r.claims.append({
             "claim": "origin_match", "result": "confirmed", "observed_at": hf_check.get("observed_at") or snap_time,

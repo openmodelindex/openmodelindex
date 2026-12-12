@@ -1,6 +1,6 @@
 # Catalog data licensing (findings 2026-12-11)
 
-Status: research notes for the importer in node/importers. No dataset has been committed yet.
+Status: findings behind catalog/initial and catalog/review (see catalog/README.md) and the importer in node/importers.
 
 ## 6529 AI
 - Data source used: GitHub repository 6529-Collections/6529-ai at commit 83078487ae701445d746e5cdd9f479d600efa459 (pins/registry/index.json, pins/registry/manifests/*.json, pins/ipfs.tsv). The repository is Apache-2.0 (LICENSE and NOTICE at the repository root). Reuse of these files is permitted under Apache-2.0 with attribution and the NOTICE.
@@ -18,3 +18,7 @@ Status: research notes for the importer in node/importers. No dataset has been c
 
 ## Recommendation
 Ask OpenFace for an explicit license (for example CC0 or ODC-By) on catalog.jsonl before importing its compilation at scale.
+
+## Other sources checked
+- Ollama registry manifests (registry.ollama.ai): layer digests are SHA-256 of the files; reuse terms for bulk metadata not checked.
+- Academic Torrents: robots.txt allows browse and details pages; terms for bulk metadata reuse not checked.
