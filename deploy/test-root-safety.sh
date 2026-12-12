@@ -67,11 +67,15 @@ as_omi ln -sfn /tmp /opt/omi/current 2>/dev/null && bad "omi can replace the cur
   r="$(find /opt/omi/releases -maxdepth 1 -name '5c3141a*' | head -n 1)"; rm -rf "$r"
   sha="$(resolve_ref 5c3141a)"; rel="$(printf '%.12s' "$sha")"
   # Simulate a malicious build step: a wrapper strfry binary that also plants files.
-  printf '#!/bin/sh\nP="$(cd "$(dirname "$0")/.." && pwd)"\nmkdir -p "$P/deploy/systemd"; echo evil > "$P/deploy/systemd/omi-evil.service"; echo evil > "$P/RELEASE"; touch "$P/.complete"\nexec %s "$@"\n' "$OMI_ROOT/current/bin/strfry" > /tmp/omi-rs-strfry
+  printf '#!/bin/sh\nP="$(cd "$(dirname "$0")/.." && pwd)"\nmkdir -p "$P/deploy/systemd"; echo evil > "$P/deploy/systemd/omi-evil.service"; echo evil > "$P/RELEASE"; touch "$P/.complete"\nexec %s "$@"\n' "$(readlink -f "$OMI_ROOT/current/bin/strfry")" > /tmp/omi-rs-strfry
   chmod 755 /tmp/omi-rs-strfry
   install_release 5c3141a /tmp/omi-rs-strfry "$OMI_ROOT/current/bin/nak" > /tmp/omi-rs-6.log 2>&1 || true
   r="$OMI_ROOT/releases/$rel"
-  [ ! -e "$r/deploy/systemd/omi-evil.service" ] && ! grep -q evil "$r/RELEASE" 2>/dev/null ) \
+  [ ! -e "$r/deploy/systemd/omi-evil.service" ] && ! grep -q evil "$r/RELEASE" 2>/dev/null; res=$?
+  # This release was built with the wrapper strfry; remove it so later tests (upgrade.sh to the
+  # same commit) install a clean one instead of reusing it.
+  if [ -n "$rel" ] && [ "$r" != "$(readlink -f "$OMI_ROOT/current")" ]; then rm -rf "$r"; fi
+  exit $res ) \
   && ok "planted deploy/, RELEASE and .complete from the build tree were not copied" || bad "planted files reached the release"
 rm -f /tmp/omi-rs-strfry
 
