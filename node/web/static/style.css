@@ -22,7 +22,7 @@ nav.actions { margin-top: .35rem; padding: .3rem .4rem; background: var(--head);
 nav.actions a { font-weight: bold; }
 nav.actions a.support { padding: .1rem .45rem; border: 2px solid currentColor; }
 p.lead { font-size: 1.08rem; }
-pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.prompt { white-space: pre-wrap; overflow-wrap: break-word; }
 ul.donations { list-style: none; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 li.donation { border: 1px solid var(--line); padding: .5rem .75rem; }
 li.donation h3 { margin: .2rem 0 .4rem; font-size: 1.05rem; }

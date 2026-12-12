@@ -5,3 +5,8 @@
   X-Frame-Options: DENY
   Permissions-Policy: interest-cohort=(), browsing-topics=()
   Strict-Transport-Security: max-age=31536000
+
+/agent.md
+  Content-Type: text/markdown; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300

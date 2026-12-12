@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support the Network - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<p class="actions"><a class="support" href="support.html">Support the Network</a>
+<a href="run-a-node.html">Run a node</a>
+<a href="https://piraitebay.com/">Search the index</a>
+<a href="agent.md">Guide for AI agents</a>
+<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
+<nav><a href="index.html">Home</a> | <strong>Support the Network</strong> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="support-the-network">Support the Network</h1>
+<p>The best way to support Open Model Index is to <strong>run an independent node</strong>. Every node keeps a full copy of the index and shares it with the others, so the index survives even if any one node, or this website, disappears. It takes a few minutes, costs as little as a small VPS, and needs no special knowledge.</p>
+<h2 id="easiest-ask-your-ai-agent">Easiest: ask your AI agent</h2>
+<p>If you use Claude Code, Codex or another AI agent that can work on a server, give it this prompt:</p>
+<pre><code>Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.</code></pre>
+<p>The agent follows the <a href="agent.md">deployment guide for agents</a>. It checks your server, tells you which DNS records to create, asks before anything that costs money or changes your system, starts the node and proves that it works.</p>
+<h2 id="one-click-on-a-hostinger-vps">One click on a Hostinger VPS</h2>
+<p><a href="https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml">Deploy on Hostinger</a> creates a VPS that runs a node. You choose and pay for the plan on Hostinger's site. The node then answers at the server's address; to give it your own domain with HTTPS, follow <a href="hostinger.html">the Hostinger walkthrough</a> or ask your agent. Other providers: <a href="hosting-providers.html">hosting-providers.md</a>.</p>
+<h2 id="two-commands-on-any-server-with-docker">Two commands on any server with Docker</h2>
+<pre><code>curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
+docker compose up -d</code></pre>
+<p>Details, HTTPS and settings: <a href="run-a-node.html">Run a node</a>.</p>
+<h2 id="other-ways-to-help">Other ways to help</h2>
+<ul><li><strong>Keep a copy.</strong> Every node offers its whole index as one download (the "Download this index" link on any node, for example https://piraitebay.com/snapshot). Keep it, or share it by BitTorrent or IPFS.</li><li><strong>Add good records.</strong> Listings of openly redistributable models, with accurate licence and file information: <a href="submitting-records.html">Submitting records</a>.</li><li><strong>Write code or docs.</strong> https://github.com/openmodelindex/openmodelindex</li></ul>
+<h2 id="donations">Donations</h2>
+<p>Open Model Index itself takes no money and has no central account. Node operators may accept donations to pay for their own servers, and each decides that for themselves. The operator of https://piraitebay.com, the first public node, lists addresses at https://piraitebay.com/support. Running a node of your own helps the network more.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/support.md">docs/support.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
+<a href="support.html">run one of your own</a>.</p>
+</footer>
+</body>
+</html>

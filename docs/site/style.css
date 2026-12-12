@@ -11,6 +11,9 @@ body {
 header { border-bottom: 1px solid #999; margin-bottom: 1.5em; padding-bottom: 0.5em; }
 header .site { margin: 0 0 0.3em; font-family: Verdana, Arial, sans-serif; font-size: 0.9em; }
 header .site a { font-weight: bold; }
+header .actions { margin: 0.2em 0 0.5em; font-family: Verdana, Arial, sans-serif; font-size: 0.85em; line-height: 2; }
+header .actions a { font-weight: bold; margin-right: 0.8em; white-space: nowrap; }
+header .actions a.support { padding: 0.1em 0.5em; border: 2px solid currentColor; }
 nav { font-family: Verdana, Arial, sans-serif; font-size: 0.8em; line-height: 1.8; }
 footer { border-top: 1px solid #999; margin-top: 3em; font-size: 0.8em; color: #444; }
 a { color: #00e; }

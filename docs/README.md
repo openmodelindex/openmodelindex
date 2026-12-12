@@ -4,11 +4,26 @@ Open Model Index (OMI) is a shared, searchable list of AI models that may be fre
 redistributed, with information about where copies can be downloaded. It is a list, not a
 download site. Status: private pilot, schema draft 0.2.
 
+## Support the Network
+
+The most useful thing anyone can do is **run an independent node**: [Support the Network](support.md).
+The easiest way is to give your AI agent this prompt:
+
+```text
+Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.
+```
+
+Or use [one click on a Hostinger VPS](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml),
+or [two commands on any server with Docker](run-a-node.md). Search the index on any node, for
+example [piraitebay.com](https://piraitebay.com/).
+
 ## Start here
 
 - [What is OMI?](what-is-omi.md) A plain-language explanation for non-specialists.
-- [Run a node](run-a-node.md) Your own node with Docker in two commands.
-- [Quickstart](../QUICKSTART.md) Without Docker: two nodes on your own computer in about five minutes.
+- [Run a node](run-a-node.md) Agent, one click, or two Docker commands.
+- [Guide for AI agents](agent.md) The deployment procedure an agent follows (plain Markdown).
+- [Hosting providers](hosting-providers.md) Where nodes can run, and what is left to do by hand.
+- [Quickstart](../QUICKSTART.md) Without Docker: two nodes on your own computer.
 
 ## Running a node
 

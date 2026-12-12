@@ -51,7 +51,13 @@ listing policy.
 
 ### Get started
 
-Run a node on any machine with Docker:
+**Support the Network by running a node.** The easiest way is to give your AI agent this prompt:
+
+```text
+Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.
+```
+
+Or run it yourself on any machine with Docker:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml
@@ -75,8 +81,8 @@ On a Hostinger VPS: [![Deploy on Hostinger](https://assets.hostinger.com/vps/dep
 - [Research](research/): assessments, reproducible experiments and limitations
 - [LICENSE](LICENSE): MIT for OMI's own code; upstream software retains its own licenses
 
-Documentation: [openmodelindex.org](https://openmodelindex.org) (planned).
-Independent public node: [piraitebay.com](https://piraitebay.com) (planned).
+Documentation: [openmodelindex.org](https://openmodelindex.org), including [Support the Network](https://openmodelindex.org/support.html).
+Independent public node: [piraitebay.com](https://piraitebay.com).
 Neither is a required protocol dependency or privileged authority.
 
 Contributions and independent implementations are welcome. Keep changes small, documented and testable.

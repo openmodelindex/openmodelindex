@@ -24,6 +24,7 @@ TREE_URL = "https://github.com/openmodelindex/openmodelindex/tree/main/"
 # (source path relative to the repository root, output page, navigation label or None)
 PAGES = [
     ("docs/README.md", "index.html", "Home"),
+    ("docs/support.md", "support.html", "Support the Network"),
     ("docs/what-is-omi.md", "what-is-omi.html", "What is OMI?"),
     ("docs/run-a-node.md", "run-a-node.html", "Run a node"),
     ("QUICKSTART.md", "quickstart.html", "Quickstart"),
@@ -37,6 +38,7 @@ PAGES = [
     ("docs/listing-policy.md", "listing-policy.html", "Listing policy (proposal)"),
     ("DEPLOYMENT.md", "deployment.html", "Deployment"),
     ("docs/hostinger.md", "hostinger.html", None),
+    ("docs/hosting-providers.md", "hosting-providers.html", None),
     ("docs/cloudflare-pages.md", "cloudflare-pages.html", None),
     ("node/TESTING.md", "testing.html", "Testing"),
     ("node/README.md", "node-readme.html", None),
@@ -48,6 +50,12 @@ PAGES = [
     ("node/PILOT-NOTES.md", "pilot-notes.html", None),
     ("docs/review-findings.md", "review-findings.html", None),
 ]
+
+
+# Files published byte for byte, for machines: (source, served path). agent.md is the deployment
+# guide people hand to their AI agents, so it must stay plain Markdown at a stable URL.
+RAW_FILES = [("docs/agent.md", "agent.md")]
+REFERENCE_NODE = "https://piraitebay.com/"
 
 
 def present_pages():
@@ -66,6 +74,7 @@ class Linker:
 
     def __init__(self, pages):
         self.map = {os.path.normpath(src): out for src, out, _ in pages}
+        self.map.update({os.path.normpath(src): out for src, out in RAW_FILES})
 
     def __call__(self, src_file, target):
         if re.match(r"^[a-z]+:", target) or target.startswith("#"):
@@ -206,6 +215,11 @@ TEMPLATE = """<!DOCTYPE html>
 <body>
 <header>
 <p class="site"><a href="{prefix}index.html">Open Model Index</a> documentation</p>
+<p class="actions"><a class="support" href="{prefix}support.html">Support the Network</a>
+<a href="{prefix}run-a-node.html">Run a node</a>
+<a href="https://piraitebay.com/">Search the index</a>
+<a href="{prefix}agent.md">Guide for AI agents</a>
+<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
 <nav>{nav}</nav>
 </header>
 <main>
@@ -213,7 +227,9 @@ TEMPLATE = """<!DOCTYPE html>
 </main>
 <footer>
 <p>Generated from <a href="{source_url}">{source}</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
+<a href="{prefix}support.html">run one of your own</a>.</p>
 </footer>
 </body>
 </html>
@@ -227,6 +243,11 @@ HEADERS = """/*
   X-Frame-Options: DENY
   Permissions-Policy: interest-cohort=(), browsing-topics=()
   Strict-Transport-Security: max-age=31536000
+
+/agent.md
+  Content-Type: text/markdown; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
 """
 
 
@@ -278,6 +299,8 @@ def main():
     # site with no scripts, cookies or third-party resources.
     with open(os.path.join(OUT, "_headers"), "w", encoding="utf-8") as fh:
         fh.write(HEADERS)
+    for src, out in RAW_FILES:
+        shutil.copyfile(os.path.join(ROOT, src), os.path.join(OUT, out))
     print("wrote %d pages and examples to %s" % (len(pages), os.path.relpath(OUT, ROOT)))
 
 

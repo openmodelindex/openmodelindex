@@ -1,0 +1,45 @@
+# Follows docs/agent.md word for word on throwaway runners against the published release and the
+# public image, syncing from the default peer. Catches a broken guide, release or image as a
+# newcomer would meet it. Deploys nothing that outlives the runner.
+name: test agent guide (throwaway runners)
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/agent.md", "node/tests/ci/agent-guide-test.sh", ".github/workflows/agent-guide-test.yml"]
+  release:
+    types: [published]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-guide-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  guide:
+    name: agent guide (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Follow docs/agent.md
+        run: |
+          set +e
+          bash node/tests/ci/agent-guide-test.sh | tee guide.log
+          rc=${PIPESTATUS[0]}
+          echo "### agent guide (${{ matrix.arch }}): $(grep '^== RESULT' guide.log)" >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^  FAIL' guide.log >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
