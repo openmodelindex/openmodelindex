@@ -1934,6 +1934,20 @@ def cmd_doctor(node, a):
 
 # ---------------------------------------------------------------- main
 
+def cmd_serve(node, a):
+    """Run omi_web in this process for this node's home; remaining arguments go to omi-web."""
+    node.require()
+    import omi_web
+    args = list(a.web_args)
+    if args[:1] == ["--"]:
+        args = args[1:]
+    if args == ["--help-web"]:
+        args = ["--help"]
+    if any(x == "--home" or x.startswith("--home=") for x in args):
+        raise OmiError("give --home to omi, not after `serve`")
+    sys.exit(omi_web.main(["--home", node.home] + args))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="omi", description="Operate an Open Model Index node (pilot draft 0.2).")
     ap.add_argument("--home", default=DEFAULT_HOME, help="node directory (default $OMI_HOME or ~/.omi)")
@@ -2005,8 +2019,16 @@ def main(argv=None):
     s.add_argument("--reason", default="")
     s.set_defaults(fn=cmd_remove)
     sub.add_parser("doctor", help="check installation and configuration").set_defaults(fn=cmd_doctor)
+    sub.add_parser("serve", help="run the read-only search web interface; options after `serve` go to omi-web "
+                   "(e.g. --port 8077 --brand FILE; `omi serve --help-web` lists them)").set_defaults(fn=cmd_serve)
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    web_args = []
+    if "serve" in argv:  # everything after `serve` belongs to omi-web
+        i = argv.index("serve")
+        argv, web_args = argv[:i + 1], argv[i + 1:]
     a = ap.parse_args(argv)
+    a.web_args = web_args
     if a.cmd == "peer" and a.action != "list" and not a.url:
         ap.error("peer %s needs a URL" % a.action)
     node = Node(a.home)
