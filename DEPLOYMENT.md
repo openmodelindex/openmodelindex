@@ -17,24 +17,27 @@ operator on a different provider. No node is privileged: every node peers with t
 | systemd hardening options in `deploy/systemd/*.service` | **Not run yet** (same CI job) |
 | Root never follows links planted by the omi user (`deploy/test-root-safety.sh`) | **Not run yet** (needs root on Linux; in the drafted CI job) |
 | `node/Dockerfile` and `deploy/container-entrypoint.sh` | **Not run yet** (no Docker locally; CI job drafted) |
-| Search page behind Caddy (`omi-web` on loopback, route `/`, search query) | Tested locally with the checkout's `omi-web`. On a deployed release it appears once `node/install.sh` installs `omi-web` (requested from Agent 1); until then `omi-web.service` exits quietly and Caddy shows a 503 page naming the relay address |
+| Search page behind Caddy (`omi serve` on loopback, route `/`, search query) | Tested locally with the release's own installed `omi-web` (installed by `node/install.sh`) |
 | Hosting price comparison | Read from public pricing pages on 2026-12-12; nothing purchased |
 
 ## Security finding: strfry does not verify peer TLS certificates
 
 strfry's sync client (uWebSockets in golpe) creates its TLS context without certificate
-verification. Tested: `omi sync` to a peer presenting a self-signed certificate for the wrong
-hostname succeeds. Consequences:
+verification: a peer presenting a self-signed certificate for the wrong hostname was accepted.
+Event integrity is unaffected (every event is signature-checked and policy-checked on arrival),
+but an attacker on the network path could impersonate a peer, withhold events or observe traffic.
 
-- Event integrity is unaffected: every event is signature-checked and policy-checked on arrival.
-- An attacker on the network path can impersonate a peer: withhold events or observe traffic.
-- `SSL_CERT_FILE` is irrelevant to strfry for the same reason. (It does apply to Python and so
-  to `deploy/healthcheck.sh`, which verifies certificates fully and can take `--cacert`.)
+**Mitigated in `omi` (commit 6c199ff):** before each `wss://` sync, `omi` makes its own TLS
+connection to the peer with Python's `ssl` module, verifying the certificate chain and hostname,
+and refuses the sync if that fails. Public peers with normal (for example Let's Encrypt)
+certificates need no configuration. For a private CA, list it in `[sync] ca_file` in `omi.conf`.
+`deploy/test-local-topology.sh` checks that a wrong-hostname certificate and an untrusted CA are
+both refused.
 
-Mitigation until fixed: run `deploy/healthcheck.sh` regularly; it fails if a peer-facing
-certificate does not verify. Proposed fix (for the `omi` CLI owner): before each `wss://` sync,
-make a verified TLS connection to the peer with Python's `ssl` module and refuse the sync if it
-fails; longer term, fix verification upstream in strfry.
+Remaining gap: the check and strfry's own connection are separate connections, so an attacker
+who can switch certificates between the two could still pass the check. The full fix is
+certificate verification in strfry upstream (to be proposed). `deploy/healthcheck.sh` also
+verifies certificates fully.
 
 ## Server requirements
 
