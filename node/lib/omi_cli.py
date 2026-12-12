@@ -1155,7 +1155,7 @@ def cmd_sync(node, a):
     lock = node.p("state", "sync.lock")
     if not a.loop:
         with file_lock(lock, "another `omi sync`"):
-            res = sync_round(node, only=a.peer, force=a.force)
+            res = sync_round(node, only=a.peer, force=a.force, quiet=a.quiet or a.json)
         if a.json:
             print(json.dumps(res, indent=1))
         if any(not r["status"].startswith("complete") for r in res):

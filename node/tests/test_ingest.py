@@ -850,7 +850,8 @@ class RealRelay(unittest.TestCase):
         self.omi("B", "init", "--name", "ingest-b", "--port", str(self.PORT_B))
         self.omi("B", "start")
         self.omi("B", "peer", "add", "ws://127.0.0.1:%d" % self.PORT_A)
-        self.omi("B", "sync", "--force")
+        r = self.omi("B", "sync", "--force", "--json")
+        self.assertEqual(json.loads(r.stdout)[0]["status"], "complete")  # stdout is JSON only
         self.assertEqual(self.ids("B"), all_ids)
 
     def test_labels_cli_backfill(self):
