@@ -52,7 +52,14 @@ events() { sudo docker compose exec -T omi omi status --json | python3 -c 'impor
 check "synced events from the default peer" "$(wait_for 600 sh -c "[ \"\$(sudo docker compose exec -T omi omi status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"events\"])')\" -gt 0 ]")" yes
 sudo docker compose exec -T omi omi status | grep -E 'events|peer' | sed 's/^/    /'
 check "peer status complete" "$(sudo docker compose exec -T omi omi status --json | python3 -c 'import json,sys;d=json.load(sys.stdin)["peers"];print(all(str(v.get("last_status","")).startswith("complete") for v in d.values()) and bool(d))')" True
-check "only 80 and 443 published" "$(sudo docker compose ps --format '{{.Publishers}}' | grep -oE '0.0.0.0:[0-9]+' | sort -u | tr '\n' ' ')" "0.0.0.0:443 0.0.0.0:80 "
+check "only 80 and 443 published" "$(sudo docker ps --format '{{.Ports}}' | grep -oE '0\.0\.0\.0:[0-9]+' | sort -u | tr '\n' ' ')" "0.0.0.0:443 0.0.0.0:80 "
+if [ "$FAIL" -gt 0 ]; then
+  echo "== diagnostics"
+  sudo docker compose exec -T omi sh -c 'tail -n 40 /data/node/logs/sync.log 2>/dev/null; ls /data/node/logs' | sed 's/^/    /'
+  sudo docker compose logs --tail 60 omi | sed 's/^/    /'
+  getent ahosts piraitebay.com | sed 's/^/    /'
+  curl -sS -m 10 -o /dev/null -w '    https from runner: %{http_code}\n' https://piraitebay.com/
+fi
 
 echo "== RESULT: $PASS passed, $FAIL failed"
 for f in "${FAILED[@]}"; do echo "  FAIL $f"; done
