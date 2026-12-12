@@ -208,6 +208,23 @@ omi publish my-listing.json</code></pre>
 <p>Publishing the same template twice creates two separate records, because each gets the current time. Put a fixed <code>created_at</code> in the template if you want re-publishing to be harmless (the second copy is then identical and stored once).</p>
 <p>The full guide, including how to write templates, labels, corrections and withdrawals, is <a href="submitting-records.html">submitting-records.md</a>. The format is in <a href="metadata-format.html">metadata-format.md</a>.</p>
 <p>Keys: <code>omi key new</code> creates a key with nak, <code>omi key import &lt; keyfile</code> imports an existing 64-hex secret key, <code>omi key show</code> prints your public key. Neither <code>new</code> nor <code>import</code> overwrites an existing key. The secret key goes to nak through its environment and standard input, never on a command line.</p>
+<h3 id="automatic-catalog-import-optional">Automatic catalog import (optional)</h3>
+<p>A node can check two public catalogs on a schedule and find new open-weight packages for you: the 6529 AI registry (<code>6529</code>) and the OpenFace catalog (<code>openface</code>). It is <strong>off by default</strong>. It never downloads model files, never seeds torrents and never runs anything it finds; it reads only the catalogs' metadata and the matching Hugging Face pages.</p>
+<p>There are two modes:</p>
+<ul><li><strong>review</strong>: find and check new packages and put them in a local review queue with the reasons. Nothing is signed or published. Start here.</li><li><strong>publish</strong>: as review, and also publish packages that pass every automatic check, but only for the sources you list in <code>OMI_INGEST_AUTO_PUBLISH</code>. Anything uncertain (an unclear or conditional license, a conversion, missing file hashes, a shared IPFS folder, a change to an existing listing) still goes to the review queue.</li></ul>
+<p>One run by hand, in review mode:</p>
+<pre><code>OMI_INGEST=review omi ingest run
+omi ingest status            # last runs, counts, queue size by reason
+omi ingest review            # queued items with their reasons
+omi ingest approve KEY       # publish this item on the next run (after the same checks)
+omi ingest reject KEY --note &quot;why&quot;   # never queue this item again</code></pre>
+<p><code>status</code> and <code>review</code> take <code>--json</code>. The queue, the run summaries and the fetch cache live in <code>ingest/</code> inside the node directory. They are not shown on the search page.</p>
+<p>With Docker Compose, set <code>OMI_INGEST=review</code> in <code>.env</code> and the container runs an import every <code>OMI_INGEST_HOURS</code> (default 1, with a little random spread), first about 15 minutes after it starts. Run the same commands with <code>docker compose exec omi omi ingest status</code>. Without Docker, run <code>omi ingest run</code> from cron or a systemd timer; it reads the same settings from the environment, and a second run started while one is still going exits with status 3 and does nothing.</p>
+<p>To let 6529 packages publish automatically once you have looked at a few review runs:</p>
+<pre><code>OMI_INGEST=publish
+OMI_INGEST_AUTO_PUBLISH=6529</code></pre>
+<p>OpenFace always stays review-only, whatever <code>OMI_INGEST_AUTO_PUBLISH</code> says: its catalog has no explicit reuse license (see <a href="https://github.com/openmodelindex/openmodelindex/blob/main/catalog/LICENSING.md">../catalog/LICENSING.md</a>), so its items are published only when you approve them one by one.</p>
+<p>Published records are signed with this node's own key (<code>keys/author.key</code>), exactly like <code>omi publish</code>. If <code>policy.conf</code> has an <code>allow_authors</code> list (or <code>OMI_ALLOW_AUTHORS</code> is set), it must include this node's public key (<code>omi key show</code>); otherwise nothing is published, the batch stays staged and <code>omi ingest status</code> says so.</p>
 <h2 id="11-searching-and-inspecting">11. Searching and inspecting</h2>
 <pre><code>omi search llama 8b
 omi search --sha256 &lt;64-hex file digest&gt;

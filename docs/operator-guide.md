@@ -418,6 +418,58 @@ Keys: `omi key new` creates a key with nak, `omi key import < keyfile` imports a
 overwrites an existing key. The secret key goes to nak through its environment and
 standard input, never on a command line.
 
+### Automatic catalog import (optional)
+
+A node can check two public catalogs on a schedule and find new open-weight packages for
+you: the 6529 AI registry (`6529`) and the OpenFace catalog (`openface`). It is **off by
+default**. It never downloads model files, never seeds torrents and never runs anything it
+finds; it reads only the catalogs' metadata and the matching Hugging Face pages.
+
+There are two modes:
+
+- **review**: find and check new packages and put them in a local review queue with the
+  reasons. Nothing is signed or published. Start here.
+- **publish**: as review, and also publish packages that pass every automatic check, but
+  only for the sources you list in `OMI_INGEST_AUTO_PUBLISH`. Anything uncertain (an unclear
+  or conditional license, a conversion, missing file hashes, a shared IPFS folder, a change
+  to an existing listing) still goes to the review queue.
+
+One run by hand, in review mode:
+
+```sh
+OMI_INGEST=review omi ingest run
+omi ingest status            # last runs, counts, queue size by reason
+omi ingest review            # queued items with their reasons
+omi ingest approve KEY       # publish this item on the next run (after the same checks)
+omi ingest reject KEY --note "why"   # never queue this item again
+```
+
+`status` and `review` take `--json`. The queue, the run summaries and the fetch cache live in
+`ingest/` inside the node directory. They are not shown on the search page.
+
+With Docker Compose, set `OMI_INGEST=review` in `.env` and the container runs an import
+every `OMI_INGEST_HOURS` (default 1, with a little random spread), first about 15 minutes
+after it starts. Run the same commands with `docker compose exec omi omi ingest status`.
+Without Docker, run `omi ingest run` from cron or a systemd timer; it reads the same
+settings from the environment, and a second run started while one is still going exits
+with status 3 and does nothing.
+
+To let 6529 packages publish automatically once you have looked at a few review runs:
+
+```sh
+OMI_INGEST=publish
+OMI_INGEST_AUTO_PUBLISH=6529
+```
+
+OpenFace always stays review-only, whatever `OMI_INGEST_AUTO_PUBLISH` says: its catalog has
+no explicit reuse license (see [../catalog/LICENSING.md](../catalog/LICENSING.md)), so its
+items are published only when you approve them one by one.
+
+Published records are signed with this node's own key (`keys/author.key`), exactly like
+`omi publish`. If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),
+it must include this node's public key (`omi key show`); otherwise nothing is published, the
+batch stays staged and `omi ingest status` says so.
+
 ## 11. Searching and inspecting
 
 ```sh

@@ -136,6 +136,10 @@ Put any of these in `.env`. None is required.
 | `OMI_HTTP_PORT`, `OMI_HTTPS_PORT` | `80`, `443` | Host ports, if those are taken. |
 | `OMI_BACKUP_HOURS` | `24` | Hours between snapshots; `0` turns them off. |
 | `OMI_BACKUP_KEEP` | `14` | Snapshots kept. |
+| `OMI_INGEST` | `off` | Automatic catalog import: `off`, `review` (queue new packages for you to approve; never publishes) or `publish`. See [Automatic catalog import](operator-guide.md#automatic-catalog-import-optional). |
+| `OMI_INGEST_SOURCES` | `6529 openface` | Catalogs to check. |
+| `OMI_INGEST_AUTO_PUBLISH` | empty | Sources allowed to publish without your approval in `publish` mode. Only `6529` can; `openface` always stays review-only. |
+| `OMI_INGEST_HOURS` | `1` | Hours between import runs; `0` turns them off. |
 | `OMI_WEB_DONATE_ENABLED` | `false` | Show your donation addresses (see [Donations](#donations)). |
 | `OMI_IMAGE` | `ghcr.io/openmodelindex/omi-node:0.2` | Node image. |
 
