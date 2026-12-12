@@ -47,7 +47,7 @@ Resolve provisional kind 7864 and identifier conventions with upstream maintaine
 
 ## 4. Public discovery and deployment
 
-**Status 2026-12-12: first public node running.** Release v0.2.2 is public. piraitebay.com is
+**Status 2026-12-12: first public node running.** Release v0.2.3 is public. piraitebay.com is
 the first public node; openmodelindex.org hosts the documentation. The read-only search interface
 (`omi serve`, optional pirAItebay brand) and the deployment kit (DEPLOYMENT.md, deploy/) exist.
 Listing policy is a proposal awaiting a decision (docs/listing-policy.md); kind 7864 is still

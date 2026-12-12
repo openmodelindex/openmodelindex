@@ -1,7 +1,7 @@
 # Privacy and security of an OMI node
 
 This page says in plain words what an OMI node stores, what it logs, what is public, how
-keys work, and what can go wrong. It describes the reference node (`omi 0.2.2`) as
+keys work, and what can go wrong. It describes the reference node (`omi 0.2.3`) as
 built. Statements about logs and files were checked by running a node and reading the
 files it wrote.
 

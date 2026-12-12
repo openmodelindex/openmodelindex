@@ -5,7 +5,7 @@ Docker (profile draft 0.2). With Docker, follow [run-a-node.md](run-a-node.md) i
 it quickly, start with [../QUICKSTART.md](../QUICKSTART.md). If you do not yet know what OMI is, read
 [what-is-omi.md](what-is-omi.md) first.
 
-Every command shown here was run against the reference node (`omi 0.2.2`) on macOS
+Every command shown here was run against the reference node (`omi 0.2.3`) on macOS
 (arm64) while writing this guide. Output is abbreviated where marked.
 
 Contents:
@@ -97,8 +97,8 @@ sh node/install.sh --link-dir ~/.local/bin
 From a tarball:
 
 ```sh
-tar xzf omi-node-0.2.2.tar.gz
-cd omi-node-0.2.2
+tar xzf omi-node-0.2.3.tar.gz
+cd omi-node-0.2.3
 ./install.sh --link-dir ~/.local/bin
 ```
 
@@ -135,7 +135,7 @@ server or a Raspberry Pi, plus the time to install the build dependencies.
 Check the result:
 
 ```sh
-omi --version          # prints: omi 0.2.2
+omi --version          # prints: omi 0.2.3
 ```
 
 `omi doctor` checks the installation and a node together, so run it after
