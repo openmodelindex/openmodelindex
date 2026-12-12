@@ -1,0 +1,33 @@
+# Independent remote bootstrap and offline restore; no production writes.
+name: public relay replication
+on:
+  push:
+    branches: [main]
+    paths:
+      - "node/tests/ci/public-replication.sh"
+      - ".github/workflows/public-replication.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-replication
+  cancel-in-progress: false
+
+jobs:
+  replication:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Remote bootstrap and isolated recovery
+        run: |
+          set -o pipefail
+          bash node/tests/ci/public-replication.sh | tee replication.log
+      - name: Results
+        if: always()
+        run: |
+          if [ -f replication.log ]; then
+            grep -E '^(Remote baseline:|PASS:|Scope:)' replication.log >> "$GITHUB_STEP_SUMMARY" || true
+          fi
