@@ -109,6 +109,30 @@ jobs:
                       data = lt.extractfile(m).read() if m.isfile() else (m.linkname or "").encode()
                       out[m.name] = (hashlib.sha256(data).hexdigest(), m.mode, m.uid, m.gid, m.mtime)
               return out
+          import subprocess, tempfile, os
+          def blob(t, digest, name):
+              raw = t.extractfile("blobs/sha256/" + digest.split(":")[1]).read()
+              try:
+                  raw = gzip.decompress(raw)
+              except OSError:
+                  pass
+              with tarfile.open(fileobj=io.BytesIO(raw)) as lt:
+                  return lt.extractfile(name).read()
+          def sections(data):
+              with tempfile.NamedTemporaryFile(delete=False) as f:
+                  f.write(data)
+              out = subprocess.run(["readelf", "-SW", f.name], capture_output=True, text=True).stdout
+              os.unlink(f.name); res = {}
+              for line in out.splitlines():
+                  p = line.replace("[ ", "[").split()
+                  if len(p) > 6 and p[0].startswith("[") and p[0] != "[Nr]" and p[1].startswith("."):
+                      off, size = int(p[4], 16), int(p[5], 16)
+                      res[p[1]] = hashlib.sha256(data[off:off + size]).hexdigest()
+              return res
+          def section_diff(ta, x, tb, y, name):
+              sa, sb = sections(blob(ta, x, name)), sections(blob(tb, y, name))
+              d = [k for k in sa if sa.get(k) != sb.get(k)]
+              print("  %s: ELF sections that differ: %s" % (name, ", ".join(d) or "none (headers only)"))
           ta, tb = tarfile.open(sys.argv[1]), tarfile.open(sys.argv[2])
           a, ca = layers(sys.argv[1]); b, cb = layers(sys.argv[2])
           print("\nconfig same: %s" % (ca == cb))
@@ -120,6 +144,9 @@ jobs:
                   print("  %d differing paths, first ones:" % len(diff))
                   for n in diff[:25]:
                       print("    %s %s" % (n, "content" if n in fa and n in fb and fa[n][0] != fb[n][0] else "metadata/presence"))
+                  for n in diff:
+                      if n.endswith("bin/strfry"):
+                          section_diff(ta, x, tb, y, n)
           EOF
           fi
       - name: Smoke test the image (loaded from the build cache)

@@ -125,7 +125,13 @@ else
     say "  for one compile job. Add swap, or build on another machine and use --strfry-binary."
   fi
   say "building strfry $SHORT with $JOBS parallel jobs (several minutes; log: $PREFIX/src/strfry-build.log)"
-  ( cd "$DIR" && make setup-golpe && make -j"$JOBS" ) > "$PREFIX/src/strfry-build.log" 2>&1 \
+  # Reproducible builds on Linux: GCC's LTO otherwise picks random symbol seeds per run, which
+  # can make two builds of the same commit differ (seen in the release workflow); a per-object seed
+  # is the usual remedy (Debian reproducible-builds practice).
+  # (Not on macOS, where the Makefile sets XCXXFLAGS itself for Homebrew paths.)
+  if [ "$OS" = linux ]; then SEED_FLAGS='-frandom-seed=$@'; else SEED_FLAGS=""; fi
+  ( cd "$DIR" && make setup-golpe && if [ -n "$SEED_FLAGS" ]; then make -j"$JOBS" XCXXFLAGS="$SEED_FLAGS"; else make -j"$JOBS"; fi ) \
+    > "$PREFIX/src/strfry-build.log" 2>&1 \
     || { tail -n 15 "$PREFIX/src/strfry-build.log" >&2
          fail "strfry build failed; install the build dependencies (see the top of install.sh), try --jobs 1 on machines with little memory, and see $PREFIX/src/strfry-build.log"; }
   cp "$DIR/strfry" "$PREFIX/bin/strfry.new"
