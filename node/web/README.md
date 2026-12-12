@@ -18,15 +18,17 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 | Path | What |
 |---|---|
 | `/` | search box and recently listed |
-| `/search?q=...` | full-text search on title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author or weight digest; 40-hex an infohash; `btmh:1220...` a v2 hash. |
-| `/browse` | facet counts and all listings, newest first, paginated |
+| `/search?q=...` | one result per model (see Model grouping). Full-text search on model name, title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author, any declared file or manifest sha256; 40-hex an infohash; `btmh:1220...` a v2 hash; a pasted magnet link, `ipfs://` URI or CID its listing. |
+| `/browse` | facet counts and all models, newest first, paginated |
+| `/model/<id>` | one model: every distinct package with revision, format, quantization, size, license, signer and source; download options first, warnings above them; links to each signed listing. `<id>` is `hf/<owner>/<name>` or `id/<event id>` |
 | `/listing/<id>` | detail: fields, locators, files, claims, withdrawal, supersession, related and claimed-interchangeable packages, raw event |
 | `/snapshot` | "Download": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
 | `/connect` | relay address, `omi peer add`, Nostr kinds, JSON API |
 | `/about` | node name, public relay URL (if configured), NIP-11 from the local relay, counts, peer count, how to read the site, a link to Why open weights matter (`why_url`) |
 | `/run` | why to run a node, a link to the setup guide (`guide_url`), this node as a starting peer |
 | `/support` | the operator's donation addresses, only when `donate_enabled` is on and at least one address is valid; otherwise a redirect to `/run` |
-| `/api/search`, `/api/listing/<id>`, `/api/about` | the same data as JSON |
+| `/api/models`, `/api/model/<id>` | model-level search and model pages as JSON |
+| `/api/search`, `/api/listing/<id>`, `/api/about` | record-level JSON, one entry per signed listing (unchanged) |
 
 ## Display rules
 
@@ -46,6 +48,31 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
   means both complete file lists are identical. Neither is called interchangeable. Only a
   `package_equivalence` label makes that claim, and the page names its signer and whether the signer is in
   the operator's `trusted_verifiers` list.
+
+## Model grouping
+
+Search, recent and browse show one row per model. The grouping is derived by the node from tags inside each
+signed listing; nothing is republished, and `/listing/<id>` and `/api/search` stay record-level.
+
+- A listing whose `r` is a Hugging Face model URL belongs to that repository's group (owner and name compared
+  case-insensitively). The claimed `publisher` text does not decide the group. Different repositories (so
+  different publishers and different sizes) are different groups. Titles are never compared.
+- If the listing contradicts itself (an `imported_from` `hf:` id naming another repository, or different full
+  revisions in `r`, `revision` and `imported_from`), it is its own group.
+- A quantized package joins its base model's group only when it has exactly one `base_model` tag naming a
+  Hugging Face repository by the same owner, has a `quantization` tag or a quantized format (gguf, gptq, ...),
+  and its repository name is the base name plus format suffixes only (`Qwen3-0.6B-GGUF`). Otherwise the
+  `base_model` claim is shown as "derived from" and the package keeps its own group.
+- Any other listing is its own group.
+- Inside a group, listings are one interchangeable package only when their complete declared file lists are
+  identical, or a confirmed `package_equivalence` label by a `trusted_verifiers` key links them. Shared weight
+  digests never do.
+- Groups are formed before filtering: a model matches when any of its listings matches; counts, facets, sorting
+  and pages are per model. Withdrawn and superseded listings never appear as download options.
+- Get via links directly when a transport has one option across the model's packages (hybrid magnet from
+  `x`/`btmh`, `ipfs://` plus the CID to copy, HTTPS); with several options it links to the model page.
+- Displayed titles drop the old importer's "(6529 AI entry ...)" suffix; the signed title is shown on the
+  listing page. Archives (`imported_from`: 6529 AI, OpenFace, Pirate Face) are shown as the source, not the publisher.
 
 ## Configuration
 

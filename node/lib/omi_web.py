@@ -23,6 +23,7 @@ admission path; this module re-checks the OMI profile only.
 """
 
 import argparse
+import base64
 import configparser
 import hashlib
 import html
@@ -365,9 +366,162 @@ class FileSource:
         return n
 
 
+# ---------------------------------------------------------------- model grouping (derived, display only)
+#
+# Search, recent and browse show one row per model. A model group is derived here from tags inside each
+# signed listing; nothing is republished and /listing/<id> stays record-level. The rule:
+#   1. A listing whose `r` is a Hugging Face model URL (https://huggingface.co/<owner>/<name>[/tree/<rev>])
+#      belongs to the group of that repository, compared case-insensitively: hf/<owner>/<name>.
+#      The claimed `publisher` text does not decide the group (6529 says "Meta", OpenFace "facebook" for
+#      the same repository); different repositories are different groups, so different publishers and
+#      different sizes stay apart.
+#   2. If the listing's own identifiers contradict each other (an `imported_from` hf: id naming another
+#      repository, or full 40-hex revisions in `r`, `revision` or `imported_from` that differ), the identity
+#      is ambiguous and the listing is its own group.
+#   3. Lineage: a quantized/converted package joins the group of its base model only when the signed listing
+#      has exactly one `base_model` tag naming a Hugging Face repository by the same owner, the package
+#      carries a `quantization` tag or a quantized format (gguf, gptq, ...), and its repository name is the
+#      base name plus format suffixes only (Qwen3-0.6B-GGUF -> Qwen3-0.6B). Anything else keeps its own group
+#      and the base_model claim is shown as "derived from (claimed)".
+#   4. Every other listing (no recognised upstream repository) is its own group: id/<event id>.
+# Titles are never compared. Inside a group, packages are interchangeable only when their complete declared
+# file lists (path, size, sha256) are identical, or a confirmed package_equivalence label by a verifier the
+# operator trusts links them. Shared weight digests alone never make packages interchangeable.
+
+ARCHIVES = {"6529": "6529 AI", "openface": "OpenFace", "pirateface": "Pirate Face"}
+_HF_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}"
+HF_URL = re.compile(r"^https://huggingface\.co/(%s)/(%s)(?:/(?:tree|resolve|blob)/([A-Za-z0-9._-]{1,200})(?:/[^?#]*)?)?/?$"
+                    % (_HF_NAME, _HF_NAME))
+HF_REF = re.compile(r"^hf:(%s)/(%s)(?:@([A-Za-z0-9._-]{1,200}))?$" % (_HF_NAME, _HF_NAME))
+HF_RESERVED = {"datasets", "spaces", "api", "docs", "blog", "models", "organizations", "settings", "collections",
+               "papers", "tasks", "learn", "join", "login", "pricing", "new", "search", "posts", "chat"}
+QUANT_FORMATS = {"gguf", "ggml", "gptq", "awq", "exl2", "mlx", "onnx"}
+VARIANT_TOKENS = QUANT_FORMATS | {"fp8", "fp16", "bf16", "int4", "int8", "4bit", "8bit", "bnb", "w4a16", "w8a8",
+                                  "quantized"}
+GID = re.compile(r"^(hf/[a-z0-9][a-z0-9._-]{0,95}/[a-z0-9][a-z0-9._-]{0,95}|id/[0-9a-f]{64})$")
+SUFFIX_6529 = re.compile(r"\s*\(6529 AI entry [^()]{1,200}\)\s*$")
+
+
+def display_title(title):
+    """Title without the old importer's "(6529 AI entry ...)" suffix. Display only."""
+    t = SUFFIX_6529.sub("", title or "")
+    return t or (title or "")
+
+
+def parse_hf_ref(ref):
+    """(owner, name, rev) from hf:owner/name[@rev] or a Hugging Face model URL, else None."""
+    if not isinstance(ref, str):
+        return None
+    m = HF_REF.match(ref) or HF_URL.match(ref)
+    if not m or m.group(1).lower() in HF_RESERVED:
+        return None
+    return m.group(1), m.group(2), m.group(3) or ""
+
+
+def _tags(ev, name):
+    return [t for t in ev.get("tags", []) if isinstance(t, list) and t and t[0] == name]
+
+
+def _revs_conflict(a, b):
+    return bool(a and b and V.HEX40.match(a) and V.HEX40.match(b) and a != b)
+
+
+def model_identity(ev):
+    """Derived model group of one listing: key (gid), display name, owner, canonical id, variant flag."""
+    tv = lambda n: V.tag_value(ev, n) or ""  # noqa: E731
+    single = {"key": "id/" + ev["id"], "name": display_title(tv("title")), "owner": tv("publisher"),
+              "canonical": "", "variant": False}
+    repo = parse_hf_ref(tv("r"))
+    if not repo or not HF_URL.match(tv("r")):
+        return single
+    owner, name, rrev = repo
+    rev = tv("revision")
+    if _revs_conflict(rrev, rev):
+        return single
+    for t in _tags(ev, "imported_from"):
+        up = t[2].split("#", 1)[0] if len(t) > 2 and isinstance(t[2], str) else ""
+        if up.startswith("hf:"):
+            u = parse_hf_ref(up)
+            if not u or (u[0].lower(), u[1].lower()) != (owner.lower(), name.lower()) or \
+                    _revs_conflict(u[2], rev or rrev):
+                return single
+    out = {"key": "hf/%s/%s" % (owner.lower(), name.lower()), "name": name, "owner": owner,
+           "canonical": "%s/%s" % (owner, name), "variant": False}
+    bases = _tags(ev, "base_model")
+    if len(bases) == 1 and len(bases[0]) > 1:
+        b = parse_hf_ref(bases[0][1])
+        if b and (b[0].lower(), b[1].lower()) != (owner.lower(), name.lower()):
+            rest = name.lower()[len(b[1]) + 1:] if name.lower().startswith(b[1].lower() + "-") else ""
+            quantized = bool(tv("quantization")) or tv("format").lower() in QUANT_FORMATS
+            if (b[0].lower() == owner.lower() and quantized and rest
+                    and all(tok in VARIANT_TOKENS for tok in rest.split("-"))):
+                out.update(key="hf/%s/%s" % (b[0].lower(), b[1].lower()), name=b[1],
+                           canonical="%s/%s" % (b[0], b[1]), variant=True)
+    return out
+
+
+def provenance(ev):
+    """Archive attribution from the imported_from tag: a mirror or distribution source, not the publisher."""
+    for t in _tags(ev, "imported_from"):
+        if len(t) > 2 and isinstance(t[1], str) and isinstance(t[2], str):
+            url = t[3] if len(t) > 3 and isinstance(t[3], str) and V.check_https(t[3]) is None else ""
+            return {"archive": t[1], "label": ARCHIVES.get(t[1].lower(), t[1]), "upstream": t[2], "url": url}
+    return {"archive": "", "label": "", "upstream": "", "url": ""}
+
+
+def lookup_keys(ev):
+    """Exact-match search keys: every declared file and manifest sha256, and IPFS CIDs."""
+    out = set()
+    for t in ev.get("tags", []):
+        if t[0] == "file" and len(t) > 3 and V.HEX64.match(t[3]):
+            out.add(t[3])
+        elif t[0] == "manifest" and len(t) > 1 and V.HEX64.match(t[1]):
+            out.add(t[1])
+        elif t[0] == "i" and len(t) > 1 and t[1].startswith("ipfs:"):
+            try:
+                V.parse_cid(t[1][5:])
+                out.add("ipfs:" + t[1][5:])
+            except ValueError:
+                pass
+    return out
+
+
+def parse_locator_query(q):
+    """Normalise a pasted locator to (column, value): magnet links, ipfs:// URIs and bare CIDs."""
+    s = q.strip()
+    if s.lower().startswith("magnet:?"):
+        try:
+            xts = urllib.parse.parse_qs(s[8:]).get("xt", [])
+        except ValueError:
+            xts = []
+        for xt in xts:
+            low = xt.lower()
+            if low.startswith("urn:btih:"):
+                v = xt[9:]
+                if V.HEX40.match(v.lower()):
+                    return "x", v.lower()
+                if re.match(r"^[A-Za-z2-7]{32}$", v):
+                    return "x", base64.b32decode(v.upper()).hex()
+        for xt in xts:
+            if xt.lower().startswith("urn:btmh:") and V.BTMH.match(xt[9:].lower()):
+                return "btmh", xt[9:].lower()
+        return None
+    for prefix in ("ipfs://", "ipfs:"):
+        if s.startswith(prefix):
+            s = s[len(prefix):].split("/", 1)[0]
+            break
+    try:
+        if s.startswith("Qm"):
+            s = V.cidv0_to_v1(s)
+        V.parse_cid(s)
+        return "lookup", "ipfs:" + s
+    except ValueError:
+        return None
+
+
 # ---------------------------------------------------------------- projection
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, kind INTEGER, created_at INTEGER, valid INTEGER,
@@ -375,7 +529,11 @@ CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, kind INTEGER, created_at 
 CREATE TABLE IF NOT EXISTS listings(n INTEGER PRIMARY KEY, id TEXT UNIQUE, kind INTEGER, pubkey TEXT,
     created_at INTEGER, title TEXT, publisher TEXT, description TEXT, format TEXT, license TEXT,
     quantization TEXT, architecture TEXT, revision TEXT, size INTEGER, mech INTEGER, x TEXT, btmh TEXT,
-    withdrawn INTEGER DEFAULT 0, superseded INTEGER DEFAULT 0, warnings INTEGER DEFAULT 0);
+    withdrawn INTEGER DEFAULT 0, superseded INTEGER DEFAULT 0, warnings INTEGER DEFAULT 0,
+    gkey TEXT, gname TEXT, gowner TEXT, variant INTEGER DEFAULT 0, archive TEXT, upstream TEXT);
+CREATE INDEX IF NOT EXISTS listings_gkey ON listings(gkey);
+CREATE TABLE IF NOT EXISTS lookup(listing_id TEXT, k TEXT, PRIMARY KEY(listing_id, k));
+CREATE INDEX IF NOT EXISTS lookup_k ON lookup(k);
 CREATE INDEX IF NOT EXISTS listings_created ON listings(created_at);
 CREATE INDEX IF NOT EXISTS listings_pubkey ON listings(pubkey);
 CREATE INDEX IF NOT EXISTS listings_format ON listings(format);
@@ -495,6 +653,7 @@ class Projection:
             db.execute("DELETE FROM fts WHERE rowid=?", (r[0],))
             db.execute("DELETE FROM listings WHERE n=?", (r[0],))
             db.execute("DELETE FROM digests WHERE listing_id=?", (eid,))
+            db.execute("DELETE FROM lookup WHERE listing_id=?", (eid,))
             db.execute("DELETE FROM supersedes WHERE listing_id=?", (eid,))
         db.execute("DELETE FROM labels WHERE id=?", (eid,))
         db.execute("DELETE FROM label_targets WHERE label_id=?", (eid,))
@@ -552,19 +711,26 @@ class Projection:
                     mech |= MECH_IPFS
             elif t[0] == "download":
                 mech |= MECH_HTTPS
+        ident = model_identity(ev)
+        src = provenance(ev)
         other = " ".join([tv("format"), tv("license"), tv("quantization"), tv("architecture"), tv("revision")] +
                          [t[1] for t in ev["tags"] if len(t) > 1 and t[0] in ("base_model", "file")] +
-                         [t[1] for t in ev["tags"] if len(t) > 1 and t[0] == "t" and t[1] != V.PROFILE_MARKER])
+                         [t[1] for t in ev["tags"] if len(t) > 1 and t[0] == "t" and t[1] != V.PROFILE_MARKER] +
+                         [ident["name"], ident["owner"], ident["canonical"], src["upstream"], src["label"]])
         cur = self.db.execute(
             "INSERT INTO listings(id, kind, pubkey, created_at, title, publisher, description, format, license,"
-            " quantization, architecture, revision, size, mech, x, btmh) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " quantization, architecture, revision, size, mech, x, btmh, gkey, gname, gowner, variant, archive, upstream)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (ev["id"], ev["kind"], ev["pubkey"], ev["created_at"], tv("title"), tv("publisher"), ev.get("content", ""),
              tv("format"), tv("license"), tv("quantization"), tv("architecture"), tv("revision"),
-             V.canonical_int(tv("size")) or 0, mech, x, btmh))
+             V.canonical_int(tv("size")) or 0, mech, x, btmh, ident["key"], ident["name"], ident["owner"],
+             1 if ident["variant"] else 0, src["archive"], src["upstream"]))
         self.db.execute("INSERT INTO fts(rowid, title, publisher, description, other) VALUES(?,?,?,?,?)",
                         (cur.lastrowid, tv("title"), tv("publisher"), ev.get("content", ""), other))
         for d in V.weight_digests(ev):
             self.db.execute("INSERT OR IGNORE INTO digests VALUES(?,?)", (ev["id"], d))
+        for k in lookup_keys(ev):
+            self.db.execute("INSERT OR IGNORE INTO lookup VALUES(?,?)", (ev["id"], k))
         for t in ev["tags"]:
             if t[0] == "e" and len(t) >= 4 and t[3] == "supersedes":
                 self.db.execute("INSERT OR REPLACE INTO supersedes VALUES(?,?)", (ev["id"], t[1]))
@@ -756,48 +922,98 @@ class Search:
         items += [("mech", m) for m in self.mechs]
         return urllib.parse.urlencode(items)
 
-    def run(self, db):
-        joins, where, args = "", [], []
+    def _clauses(self, grouped=False):
+        """(joins, where, args, rank) for the filters. grouped=True adds the model-level lookups
+        (every file hash, manifest hash, CID, pasted magnet link); the record-level API keeps its old matching."""
+        joins, where, args, rank = "", [], [], None
         q = self.q
         hexq = q.lower()
         for prefix in ("sha256:", "urn:btih:", "urn:btmh:", "btmh:"):
             if hexq.startswith(prefix):
                 hexq = hexq[len(prefix):]
-        order = "l.created_at DESC, l.id"
+        loc = parse_locator_query(q) if grouped and q else None
         if V.HEX64.match(hexq):
-            where.append("(l.id = ? OR l.pubkey = ? OR l.id IN (SELECT listing_id FROM digests WHERE digest = ?))")
-            args += [hexq, hexq, hexq]
+            extra = " OR l.id IN (SELECT listing_id FROM lookup WHERE k = ?)" if grouped else ""
+            where.append("(l.id = ? OR l.pubkey = ? OR l.id IN (SELECT listing_id FROM digests WHERE digest = ?)%s)" % extra)
+            args += [hexq, hexq, hexq] + ([hexq] if grouped else [])
         elif V.HEX40.match(hexq):
             where.append("l.x = ?")
             args.append(hexq)
         elif V.BTMH.match(hexq):
             where.append("l.btmh = ?")
             args.append(hexq)
+        elif loc:
+            if loc[0] == "lookup":
+                where.append("l.id IN (SELECT listing_id FROM lookup WHERE k = ?)")
+            else:
+                where.append("l.%s = ?" % loc[0])
+            args.append(loc[1])
         elif q:
             expr = fts_query(q)
             if expr:
                 joins = " JOIN fts ON fts.rowid = l.n"
                 where.append("fts MATCH ?")
                 args.append(expr)
-                if self.sort in ("", "relevance"):
-                    order = "bm25(fts, 10.0, 5.0, 1.0, 1.0), l.created_at DESC"
-        if self.sort == "recent":
-            order = "l.created_at DESC, l.id"
-        elif self.sort == "size":
-            order = "l.size DESC, l.id"
-        elif self.sort == "title":
-            order = "l.title COLLATE NOCASE, l.id"
+                rank = "bm25(fts, 10.0, 5.0, 1.0, 1.0)"
         for col, val in (("format", self.fmt), ("license", self.license), ("quantization", self.quant),
-                         ("pubkey", self.author), ("publisher", self.publisher)):
+                         ("pubkey", self.author)):
             if val:
                 where.append("l.%s = ?" % col)
                 args.append(val)
+        if self.publisher:
+            if grouped:
+                where.append("(l.publisher = ? OR l.gowner = ?)")
+                args += [self.publisher, self.publisher]
+            else:
+                where.append("l.publisher = ?")
+                args.append(self.publisher)
         if self.mechs:
             mask = 0
             for m in self.mechs:
                 mask |= MECH_BY_KEY[m][0]
             where.append("(l.mech & ?) != 0")
             args.append(mask)
+        return joins, where, args, rank
+
+    def run_models(self, db):
+        """Model-level search: groups are formed first (gkey is derived per listing at index time), a group
+        matches when any of its listings matches, and counting, sorting and paging are done on groups.
+        Returns (total groups, groups hidden because only withdrawn/superseded listings match, [gkey])."""
+        joins, where, args, rank = self._clauses(grouped=True)
+        visible = list(where)
+        if not self.show_all:
+            visible.append("l.withdrawn = 0 AND l.superseded = 0")
+        cond = (" WHERE " + " AND ".join(visible)) if visible else ""
+        base = "FROM listings l" + joins + cond
+        total = db.execute("SELECT COUNT(DISTINCT l.gkey) " + base, args).fetchone()[0]
+        hidden = 0
+        if not self.show_all:
+            allc = (" WHERE " + " AND ".join(where)) if where else ""
+            hidden = db.execute("SELECT COUNT(DISTINCT l.gkey) FROM listings l" + joins + allc, args).fetchone()[0] - total
+        sort = self.sort or ("relevance" if rank else "recent")
+        order = {"relevance": "MIN(r), MAX(c) DESC, g", "recent": "MAX(c) DESC, g", "size": "MAX(s) DESC, g",
+                 "title": "MIN(t) COLLATE NOCASE, g"}[sort if (sort != "relevance" or rank) else "recent"]
+        # LIMIT -1 keeps SQLite from flattening the subquery, so bm25() stays in a plain FTS query.
+        inner = "SELECT l.gkey AS g, l.created_at AS c, l.size AS s, l.gname AS t, %s AS r %s LIMIT -1" % (rank or "0", base)
+        rows = db.execute("SELECT g FROM (" + inner + ") GROUP BY g ORDER BY " + order + " LIMIT ? OFFSET ?",
+                          args + [self.page_size, (self.page - 1) * self.page_size]).fetchall()
+        return total, hidden, [r[0] for r in rows]
+
+    def run(self, db):
+        """Record-level search (the /api/search contract): one row per listing."""
+        joins, where, args, rank = self._clauses()
+        order = "l.created_at DESC, l.id"
+        if rank and self.sort in ("", "relevance"):
+            order = rank + ", l.created_at DESC"
+        if self.sort == "recent":
+            order = "l.created_at DESC, l.id"
+        elif self.sort == "size":
+            order = "l.size DESC, l.id"
+        elif self.sort == "title":
+            order = "l.title COLLATE NOCASE, l.id"
+        return self._finish(db, joins, where, args, order)
+
+    def _finish(self, db, joins, where, args, order):
         visible = list(where)
         if not self.show_all:
             visible.append("l.withdrawn = 0 AND l.superseded = 0")
@@ -823,8 +1039,16 @@ def row_dict(r):
 
 
 def facets(db, col, limit=60):
-    return db.execute("SELECT %s AS v, COUNT(*) AS c FROM listings WHERE %s != '' AND withdrawn = 0 AND superseded = 0"
-                      " GROUP BY %s ORDER BY c DESC, v LIMIT ?" % (col, col, col), (limit,)).fetchall()
+    """Facet values with the number of models (groups) that have a visible listing with that value, so the
+    count next to a filter equals the number of results it gives."""
+    if col == "publisher":
+        # A model is listed under its canonical owner and under each publisher name claimed in its listings.
+        return db.execute("SELECT v, COUNT(DISTINCT g) AS c FROM (SELECT gowner AS v, gkey AS g FROM listings"
+                          " WHERE withdrawn = 0 AND superseded = 0 UNION SELECT publisher, gkey FROM listings"
+                          " WHERE withdrawn = 0 AND superseded = 0) WHERE v != '' GROUP BY v ORDER BY c DESC, v LIMIT ?",
+                          (limit,)).fetchall()
+    return db.execute("SELECT %s AS v, COUNT(DISTINCT gkey) AS c FROM listings WHERE %s != '' AND withdrawn = 0"
+                      " AND superseded = 0 GROUP BY %s ORDER BY c DESC, v LIMIT ?" % (col, col, col), (limit,)).fetchall()
 
 
 def load_event(db, eid):
@@ -912,6 +1136,159 @@ def listing_details(db, eid, trusted=frozenset()):
             "related": related, "equivalence": equivalence}
 
 
+def locator_transport(loc):
+    if loc.startswith("magnet:"):
+        return "torrent"
+    if loc.startswith("ipfs://"):
+        return "ipfs"
+    return "https"
+
+
+MAX_GROUP_MEMBERS = 200
+
+
+def model_group(db, gkey, trusted=frozenset()):
+    """A derived model group as plain data: packages (clusters of listings with identical complete declared
+    file lists, or linked by a trusted confirmed package_equivalence label), download options per transport,
+    warnings, provenance and the hidden (withdrawn or superseded) listings. None if the group is empty."""
+    rows = db.execute("SELECT * FROM listings WHERE gkey=? ORDER BY created_at DESC, id LIMIT ?",
+                      (gkey, MAX_GROUP_MEMBERS)).fetchall()
+    members = []
+    for r in rows:
+        ev = load_event(db, r["id"])
+        if ev is None:
+            continue
+        members.append({"row": r, "event": ev, "hidden": bool(r["withdrawn"] or r["superseded"]),
+                        "locators": V.locators(ev), "files": V.file_tuples(ev), "source": provenance(ev),
+                        "warnings": [], "equivalence": []})
+    if not members:
+        return None
+    total_members = db.execute("SELECT COUNT(*) FROM listings WHERE gkey=?", (gkey,)).fetchone()[0]
+    visible = [m for m in members if not m["hidden"]]
+    hidden = [m for m in members if m["hidden"]]
+    index = {m["row"]["id"]: i for i, m in enumerate(visible)}
+    by_id = {m["row"]["id"]: m for m in members}
+    # labels about the members
+    if by_id:
+        marks = ",".join("?" * len(by_id))
+        for r in db.execute("SELECT lt.target_id AS target, lb.* FROM label_targets lt JOIN labels lb ON lb.id = lt.label_id"
+                            " WHERE lt.target_id IN (%s) AND lb.claim IN ('security_warning', 'package_equivalence')"
+                            " ORDER BY lb.created_at DESC, lb.id" % marks, list(by_id)):
+            m = by_id[r["target"]]
+            if r["claim"] == "security_warning" and r["result"] == "confirmed":
+                m["warnings"].append(label_dict(r))
+            elif r["claim"] == "package_equivalence":
+                targets = [t[0] for t in db.execute("SELECT target_id FROM label_targets WHERE label_id=?", (r["id"],))]
+                m["equivalence"].append(dict(label_dict(r, targets), trusted=r["pubkey"] in trusted))
+    # clusters of interchangeable listings (union-find over visible members)
+    parent = list(range(len(visible)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    by_files = {}
+    for i, m in enumerate(visible):
+        if m["files"]:
+            by_files.setdefault(m["files"], []).append(i)
+    for idxs in by_files.values():
+        for i in idxs[1:]:
+            parent[find(i)] = find(idxs[0])
+    for i, m in enumerate(visible):
+        for e in m["equivalence"]:
+            if e["result"] == "confirmed" and e["trusted"]:
+                others = [index[t] for t in e["targets"] if t in index and t != m["row"]["id"]]
+                for j in others:
+                    if find(i) != find(j):
+                        parent[find(j)] = find(i)
+    clusters = {}
+    for i in range(len(visible)):
+        clusters.setdefault(find(i), []).append(visible[i])
+    packages = []
+    for root, ms in clusters.items():
+        locs = []
+        for m in ms:
+            for loc in m["locators"]:
+                if loc not in [x[0] for x in locs]:
+                    locs.append((loc, m))
+        same_files = ms[0]["files"] is not None and all(m["files"] == ms[0]["files"] for m in ms)
+        packages.append({"members": ms, "locators": locs, "basis": None if len(ms) == 1 else
+                         "identical complete declared file lists" if same_files else
+                         "package equivalence label by a verifier this operator trusts"})
+    packages.sort(key=lambda p: (-max(m["row"]["created_at"] for m in p["members"]), p["members"][0]["row"]["id"]))
+    for n, p in enumerate(packages, 1):
+        p["n"] = n
+    get = {"torrent": [], "ipfs": [], "https": []}
+    for p in packages:
+        for loc, m in p["locators"]:
+            get[locator_transport(loc)].append((loc, m, p))
+    shown = visible or hidden
+    first = next((m for m in members if not m["row"]["variant"]), members[0])["row"]
+    distinct = lambda col: sorted(set(m["row"][col] for m in shown if m["row"][col]), key=str.lower)  # noqa: E731
+    sizes = [m["row"]["size"] for m in shown if m["row"]["size"]]
+    lineage = []
+    for m in members:
+        if m["row"]["variant"]:
+            for t in _tags(m["event"], "base_model"):
+                lineage.append({"listing": m["row"]["id"], "base": t[1], "joined": True})
+        else:
+            own = gkey
+            for t in _tags(m["event"], "base_model"):
+                b = parse_hf_ref(t[1]) if len(t) > 1 else None
+                bkey = "hf/%s/%s" % (b[0].lower(), b[1].lower()) if b else None
+                if bkey != own and len(t) > 1:
+                    on_node = bool(bkey) and db.execute("SELECT 1 FROM listings WHERE gkey=? LIMIT 1", (bkey,)).fetchone()
+                    lineage.append({"listing": m["row"]["id"], "base": t[1], "joined": False,
+                                    "base_group": bkey if on_node else None})
+    sources = []
+    for m in shown:
+        s = m["source"]
+        if s["label"] and (s["label"], s["url"]) not in [(x["label"], x["url"]) for x in sources]:
+            sources.append(s)
+    sources.sort(key=lambda x: (x["label"].lower(), x["url"]))
+    return {"id": gkey, "name": first["gname"] or first["title"], "owner": first["gowner"],
+            "canonical": ("%s/%s" % (first["gowner"], first["gname"])) if gkey.startswith("hf/") else "",
+            "publishers_claimed": distinct("publisher"), "formats": distinct("format"),
+            "quantizations": distinct("quantization"), "licenses": distinct("license"),
+            "size_min": min(sizes) if sizes else 0, "size_max": max(sizes) if sizes else 0,
+            "created_at": max(m["row"]["created_at"] for m in shown),
+            "signers": sorted(set(m["row"]["pubkey"] for m in shown)),
+            "warnings": sum(len(m["warnings"]) for m in shown),
+            "withdrawn": not visible and any(m["row"]["withdrawn"] for m in hidden),
+            "superseded": not visible and any(m["row"]["superseded"] for m in hidden),
+            "packages": packages, "hidden": hidden, "get": get, "sources": sources, "lineage": lineage,
+            "listing_count": total_members, "truncated": total_members > len(rows)}
+
+
+def package_label(m):
+    r = m["row"]
+    bits = [r["format"] or "-"]
+    if r["quantization"]:
+        bits[0] += " " + r["quantization"]
+    bits.append(human_size(r["size"]))
+    return ", ".join(bits)
+
+
+def model_json(g):
+    """JSON form of model_group(): no hidden listing locators."""
+    def member(m):
+        return dict(row_dict(m["row"]), source=m["source"], files_complete=m["files"] is not None,
+                    security_warnings=m["warnings"], package_equivalence_claims=m["equivalence"])
+    return {"id": g["id"], "name": g["name"], "publisher": g["owner"], "upstream_repository": g["canonical"] or None,
+            "publishers_claimed": g["publishers_claimed"], "formats": g["formats"], "quantizations": g["quantizations"],
+            "licenses": g["licenses"], "listing_count": g["listing_count"], "sources": g["sources"],
+            "lineage": g["lineage"], "security_warning_claims": g["warnings"],
+            "packages": [{"package": p["n"], "interchangeable_listings": len(p["members"]) > 1,
+                          "interchangeable_basis": p["basis"], "listings": [member(m) for m in p["members"]],
+                          "locators": [loc for loc, _ in p["locators"]]} for p in g["packages"]],
+            "withdrawn_or_superseded_listings": [dict(row_dict(m["row"]), source=m["source"]) for m in g["hidden"]],
+            "notice": "Derived grouping of signed listings by this node; not a signed statement. "
+                      "Packages are interchangeable only on identical complete declared file lists or a trusted "
+                      "equivalence label; nothing here is verified bytes."}
+
+
 def stats(db):
     out = {}
     for kind, n in db.execute("SELECT kind, COUNT(*) FROM events WHERE valid=1 GROUP BY kind"):
@@ -919,6 +1296,7 @@ def stats(db):
     out["listings"] = out.get("kind_2003", 0) + out.get("kind_7864", 0)
     out["labels"] = out.get("kind_1985", 0)
     out["not_indexed"] = db.execute("SELECT COUNT(*) FROM events WHERE valid=0").fetchone()[0]
+    out["models"] = db.execute("SELECT COUNT(DISTINCT gkey) FROM listings WHERE withdrawn=0 AND superseded=0").fetchone()[0]
     out["withdrawn"] = db.execute("SELECT COUNT(*) FROM listings WHERE withdrawn=1").fetchone()[0]
     out["superseded"] = db.execute("SELECT COUNT(*) FROM listings WHERE superseded=1").fetchone()[0]
     r = db.execute("SELECT v FROM meta WHERE k='last_refresh'").fetchone()
@@ -1040,7 +1418,7 @@ class Pages:
 <nav aria-label="Main">{nav}</nav>
 <form class="searchbar" role="search" action="/search" method="get">
 <label for="q">Search listings</label>
-<input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="name, publisher, description, sha256 or infohash">
+<input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="model, publisher, sha256, infohash, magnet, CID or record id">
 <button type="submit">Search</button>
 </form>
 </header>
@@ -1096,30 +1474,81 @@ class Pages:
             out.append('<span class="badge bad">security warning claimed (%d)</span>' % r["warnings"])
         return " ".join(out)
 
-    def results_table(self, rows):
-        if not rows:
-            return '<p>No listings found.</p>'
-        out = ['<div class="scroll"><table class="results"><thead><tr><th scope="col">Title</th>'
-               '<th scope="col">Publisher (claimed)</th><th scope="col">Format</th><th scope="col">Quant.</th>'
+    def group_badges(self, g):
+        out = []
+        if g["withdrawn"]:
+            out.append('<span class="badge bad">withdrawn by author</span>')
+        if g["superseded"]:
+            out.append('<span class="badge old">superseded by author</span>')
+        if g["warnings"]:
+            out.append('<span class="badge bad">security warning claimed (%d)</span>' % g["warnings"])
+        return " ".join(out)
+
+    def get_via(self, g):
+        """Get via cell: a direct link when a transport has exactly one option across the model's visible
+        packages, otherwise a link to the download section of the model page. Never a hidden listing."""
+        out = []
+        multi = len(g["packages"]) > 1
+        for key, label in (("torrent", "Torrent"), ("ipfs", "IPFS"), ("https", "HTTPS")):
+            opts = g["get"][key]
+            if not opts:
+                continue
+            if len(opts) > 1:
+                out.append('<a href="/model/%s#downloads" title="%d %s options from different listings: choose on the '
+                           'model page">%s</a> <span class="muted small">%d options</span>' % (
+                               h(g["id"]), len(opts), label, label, len(opts)))
+                continue
+            loc, m, _ = opts[0]
+            note = (' <span class="muted small">%s</span>' % h(package_label(m))) if multi else ""
+            if key == "torrent":
+                kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
+                out.append('<a href="%s" title="%s magnet link">Torrent</a>%s' % (h(loc), h(kinds), note))
+            elif key == "ipfs":
+                cid = loc[len("ipfs://"):]
+                out.append('<a href="%s" title="ipfs:// link (needs an IPFS client or gateway of your choice)">IPFS</a>%s'
+                           '<span class="cid">CID <code class="copytext small">%s</code>%s</span>' % (
+                               h(loc), note, h(cid), copy_button(cid)))
+            else:
+                out.append('<a href="%s" rel="nofollow noopener noreferrer" title="direct HTTPS download (mutable URL)">'
+                           'HTTPS</a>%s' % (h(loc), note))
+        return "<br>".join(out) or "-"
+
+    def results_table(self, groups):
+        if not groups:
+            return '<p>No models found.</p>'
+        out = ['<div class="scroll"><table class="results"><thead><tr><th scope="col">Model</th>'
+               '<th scope="col">Publisher</th><th scope="col">Format</th><th scope="col">Quant.</th>'
                '<th scope="col" class="num">Size</th><th scope="col">License (claimed)</th>'
-               '<th scope="col">Get via</th><th scope="col">Listed</th><th scope="col">Signed by</th></tr></thead><tbody>']
-        for r in rows:
-            mechanisms = []
-            if r["mech"] & (MECH_V1 | MECH_V2):
-                mechanisms.append("Torrent")
-            if r["mech"] & MECH_IPFS:
-                mechanisms.append("IPFS")
-            if r["mech"] & MECH_HTTPS:
-                mechanisms.append("HTTPS")
-            mech = h(", ".join(mechanisms) or "-")
-            out.append('<tr><td><a href="/listing/%s">%s</a> %s</td><td>%s</td><td>%s</td><td>%s</td>'
-                       '<td class="num" title="%s bytes">%s</td><td>%s</td><td>%s</td><td>%s</td>'
-                       '<td><a class="mono" href="/search?author=%s" title="%s">%s</a></td></tr>' % (
-                           h(r["id"]), h(r["title"]), self.badges(r), h(r["publisher"]), h(r["format"]),
-                           h(r["quantization"] or "-"), h(r["size"]), h(human_size(r["size"])), h(r["license"]),
-                           mech, h(when(r["created_at"], True)), h(r["pubkey"]), h(r["pubkey"]), h(short(r["pubkey"]))))
+               '<th scope="col">Get via</th><th scope="col">Source</th><th scope="col">Listed, signed by</th>'
+               '</tr></thead><tbody>']
+        for g in groups:
+            sub = []
+            if g["canonical"]:
+                sub.append('<span class="mono">%s</span>' % h(g["canonical"]))
+            if len(g["packages"]) > 1:
+                sub.append("%d distinct packages" % len(g["packages"]))
+            sub = ('<br><span class="muted small">%s</span>' % " &middot; ".join(sub)) if sub else ""
+            if human_size(g["size_min"]) == human_size(g["size_max"]):
+                size = '<td class="num" data-label="Size" title="%s bytes">%s</td>' % (h(g["size_max"]), h(human_size(g["size_max"])))
+            else:
+                size = '<td class="num range" data-label="Size">%s to %s</td>' % (h(human_size(g["size_min"])), h(human_size(g["size_max"])))
+            signers = g["signers"]
+            signed = ('<a class="mono" href="/search?author=%s" title="%s">%s</a>' % (
+                h(signers[0]), h(signers[0]), h(short(signers[0])))) if len(signers) == 1 else "%d signers" % len(signers)
+            out.append('<tr><td><a href="/model/%s">%s</a> %s%s</td><td data-label="Publisher">%s</td>'
+                       '<td data-label="Format">%s</td><td data-label="Quant.">%s</td>%s<td data-label="License">%s</td>'
+                       '<td class="getvia" data-label="Get via">%s</td><td data-label="Source">%s</td>'
+                       '<td data-label="Listed">%s<br><span class="small">%s</span></td></tr>' % (
+                           h(g["id"]), h(g["name"]), self.group_badges(g), sub, h(g["owner"]),
+                           h(", ".join(g["formats"]) or "-"), h(", ".join(g["quantizations"]) or "-"), size,
+                           h(", ".join(g["licenses"]) or "-"), self.get_via(g),
+                           h(", ".join(s["label"] for s in g["sources"]) or "-"),
+                           h(when(g["created_at"], True)), signed))
         out.append("</tbody></table></div>")
         return "".join(out)
+
+    def groups(self, db, keys):
+        return [g for g in (model_group(db, k, self.cfg["trusted"]) for k in keys) if g]
 
     def pager(self, s, total, path):
         pages = min(MAX_PAGE, max(1, (total + s.page_size - 1) // s.page_size))
@@ -1169,32 +1598,33 @@ class Pages:
                   sorts=sorts, all=" checked" if s.show_all else "")
 
     def search_page(self, db, s, path="/search", heading=None):
-        total, hidden, rows = s.run(db)
+        total, hidden, keys = s.run_models(db)
         bits = []
         if s.q:
             bits.append("matching <q>%s</q>" % h(s.q))
         if s.author:
             bits.append('signed by <span class="mono">%s</span>' % h(s.author))
         if s.publisher:
-            bits.append("publisher claimed as <q>%s</q>" % h(s.publisher))
+            bits.append("publisher <q>%s</q>" % h(s.publisher))
         head = heading or "Search results"
-        summary = "<p>%d listing%s %s." % (total, "" if total == 1 else "s", " ".join(bits))
+        summary = "<p>%d model%s%s." % (total, "" if total == 1 else "s", "".join(" " + b for b in bits))
         if hidden:
-            summary += ' %d withdrawn or superseded listing%s hidden: <a href="%s?%s">show them</a>.' % (
-                hidden, "" if hidden == 1 else "s", path, h(s.params(show="all", page="1")))
-        summary += ' <a href="/api/search?%s">JSON</a></p>' % h(s.params())
-        body = "<h1>%s</h1>%s%s%s%s" % (h(head), self.filter_form(db, s), summary, self.results_table(rows),
-                                         self.pager(s, total, path))
+            summary += ' %d model%s hidden because all %s matching listings are withdrawn or superseded: <a href="%s?%s">show them</a>.' % (
+                hidden, "" if hidden == 1 else "s", "its" if hidden == 1 else "their", path, h(s.params(show="all", page="1")))
+        summary += ' <a href="/api/models?%s">JSON</a></p>' % h(s.params())
+        body = "<h1>%s</h1>%s%s%s%s" % (h(head), self.filter_form(db, s), summary,
+                                         self.results_table(self.groups(db, keys)), self.pager(s, total, path))
         return self.page(head if not s.q else "%s: %s" % (head, s.q), body, s.q)
 
     def home(self, db):
         st = stats(db)
         s = Search(sort="recent", page_size=20)
-        _, _, rows = s.run(db)
-        body = """<p class="intro">{listings} listing{s} on this node. Search above, or
+        _, _, keys = s.run_models(db)
+        body = """<p class="intro">{models} model{ms} ({listings} listing{s}) on this node. Search above, or
 <a href="/browse">browse them all</a>.</p>
-<h1>Recently listed</h1>{table}<p><a href="/browse">More listings</a></p>""".format(
-            listings=st["listings"], s="" if st["listings"] == 1 else "s", table=self.results_table(rows))
+<h1>Recently listed</h1>{table}<p><a href="/browse">More models</a></p>""".format(
+            models=st["models"], ms="" if st["models"] == 1 else "s",
+            listings=st["listings"], s="" if st["listings"] == 1 else "s", table=self.results_table(self.groups(db, keys)))
         return self.page("Search", body, current="/")
 
     def browse(self, db, s):
@@ -1208,12 +1638,13 @@ class Pages:
                     '<li><a href="/search?%s">%s</a> (%d)</li>' % (h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), r["c"])
                     for r in items)))
         mech_links = " ".join('<a href="/search?mech=%s">%s</a>' % (k, label) for k, _, label in MECHS)
-        total, hidden, rows = s.run(db)
+        total, hidden, keys = s.run_models(db)
         body = ('<h1>Browse</h1><div class="facets">%s<div class="facet"><h2>Distribution</h2><p>%s</p></div></div>'
-                '<h2>All listings, newest first</h2><p>%d listings.%s <a href="/api/search?%s">JSON</a></p>%s%s') % (
+                '<h2>All models, newest first</h2><p>%d models.%s <a href="/api/models?%s">JSON</a></p>%s%s') % (
             "".join(blocks), mech_links, total,
-            (' %d withdrawn or superseded hidden: <a href="/browse?%s">show them</a>.' % (hidden, h(s.params(show="all", page="1")))) if hidden else "",
-            h(s.params()), self.results_table(rows), self.pager(s, total, "/browse"))
+            (' %d hidden because all their listings are withdrawn or superseded: <a href="/browse?%s">show them</a>.' % (
+                hidden, h(s.params(show="all", page="1")))) if hidden else "",
+            h(s.params()), self.results_table(self.groups(db, keys)), self.pager(s, total, "/browse"))
         return self.page("Browse", body, current="/browse")
 
     def claim_row(self, l, listing_author):
@@ -1238,7 +1669,11 @@ class Pages:
             return None
         ev, L = d["event"], d["listing"]
         tv = lambda n: V.tag_value(ev, n) or ""  # noqa: E731
-        out = ['<h1>%s</h1>' % h(L["title"])]
+        out = ['<h1>%s</h1>' % h(display_title(L["title"]))]
+        gk = db.execute("SELECT gkey FROM listings WHERE id=?", (eid,)).fetchone()[0]
+        gcount = db.execute("SELECT COUNT(*) FROM listings WHERE gkey=?", (gk,)).fetchone()[0]
+        out.append('<p class="muted">One signed listing. Model page: <a href="/model/%s">all packages of this model</a>%s.</p>' % (
+            h(gk), (" (%d listings)" % gcount) if gcount > 1 else ""))
         # prominent state
         for w in d["withdrawals"]:
             out.append('<div class="alert bad" role="alert"><strong>Withdrawn by its author</strong> on %s. '
@@ -1294,6 +1729,7 @@ class Pages:
         rows = [
             ("Publisher (claimed)", '<a href="/search?publisher=%s">%s</a>' % (h(urllib.parse.quote(L["publisher"], safe="")), h(L["publisher"]))),
             ("Source", ext_link(tv("r")) + ' <span class="muted">(upstream page claimed by the signer; not fetched by this node)</span>'),
+            ("Distribution source", self.source_html(provenance(ev))),
             ("Revision", '<span class="mono">%s</span>' % h(tv("revision"))),
             ("License (claimed)", h(tv("license"))),
             ("License evidence", ext_link(tv("license_url"))),
@@ -1308,6 +1744,8 @@ class Pages:
             ("Listed", h(when(ev["created_at"]))),
             ("Event", '<span class="mono small">%s</span> (kind %d)' % (h(ev["id"]), ev["kind"])),
         ]
+        if display_title(L["title"]) != L["title"]:
+            rows.insert(0, ("Signed title", h(L["title"])))
         if manifest:
             m = manifest[0]
             uri = ext_link(m[2]) if m[2].startswith("https://") else "<span>%s</span>" % h(m[2])
@@ -1380,7 +1818,124 @@ class Pages:
         out.append('<h2>Signed event</h2><details><summary>Show the original event JSON</summary><pre class="raw">%s</pre></details>'
                    '<p><a href="/api/listing/%s">JSON for scripts</a></p>' % (
                        h(json.dumps(ev, indent=1, ensure_ascii=True)), h(ev["id"])))
-        return self.page(L["title"], "".join(out))
+        return self.page(display_title(L["title"]), "".join(out))
+
+    # model page (derived group of listings)
+    def locator_items(self, locs):
+        out = []
+        for loc, m in locs:
+            frm = ' <span class="muted small">from listing <a class="mono" href="/listing/%s">%s</a></span>' % (
+                h(m["row"]["id"]), h(short(m["row"]["id"])))
+            if loc.startswith("magnet:"):
+                kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
+                out.append('<li><strong>Torrent</strong> (%s magnet) <a href="%s">open</a>%s<br><code class="copytext">%s</code>%s</li>' % (
+                    h(kinds), h(loc), frm, h(loc), copy_button(loc)))
+            elif loc.startswith("ipfs://"):
+                cid = loc[len("ipfs://"):]
+                out.append('<li><strong>IPFS</strong> <a href="%s">%s</a>%s<br>CID <code class="copytext">%s</code>%s</li>' % (
+                    h(loc), h(loc), frm, h(cid), copy_button(cid)))
+            else:
+                out.append('<li><strong>HTTPS download</strong> (mutable URL, not content-addressed) %s%s%s</li>' % (
+                    ext_link(loc), copy_button(loc), frm))
+        return "".join(out) or "<li>No usable locator.</li>"
+
+    def source_html(self, src):
+        if not src["label"]:
+            return '<span class="muted">none stated (published directly by the signer)</span>'
+        link = (' <a href="%s" rel="nofollow noopener noreferrer">record at the source</a>' % h(src["url"])) if src["url"] else ""
+        return '%s%s <span class="muted">(mirror or distribution source, not the publisher; not fetched by this node)</span>' % (
+            h(src["label"]), link)
+
+    def model(self, db, gid):
+        g = model_group(db, gid, self.cfg["trusted"])
+        if g is None:
+            return None
+        out = ['<h1>%s</h1>' % h(g["name"])]
+        intro = ['Publisher: <strong>%s</strong>' % h(g["owner"])]
+        if g["canonical"]:
+            intro.append('upstream repository <span class="mono">%s</span> (Hugging Face, as named in the listings\' '
+                         'source links)' % h(g["canonical"]))
+        claimed = [p for p in g["publishers_claimed"] if p != g["owner"]]
+        if claimed:
+            intro.append("publisher names claimed in the listings: %s" % h(", ".join(claimed)))
+        out.append('<p class="lead">%s.</p>' % "; ".join(intro))
+        n_pk = len(g["packages"])
+        out.append('<p class="muted">This page groups %d signed listing%s that name the same model. The grouping is '
+                   'derived by this node from tags in the listings; it is not a signed statement. Each listing stays '
+                   'available as its own signed record.</p>' % (g["listing_count"], "" if g["listing_count"] == 1 else "s"))
+        variants = [l for l in g["lineage"] if l["joined"]]
+        if variants:
+            out.append('<p>Includes quantized or converted packages whose listing names this model as its base '
+                       '(<code>base_model</code> tag: %s). They are variants, not alternative downloads of the same files.</p>' %
+                       h(", ".join(sorted(set(l["base"] for l in variants)))))
+        derived = [l for l in g["lineage"] if not l["joined"]]
+        if derived:
+            out.append('<p>Derived from (claimed by the listing, not grouped): %s</p>' % ", ".join(
+                ('<a href="/model/%s">%s</a>' % (h(l["base_group"]), h(l["base"]))) if l.get("base_group") else h(l["base"])
+                for l in derived))
+        # warnings before any download
+        if not g["packages"]:
+            out.append('<div class="alert bad" role="alert"><strong>Every listing of this model is withdrawn or '
+                       'superseded by its author.</strong> No download options are shown. The signed records are listed below.</div>')
+        warned = [(m, w) for p in g["packages"] for m in p["members"] for w in m["warnings"]]
+        if warned:
+            items = "".join('<li>Package %d (<a href="/listing/%s">listing %s</a>): <span class="pre">%s</span> (signed by '
+                            '<a class="mono" href="/search?author=%s">%s</a>; method: %s; observed %s)</li>' % (
+                                p["n"], h(m["row"]["id"]), h(short(m["row"]["id"])), h(w["explanation"] or "(no explanation given)"),
+                                h(w["author"]), h(short(w["author"])), h(w["method"]), h(when(w["observed_at"])))
+                            for p in g["packages"] for m in p["members"] for w in m["warnings"])
+            out.append('<div class="alert bad" role="alert"><strong>Security warning claimed (%d).</strong> These are claims '
+                       'by the signers listed, not verified findings. Read them before downloading.<ul>%s</ul></div>' % (
+                           len(warned), items))
+        if g["packages"]:
+            out.append('<h2 id="downloads">Get it</h2><p class="muted">Constructed from validated identifiers in the signed '
+                       'listings. Nothing here has been downloaded or checked by this node. Model files can contain executable '
+                       'code or exploit parsers; peer-to-peer downloads reveal your IP address to other peers.</p>')
+            if n_pk > 1:
+                out.append('<p><strong>%d distinct packages.</strong> Their declared file lists differ, so they are not '
+                           'interchangeable: pick the package you want, then one of its download options.</p>' % n_pk)
+        for p in g["packages"]:
+            m0 = p["members"][0]
+            r = m0["row"]
+            ev = m0["event"]
+            tv = lambda n: V.tag_value(ev, n) or ""  # noqa: E731
+            head = "Package %d: %s" % (p["n"], package_label(m0)) if n_pk > 1 else "Package: %s" % package_label(m0)
+            out.append('<section class="package" id="package-%d"><h3>%s %s</h3>' % (p["n"], h(head), self.badges(r)))
+            if len(p["members"]) > 1:
+                out.append('<p>%d listings, interchangeable on the basis of %s (claims by their signers, not verified '
+                           'bytes). Each option below is a way to get the same declared files.</p>' % (len(p["members"]), h(p["basis"])))
+            out.append('<ul class="locators">%s</ul>' % self.locator_items(p["locators"]))
+            rows = [("Revision", '<span class="mono">%s</span>' % h(r["revision"])),
+                    ("Format", h(r["format"])), ("Quantization", h(r["quantization"] or "-")),
+                    ("Size", '%s <span class="muted">(%s bytes)</span>' % (h(human_size(r["size"])), h(r["size"]))),
+                    ("License (claimed)", '%s, evidence %s' % (h(r["license"]), ext_link(tv("license_url")))),
+                    ("Files", ("%d files, complete list declared" % len(m0["files"])) if m0["files"] is not None
+                     else "partial or unconfirmed file list")]
+            for m in p["members"]:
+                rows.append(("Listing", '<a href="/listing/%s">%s</a> <span class="muted">signed by</span> '
+                             '<a class="mono" href="/search?author=%s">%s</a>, %s<br>Publisher (claimed): %s<br>'
+                             'Upstream (claimed): %s<br>Source: %s' % (
+                                 h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(m["row"]["pubkey"]),
+                                 h(short(m["row"]["pubkey"])), h(when(m["row"]["created_at"], True)), h(m["row"]["publisher"]),
+                                 ext_link(V.tag_value(m["event"], "r")), self.source_html(m["source"]))))
+                for e in m["equivalence"]:
+                    if e["trusted"] and e["result"] == "confirmed":
+                        continue
+                    rows.append(("Equivalence claim", '<a class="mono" href="/search?author=%s">%s</a> claims %s (%s; not used '
+                                 'to group downloads)' % (h(e["author"]), h(short(e["author"])), h(e["result"]),
+                                                          "trusted verifier" if e["trusted"] else "not a trusted verifier")))
+            out.append('<table class="facts"><tbody>%s</tbody></table></section>' % "".join(
+                '<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, v) for k, v in rows))
+        if g["hidden"]:
+            out.append('<h2 id="hidden">Withdrawn or superseded listings</h2><p class="muted">Not offered as downloads. '
+                       'Their signed records stay readable.</p><ul>%s</ul>' % "".join(
+                           '<li><a href="/listing/%s">%s</a> %s, %s, signed by <span class="mono">%s</span></li>' % (
+                               h(m["row"]["id"]), h(display_title(m["row"]["title"])), self.badges(m["row"]),
+                               h(package_label(m)), h(short(m["row"]["pubkey"]))) for m in g["hidden"]))
+        if g["truncated"]:
+            out.append('<p class="muted">Only the newest %d listings of this model are shown.</p>' % MAX_GROUP_MEMBERS)
+        out.append('<p><a href="/api/model/%s">JSON for scripts</a></p>' % h(g["id"]))
+        return self.page(g["name"], "".join(out))
 
     # snapshot
     def snapshot_files(self):
@@ -1756,6 +2311,24 @@ def make_handler(app):
                     return self.json(200, d)
                 body = app.pages.listing(db, m.group(2))
                 return self.send(200, body) if body else self.error(404, "No listing with that id on this node.")
+            m = re.match(r"^/(api/)?model/(hf/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+|id/[0-9a-f]{64})$", path)
+            if m:
+                gid = m.group(2).lower()
+                if not GID.match(gid):
+                    return self.error(404, "No model with that id on this node.", bool(m.group(1)))
+                if m.group(1):
+                    g = model_group(db, gid, app.cfg["trusted"])
+                    if g is None:
+                        return self.error(404, "No model with that id on this node.", True)
+                    return self.json(200, model_json(g))
+                body = app.pages.model(db, gid)
+                return self.send(200, body) if body else self.error(404, "No model with that id on this node.")
+            if path == "/api/models":
+                s = Search.from_params(params, page_size)
+                total, hidden, keys = s.run_models(db)
+                return self.json(200, {"query": s.q, "page": s.page, "page_size": s.page_size, "total": total,
+                                       "hidden_withdrawn_or_superseded": hidden,
+                                       "results": [model_json(g) for g in app.pages.groups(db, keys)]})
             if path == "/":
                 return self.send(200, app.pages.home(db))
             if path in ("/search", "/api/search"):

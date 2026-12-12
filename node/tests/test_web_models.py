@@ -1,0 +1,360 @@
+"""Model-centric grouping in omi_web (issue #2): one search result per model, model pages, Get via links.
+
+    python3 -m unittest discover -s node/tests -p 'test_web*.py'
+
+Real regression cases come from catalog/initial/listings.jsonl (the 27 seed records, given test ids and
+fake signatures like test_web.py). Synthetic cases cover identical packages, same name from different
+publishers, ambiguous variants, malicious locators and withdrawn packages. HTTP ports: 18591-18593.
+"""
+import json
+import os
+import re
+import sys
+import unittest
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import omi_web as W  # noqa: E402
+from test_web import A, B, VER, T0, W1, W2, Base, mk, label  # noqa: E402
+
+CATALOG = os.path.join(REPO, "catalog", "initial", "listings.jsonl")
+PAIRS = {"hf/facebook/dinov2-small": "dinov2-small", "hf/qwen/qwen3-tts-12hz-1.7b-customvoice": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+         "hf/facebookai/roberta-base": "roberta-base", "hf/microsoft/vibevoice-1.5b": "VibeVoice-1.5B",
+         "hf/google/vit-base-patch16-224": "vit-base-patch16-224"}
+CID1 = "bafybeic742i3t7thpgfpr2aej7ln2ga64dapc62tbhl665rg66npdjzjty"
+CID2 = "bafybeidmhdaoh23qj4qswhxvofzf4ecdoiwktyoiu6yx2nwzz52kstapua"
+
+
+def catalog_events():
+    out = []
+    with open(CATALOG, encoding="utf-8") as fh:
+        for line in fh:
+            t = json.loads(line)
+            ev = mk(t["kind"], [x for x in t["tags"] if x != ["t", "omi-v0.2"]], t["content"], A, t["created_at"])
+            out.append(ev)
+    return out
+
+
+def hf(repo, title, kind=7864, rev="1" * 40, files=None, extra=None, pubkey=A, created_at=T0, x=None,
+       fmt="safetensors", size=None, publisher=None, content="desc"):
+    files = files if files is not None else [["file", "model.safetensors", "1000", W1, "weights"],
+                                             ["file", "config.json", "10", "3" * 64, "config"]]
+    total = sum(int(f[2]) for f in files) if files else 1000
+    tags = [["title", title], ["publisher", publisher or repo.split("/")[0]],
+            ["r", "https://huggingface.co/%s/tree/%s" % (repo, rev)], ["revision", rev], ["license", "Apache-2.0"],
+            ["license_url", "https://example.invalid/LICENSE"], ["format", fmt], ["size", size or str(total)]]
+    tags += files + ([["files_complete", "true"]] if files else [])
+    if kind == 2003:
+        tags.append(["x", x or "1" * 40])
+    elif not any(t[0] in ("i", "download") for t in (extra or [])):
+        tags.append(["download", "https://example.invalid/%s.tar" % repo])
+    return mk(kind, tags + (extra or []), content, pubkey, created_at)
+
+
+def row_for(body, gid):
+    m = re.search(r'<tr><td><a href="/model/%s">.*?</tr>' % re.escape(gid), body, re.S)
+    return m.group(0) if m else None
+
+
+class RealCatalog(Base):
+    port = 18591
+
+    def setUp(self):
+        super().setUp()
+        self.evs = catalog_events()
+        self.start(self.evs)
+
+    def test_catalog_records_are_valid_and_record_level_api_unchanged(self):
+        self.assertEqual(len(self.evs), 27)
+        d = self.api("/api/search?show=all")
+        self.assertEqual(d["total"], 27)
+        self.assertEqual(self.get("/listing/" + self.evs[0]["id"])[0], 200)
+        self.assertEqual(self.api("/api/listing/" + self.evs[0]["id"])["event"]["id"], self.evs[0]["id"])
+
+    def test_five_same_upstream_pairs_group_as_one_model_with_distinct_packages(self):
+        d = self.api("/api/models?q=")
+        self.assertEqual(d["total"], 22)  # 27 listings, 5 pairs
+        for gid, name in PAIRS.items():
+            m = self.api("/api/model/" + gid)
+            self.assertEqual(m["name"], name, gid)
+            self.assertEqual(m["listing_count"], 2, gid)
+            self.assertEqual(len(m["packages"]), 2, gid)  # complete file sets differ
+            for p in m["packages"]:
+                self.assertFalse(p["interchangeable_listings"], gid)
+            self.assertEqual(sorted(s["label"] for s in m["sources"]), ["6529 AI", "OpenFace"], gid)
+            _, _, body = self.get("/model/" + gid)
+            self.assertIn("2 distinct packages", body)
+            self.assertIn("not interchangeable", body)
+            self.assertNotIn("interchangeable on the basis", body)
+            self.assertIn('id="downloads"', body)
+            self.assertLess(body.index('id="downloads"'), body.index('<table class="facts">'))
+            for ev_id in (l["id"] for p in m["packages"] for l in p["listings"]):
+                self.assertIn('href="/listing/%s"' % ev_id, body)
+        # one result per model in search, recent and browse
+        for path in ("/search?q=dinov2", "/", "/browse"):
+            _, _, body = self.get(path)
+            self.assertEqual(body.count('href="/model/hf/facebook/dinov2-small"'), 1, path)
+        _, _, body = self.get("/search?q=dinov2")
+        self.assertIn("1 model matching", body)
+        row = row_for(body, "hf/facebook/dinov2-small")
+        self.assertIn("2 distinct packages", row)
+        self.assertIn("6529 AI, OpenFace", row)
+        # each transport has one option here, so both are direct links, labelled with their package
+        self.assertIn('href="magnet:?xt=urn:btih:a99df88e254243633a55e5a54d6270d09b0d6fe8&amp;xt=urn:btmh:', row)
+        self.assertIn('href="ipfs://bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm"', row)
+        self.assertIn('data-copy="bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm"', row)
+        self.assertIn('<span class="muted small">safetensors, 88.3 MB</span>', row)
+
+    def test_qwen3_gguf_without_lineage_tag_stays_separate(self):
+        a = self.api("/api/model/hf/qwen/qwen3-0.6b")
+        b = self.api("/api/model/hf/qwen/qwen3-0.6b-gguf")
+        self.assertEqual((a["listing_count"], b["listing_count"]), (1, 1))
+        self.assertEqual(b["formats"], ["gguf"])
+        self.assertEqual(b["lineage"], [])
+        _, _, body = self.get("/search?q=qwen3-0.6b")
+        self.assertIn('href="/model/hf/qwen/qwen3-0.6b"', body)
+        self.assertIn('href="/model/hf/qwen/qwen3-0.6b-gguf"', body)
+
+    def test_titles_and_attribution(self):
+        for path in ("/", "/browse", "/search?q=6529", "/model/hf/qwen/qwen3-0.6b-gguf", "/model/hf/facebook/dinov2-small"):
+            _, _, body = self.get(path)
+            self.assertNotIn("6529 AI entry", body, path)
+        gguf = [e for e in self.evs if "Qwen3-0.6B-GGUF" in json.dumps(e)][0]
+        _, _, body = self.get("/listing/" + gguf["id"])
+        self.assertIn("<h1>Qwen3-0.6B GGUF Q8_0</h1>", body)
+        self.assertIn("Signed title</th><td>Qwen3-0.6B GGUF Q8_0 (6529 AI entry qwen3-0.6b)", body)  # signed record untouched
+        self.assertIn("Distribution source</th><td>6529 AI", body)
+        self.assertIn("not the publisher", body)
+        self.assertIn('href="/model/hf/qwen/qwen3-0.6b-gguf"', body)
+        _, _, body = self.get("/model/hf/facebook/dinov2-small")
+        self.assertIn('<a href="https://raw.githubusercontent.com/6529-Collections/6529-ai/', body)
+        self.assertIn('<a href="https://openface.co/api/v1/snapshot/catalog.jsonl"', body)
+        self.assertIn("Publisher: <strong>facebook</strong>", body)
+        self.assertIn("publisher names claimed in the listings: Meta", body)
+
+    def test_search_matches_identifiers(self):
+        dino = [e for e in self.evs if "dinov2-small" in json.dumps(e)]
+        six = [e for e in dino if e["kind"] == 7864][0]
+        config = [t[3] for t in six["tags"] if t[0] == "file" and t[1] == "config.json"][0]
+        manifest = [t[1] for t in six["tags"] if t[0] == "manifest"][0]
+        btmh = [t[1][5:] for e in dino for t in e["tags"] if t[0] == "i" and t[1].startswith("btmh:")][0]
+        queries = [six["id"], config, manifest, "ipfs://bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm",
+                   "bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm", "a99df88e254243633a55e5a54d6270d09b0d6fe8",
+                   "magnet:?xt=urn:btih:a99df88e254243633a55e5a54d6270d09b0d6fe8&dn=x", "magnet:?xt=urn:btmh:" + btmh,
+                   "facebook/dinov2-small", "6529:dinov2-small", "Meta dinov2"]
+        for q in queries:
+            d = self.api("/api/models?q=" + urllib.parse.quote(q))
+            self.assertEqual([r["id"] for r in d["results"]], ["hf/facebook/dinov2-small"], q)
+
+    def test_pagination_and_counts_are_on_models(self):
+        seen = []
+        for page in (1, 2, 3):
+            d = self.api("/api/models?page=%d" % page)
+            self.assertEqual(d["total"], 22)
+            seen += [r["id"] for r in d["results"]]
+        self.assertEqual(len(seen), 22)
+        self.assertEqual(len(set(seen)), 22)
+        _, _, body = self.get("/browse")
+        self.assertIn("22 models.", body)
+        self.assertIn("Page 1 of 3", body)
+        _, _, body = self.get("/")
+        self.assertIn("22 models (27 listings) on this node", body)
+        # facet counts equal the number of results the filter gives
+        for col, param in (("format", "format"), ("license", "license"), ("publisher", "publisher")):
+            db = W.open_ro(self.cfg["search_db"], 5)
+            try:
+                rows = W.facets(db, col)
+            finally:
+                db.close()
+            for r in rows:
+                self.assertEqual(self.api("/api/models?%s" % urllib.parse.urlencode({param: r["v"]}))["total"], r["c"],
+                                 (col, r["v"]))
+
+
+class Synthetic(Base):
+    port = 18592
+
+    def test_identical_complete_packages_are_interchangeable(self):
+        t = hf("lab/tiny", "tiny torrent", kind=2003, x="5" * 40)
+        i = hf("lab/tiny", "tiny ipfs", extra=[["i", "ipfs:" + CID1]], created_at=T0 + 1)
+        self.start([t, i])
+        m = self.api("/api/model/hf/lab/tiny")
+        self.assertEqual(len(m["packages"]), 1)
+        self.assertTrue(m["packages"][0]["interchangeable_listings"])
+        self.assertEqual(m["packages"][0]["interchangeable_basis"], "identical complete declared file lists")
+        _, _, body = self.get("/model/hf/lab/tiny")
+        self.assertIn("interchangeable on the basis of identical complete declared file lists (claims by their signers, "
+                      "not verified bytes)", body)
+        row = row_for(self.get("/search")[2], "hf/lab/tiny")
+        self.assertIn('href="magnet:?xt=urn:btih:' + "5" * 40 + '"', row)
+        self.assertIn('href="ipfs://%s"' % CID1, row)
+        self.assertNotIn("distinct packages", row)
+
+    def test_shared_weights_are_not_interchangeable(self):
+        a = hf("lab/tiny", "a", kind=2003, x="5" * 40)
+        b = hf("lab/tiny", "b", kind=2003, x="6" * 40, files=[["file", "model.safetensors", "1000", W1, "weights"],
+                                                              ["file", "config.json", "11", "4" * 64, "config"]])
+        self.start([a, b])
+        m = self.api("/api/model/hf/lab/tiny")
+        self.assertEqual(len(m["packages"]), 2)
+        row = row_for(self.get("/search")[2], "hf/lab/tiny")
+        # two torrent options: the row links to the model page instead of picking one
+        self.assertIn('href="/model/hf/lab/tiny#downloads"', row)
+        self.assertNotIn("magnet:", row)
+        self.assertIn("2 options", row)
+
+    def test_same_name_different_publishers_stay_separate(self):
+        a = hf("alice/tiny", "tiny", publisher="Example Lab")
+        b = hf("bob/tiny", "tiny", publisher="Example Lab", files=[["file", "w.bin", "1000", W2, "weights"]])
+        c = mk(7864, [["title", "tiny"], ["publisher", "Example Lab"], ["r", "https://example.invalid/tiny"],
+                      ["revision", "v1"], ["license", "MIT"], ["license_url", "https://example.invalid/L"],
+                      ["format", "safetensors"], ["size", "5"], ["i", "ipfs:" + CID2]])
+        d = mk(7864, [t for t in c["tags"][1:]], "other", B)
+        self.start([a, b, c, d])
+        self.assertEqual(self.api("/api/models")["total"], 4)
+        self.assertEqual(sorted(r["id"] for r in self.api("/api/models")["results"])[:2], ["hf/alice/tiny", "hf/bob/tiny"])
+
+    def test_lineage_variant_joins_base_but_is_a_distinct_package(self):
+        base = hf("Qwen/Qwen3-0.6B", "Qwen/Qwen3-0.6B", kind=2003, x="7" * 40)
+        gguf = hf("Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B GGUF Q8_0", fmt="gguf",
+                  files=[["file", "Qwen3-0.6B-Q8_0.gguf", "500", W2, "weights"]],
+                  extra=[["quantization", "Q8_0"], ["base_model", "hf:Qwen/Qwen3-0.6B"], ["i", "ipfs:" + CID1]])
+        self.start([base, gguf])
+        d = self.api("/api/models")
+        self.assertEqual([r["id"] for r in d["results"]], ["hf/qwen/qwen3-0.6b"])
+        m = d["results"][0]
+        self.assertEqual(m["name"], "Qwen3-0.6B")
+        self.assertEqual(len(m["packages"]), 2)
+        self.assertFalse(any(p["interchangeable_listings"] for p in m["packages"]))
+        _, _, body = self.get("/model/hf/qwen/qwen3-0.6b")
+        self.assertIn("They are variants, not alternative downloads of the same files", body)
+        self.assertIn("hf:Qwen/Qwen3-0.6B", body)
+        self.assertEqual(self.get("/model/hf/qwen/qwen3-0.6b-gguf")[0], 404)
+
+    def test_ambiguous_variants_stay_separate(self):
+        base = hf("Qwen/Qwen3-0.6B", "base", kind=2003, x="7" * 40)
+        q = [["quantization", "Q4_K_M"]]
+        other_owner = hf("unsloth/Qwen3-0.6B-GGUF", "u", fmt="gguf", extra=q + [["base_model", "hf:Qwen/Qwen3-0.6B"]])
+        finetune = hf("Qwen/Qwen3-0.6B-Coder-GGUF", "c", fmt="gguf", extra=q + [["base_model", "hf:Qwen/Qwen3-0.6B"]])
+        two_bases = hf("Qwen/Qwen3-0.6B-GGUF", "t", fmt="gguf",
+                       extra=q + [["base_model", "hf:Qwen/Qwen3-0.6B"], ["base_model", "hf:Qwen/Qwen3-1.7B"]])
+        not_quant = hf("Qwen/Qwen3-0.6B-MLX", "n", extra=[["base_model", "hf:Qwen/Qwen3-0.6B"]])
+        mismatch = hf("Qwen/Qwen3-0.6B", "m", extra=[["imported_from", "x", "hf:Other/model@" + "1" * 40 + "#btih:0",
+                                                      "https://example.invalid/c"]])
+        badrev = hf("Qwen/Qwen3-0.6B", "r", extra=[["imported_from", "x", "hf:Qwen/Qwen3-0.6B@" + "2" * 40,
+                                                    "https://example.invalid/c"]])
+        reserved = mk(7864, [["title", "d"], ["publisher", "x"], ["r", "https://huggingface.co/datasets/Qwen/Qwen3-0.6B"],
+                             ["revision", "v1"], ["license", "MIT"], ["license_url", "https://example.invalid/L"],
+                             ["format", "safetensors"], ["size", "5"], ["download", "https://example.invalid/d"]])
+        self.start([base, other_owner, finetune, two_bases, not_quant, mismatch, badrev, reserved])
+        ids = sorted(r["id"] for r in self.api("/api/models?page_size=50")["results"])
+        self.assertIn("hf/qwen/qwen3-0.6b", ids)
+        for gid in ("hf/unsloth/qwen3-0.6b-gguf", "hf/qwen/qwen3-0.6b-coder-gguf", "hf/qwen/qwen3-0.6b-gguf",
+                    "hf/qwen/qwen3-0.6b-mlx", "id/" + mismatch["id"], "id/" + badrev["id"], "id/" + reserved["id"]):
+            self.assertIn(gid, ids)
+        self.assertEqual(self.api("/api/model/hf/qwen/qwen3-0.6b")["listing_count"], 1)
+        _, _, body = self.get("/model/hf/unsloth/qwen3-0.6b-gguf")
+        self.assertIn('Derived from (claimed by the listing, not grouped): <a href="/model/hf/qwen/qwen3-0.6b">', body)
+
+    def test_malicious_locators_are_rejected_or_not_linked(self):
+        js = hf("lab/evil", "js", extra=[["download", "javascript:alert(1)"]])
+        badcid = hf("lab/evil", "cid", extra=[["i", "ipfs:Qm" + "x" * 44]])
+        http = hf("lab/evil", "http", extra=[["download", "http://example.invalid/m.bin"]])
+        quote = hf("lab/evil", "quote", extra=[["download", 'https://example.invalid/a"onmouseover="alert(1)']])
+        self.start([js, badcid, http, quote])
+        for ev in (js, badcid, http):
+            self.assertEqual(self.get("/listing/" + ev["id"])[0], 404)
+        _, _, body = self.get("/search")
+        self.assertNotIn("javascript:", body)
+        self.assertNotIn("http://example.invalid", body)
+        self.assertNotIn('"onmouseover', body)
+        self.assertIn('href="https://example.invalid/a&quot;onmouseover=&quot;alert(1)"', body)
+        self.assertEqual(self.api("/api/model/hf/lab/evil")["listing_count"], 1)
+        self.assertEqual(self.get("/model/hf/lab/../../etc")[0], 404)
+        self.assertEqual(self.get("/model/id/xyz")[0], 404)
+        self.assertEqual(self.get("/model/hf/nobody/nothing")[0], 404)
+
+    def test_withdrawn_package_is_never_a_download_link(self):
+        keep = hf("lab/tiny", "keep", kind=2003, x="5" * 40)
+        gone = hf("lab/tiny", "gone", extra=[["i", "ipfs:" + CID1]], files=[["file", "w.bin", "1000", W2, "weights"]],
+                  created_at=T0 + 5)
+        w = label("withdrawn", [gone["id"]], pubkey=A, content="wrong files")
+        lone = hf("lab/lone", "lone", extra=[["i", "ipfs:" + CID2]])
+        w2 = label("withdrawn", [lone["id"]], pubkey=A)
+        self.start([keep, gone, w, lone, w2])
+        _, _, search = self.get("/search")
+        self.assertNotIn(CID1, search)
+        self.assertNotIn(CID2, search)
+        self.assertNotIn('href="/model/hf/lab/lone"', search)
+        self.assertIn("1 model hidden because all its matching listings are withdrawn or superseded", search)
+        _, _, body = self.get("/model/hf/lab/tiny")
+        self.assertNotIn("ipfs://" + CID1, body)
+        self.assertIn("Withdrawn or superseded listings", body)
+        self.assertIn('href="/listing/%s"' % gone["id"], body)
+        m = self.api("/api/model/hf/lab/tiny")
+        self.assertNotIn(CID1, json.dumps(m["packages"]))
+        _, _, body = self.get("/model/hf/lab/lone")
+        self.assertIn("Every listing of this model is withdrawn or superseded", body)
+        self.assertNotIn('href="ipfs://', body)
+        _, _, shown = self.get("/search?show=all")
+        self.assertIn('href="/model/hf/lab/lone"', shown)
+        self.assertIn("withdrawn by author", row_for(shown, "hf/lab/lone"))
+        self.assertNotIn(CID2, shown)
+
+    def test_security_warning_shown_before_downloads(self):
+        a = hf("lab/risky", "risky", kind=2003, x="5" * 40)
+        warn = label("security_warning", [a["id"]], content="pickle payload")
+        self.start([a, warn])
+        _, _, body = self.get("/model/hf/lab/risky")
+        self.assertIn("pickle payload", body)
+        self.assertLess(body.index("Security warning claimed (1)"), body.index('id="downloads"'))
+        self.assertIn("security warning claimed (1)", self.get("/search")[2])
+
+    def test_equivalence_label_only_from_trusted_verifier_merges(self):
+        a = hf("lab/tiny", "a", kind=2003, x="5" * 40)
+        b = hf("lab/tiny", "b", extra=[["i", "ipfs:" + CID1]], files=[["file", "w.bin", "1010", W2, "weights"]])
+        eq = label("package_equivalence", [a["id"], b["id"]], pubkey=VER)
+        self.start([a, b, eq])
+        self.assertEqual(len(self.api("/api/model/hf/lab/tiny")["packages"]), 2)
+        self.assertIn("not a trusted verifier", self.get("/model/hf/lab/tiny")[2])
+        self.server.shutdown()
+        self.server.server_close()
+        self.server = None
+        self.start([a, b, eq], trusted_verifiers=VER)
+        p = self.api("/api/model/hf/lab/tiny")["packages"]
+        self.assertEqual(len(p), 1)
+        self.assertEqual(p[0]["interchangeable_basis"], "package equivalence label by a verifier this operator trusts")
+
+
+class SyntheticPaging(Base):
+    port = 18593
+
+    def test_grouping_before_pagination(self):
+        evs = []
+        for i in range(25):
+            evs.append(hf("lab/m%02d" % i, "m%02d torrent" % i, kind=2003, x="%040x" % (i + 1), created_at=T0 + i))
+            evs.append(hf("lab/m%02d" % i, "m%02d ipfs" % i, extra=[["i", "ipfs:" + CID1]], created_at=T0 + 100 - i,
+                          files=[["file", "w.bin", "7", W2, "weights"]]))
+        self.start(evs)
+        self.assertEqual(self.api("/api/search")["total"], 50)  # record level unchanged
+        seen = []
+        for page in (1, 2, 3):
+            d = self.api("/api/models?sort=recent&page=%d" % page)
+            self.assertEqual(d["total"], 25)
+            seen += [r["id"] for r in d["results"]]
+        self.assertEqual(len(set(seen)), 25)
+        self.assertEqual(seen[0], "hf/lab/m00")  # newest listing of the group decides "recent"
+        self.assertEqual(self.api("/api/models?q=m07")["total"], 1)
+        self.assertEqual(self.api("/api/models?mech=ipfs")["total"], 25)
+        self.assertEqual(self.api("/api/models?format=safetensors")["total"], 25)
+        _, _, body = self.get("/search?sort=title")
+        self.assertIn("Page 1 of 3", body)
+        self.assertIn("(25)", body)
+        self.assertLess(body.index("/model/hf/lab/m00"), body.index("/model/hf/lab/m01"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -199,7 +199,7 @@ class Semantics(Base):
         self.assertNotIn("Withdrawn by its author", body)
         self.assertIn("not by the listing author: no effect", body)
         _, _, body = self.get("/search")
-        self.assertIn("1 withdrawn or superseded listing hidden", body)
+        self.assertIn("1 model hidden because all its matching listings are withdrawn or superseded", body)
 
     def test_supersession_same_author_only(self):
         old = listing("Model v1", created_at=T0)
@@ -292,7 +292,7 @@ class Semantics(Base):
         self.assertIn("BitTorrent v1 + BitTorrent v2 magnet", body)
         self.assertLess(body.index("<h2>Get it</h2>"), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=Hybrid")
-        self.assertIn("Torrent, HTTPS", search)
+        self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link">Torrent</a><br><a href="https://dl.example.invalid/m.gguf"', search)
         self.assertIn('<a href="https://example.invalid/src" rel="nofollow noopener noreferrer">https://example.invalid/src</a>', body)
         self.assertIn('rel="nofollow noopener noreferrer">https://dl.example.invalid/m.gguf</a>', body)
         self.assertIn("Partial or unconfirmed file list", body)
@@ -310,7 +310,7 @@ class Semantics(Base):
         self.assertIn('data-copy="' + cid + '"', body)
         self.assertLess(body.index("<h2>Get it</h2>"), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=IPFS")
-        self.assertIn("<td>IPFS</td>", search)
+        self.assertIn('<a href="ipfs://' + cid + '" title="ipfs:// link (needs an IPFS client or gateway of your choice)">IPFS</a>', search)
 
     def test_npub(self):
         self.assertEqual(W.npub("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
