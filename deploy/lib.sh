@@ -125,9 +125,15 @@ install_release() {
 
   mkdir -m 0700 "$partial"
   # The omi user writes the stream; root extracts it without taking owners from it.
-  # src/ (the strfry build tree, with symbolic links) stays out of the release; the
-  # source is the pinned upstream commit recorded in share/omi/VERSIONS.
-  as_omi tar -C "$build/prefix" --exclude ./src -cf - . | tar -x -o -C "$partial" -f - || fail "could not copy the staged release"
+  # Only bin/, lib/ and share/ are taken from the omi-built tree; nothing else it contains
+  # (deploy/, RELEASE, .complete, src/) can reach the release. src/ (the strfry build tree)
+  # is not kept; its source is the pinned upstream commit in share/omi/VERSIONS. Root never
+  # executes anything from these directories: node tools always run as omi.
+  for d in bin lib share; do
+    [ -d "$build/prefix/$d" ] && [ ! -L "$build/prefix/$d" ] || fail "staged release has no $d/ directory"
+  done
+  as_omi tar -C "$build/prefix" -cf - bin lib share | tar -x -o -C "$partial" -f - || fail "could not copy the staged release"
+  rm -rf "$partial/deploy" "$partial/RELEASE" "$partial/.complete" "$partial/src"
   bad="$(find "$partial" ! -type f ! -type d | head -n 3)"
   [ -z "$bad" ] || fail "staged release contains links or special files, refusing: $bad"
   if is_root; then chown -R root:root "$partial"; fi
@@ -160,8 +166,10 @@ switch_current() {  # switch_current RELEASE_DIR
 
 install_units() {  # copy systemd units from the current release; reload if any changed
   changed=0
-  for f in "$OMI_ROOT"/current/deploy/systemd/*.service "$OMI_ROOT"/current/deploy/systemd/*.timer; do
-    [ -f "$f" ] || continue
+  # Only omi-* units, from deploy/ of the current release, which root extracted from the
+  # git mirror (never from the omi-built tree).
+  for f in "$OMI_ROOT"/current/deploy/systemd/omi-*.service "$OMI_ROOT"/current/deploy/systemd/omi-*.timer; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
     dst="/etc/systemd/system/$(basename "$f")"
     if ! cmp -s "$f" "$dst"; then
       install -m 0644 "$f" "$dst"
