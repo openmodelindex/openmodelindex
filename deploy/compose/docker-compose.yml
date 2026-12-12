@@ -22,6 +22,8 @@
 #   OMI_PEERS        space-separated wss:// peers. Default: wss://piraitebay.com, the first public
 #                    node, used only as a starting point. Any OMI node works; none is privileged.
 #                    Set it empty (OMI_PEERS=) to start with no peers.
+#   OMI_ALLOW_AUTHORS  space-separated 64-hex pubkeys; if set, only their records are accepted
+#                    (from peers too). Empty accepts every validly signed OMI record.
 #   OMI_WEB_BRAND    bundled look for the search page: default, archive or piraitebay
 #   OMI_HTTP_PORT / OMI_HTTPS_PORT   host ports (default 80 / 443)
 #   OMI_BACKUP_HOURS hours between snapshots (default 24); OMI_BACKUP_KEEP snapshots kept (default 14)
@@ -50,6 +52,7 @@ services:
       OMI_WEB_DONATE_ENABLED: ${OMI_WEB_DONATE_ENABLED:-false}
       OMI_WEB_DONATE_ADDRESSES: ${OMI_WEB_DONATE_ADDRESSES:-}
       OMI_WEB_DONATE_TEXT: ${OMI_WEB_DONATE_TEXT:-}
+      OMI_ALLOW_AUTHORS: ${OMI_ALLOW_AUTHORS:-}
       OMI_BACKUP_HOURS: ${OMI_BACKUP_HOURS:-24}
       OMI_BACKUP_KEEP: ${OMI_BACKUP_KEEP:-14}
     volumes:

@@ -72,6 +72,9 @@ docker compose cp listings.jsonl omi:/tmp/listings.jsonl
 docker compose exec omi omi key new
 docker compose exec omi omi publish /tmp/listings.jsonl</code></pre>
 <p>Keep a copy of the operator key outside the server, for example on an encrypted USB stick: <code>docker compose cp omi:/data/node/keys/author.key ./author.key</code>, move it off the server, then delete the local copy. Anyone holding it can publish as this node's operator.</p>
+<p>Until a public listing policy is adopted, the first node should accept only the operator's own records. <code>omi key new</code> prints the public key; add it to <code>.env</code> and restart:</p>
+<pre><code>echo &quot;OMI_ALLOW_AUTHORS=&lt;the 64-hex public key printed above&gt;&quot; &gt;&gt; .env
+docker compose up -d</code></pre>
 <p>Before doing this publicly, see "Before public launch" in <a href="https://github.com/openmodelindex/openmodelindex/blob/main/MORNING-HANDOFF.md">../MORNING-HANDOFF.md</a>: the listing kind is still provisional.</p>
 <h2 id="6-firewall">6. Firewall</h2>
 <p>Hostinger VPS firewalls are open by default. If you enable the hPanel firewall, allow TCP 22 (SSH), 80 and 443, plus UDP 443 (HTTP/3, optional). Nothing else is needed: the relay and search page are reachable only through Caddy.</p>

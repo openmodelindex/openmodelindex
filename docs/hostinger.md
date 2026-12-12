@@ -126,6 +126,14 @@ Keep a copy of the operator key outside the server, for example on an encrypted 
 stick: `docker compose cp omi:/data/node/keys/author.key ./author.key`, move it off the
 server, then delete the local copy. Anyone holding it can publish as this node's operator.
 
+Until a public listing policy is adopted, the first node should accept only the operator's
+own records. `omi key new` prints the public key; add it to `.env` and restart:
+
+```sh
+echo "OMI_ALLOW_AUTHORS=<the 64-hex public key printed above>" >> .env
+docker compose up -d
+```
+
 Before doing this publicly, see "Before public launch" in
 [../MORNING-HANDOFF.md](../MORNING-HANDOFF.md): the listing kind is still provisional.
 
