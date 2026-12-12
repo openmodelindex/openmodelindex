@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Model Index (OMI) - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="open-model-index-omi">Open Model Index (OMI)</h1>
+<p><strong>Open models need open distribution.</strong></p>
+<p>Open Model Index is an open interoperability profile and reference node package for discovering publicly redistributable AI models. It is an index, not a model host.</p>
+<p>Independent nodes maintain searchable catalogs of signed model metadata and exchange records with peers. Users can discover downloads through BitTorrent, IPFS and other supported distribution mechanisms. No node needs to store model weights, operate a torrent or IPFS client, or depend on any particular model publisher or archive.</p>
+<h2 id="design-principles">Design principles</h2>
+<ul><li><strong>No central authority.</strong> No master database, privileged signing key, mandatory registry, domain or hosting provider.</li><li><strong>Independent nodes.</strong> Anyone can run, fork or reimplement a node without permission. Every full node can contribute and exchange records.</li><li><strong>Reuse before reinventing.</strong> OMI is a profile of existing open standards and a small operator package, not a new replication protocol. Write original code only where existing tools do not meet requirements.</li><li><strong>Low cost.</strong> A node should be practical on modest hardware, without paid APIs, GPUs, model storage, blockchain or mandatory accounts.</li><li><strong>Portable by design.</strong> Data and software must be independently exportable, importable and mirrorable. Search indexes are derived from portable signed records.</li><li><strong>Independent editorial decisions.</strong> Each operator chooses what to accept, relay and display. No operator can compel another to change its catalog.</li><li><strong>Transport neutrality.</strong> BitTorrent and IPFS are first-class distribution sources. No particular transport is required for a model to be discoverable.</li><li><strong>Verifiable provenance.</strong> Separate file integrity, publisher authenticity, redistribution rights, observed availability and safety. Shared weight files do not establish identical packages.</li><li><strong>Respect redistribution rights.</strong> The reference public index is intended for models with permission for redistribution. Open weights alone do not establish that permission.</li><li><strong>Privacy by default.</strong> No required search accounts or analytics. Public events and peer-to-peer downloads have privacy implications.</li></ul>
+<h2 id="architecture">Architecture</h2>
+<ol><li>Discovery: local search and an independently branded interface.</li><li>Replication: Nostr NIP-01 signed events and NIP-77 reconciliation.</li><li>Distribution: independent archives, BitTorrent swarms, IPFS providers and optional direct sources.</li></ol>
+<p>The pilot uses existing strfry relay software with embedded LMDB, NIP-35 torrent listings, NIP-32 labels, and small OMI-specific validation and operator tools. A second compatible implementation is encouraged, not mandated. The protocol requires neither strfry nor a specific programming language.</p>
+<p>The index should outlive the original developers, domains and organization. This is a design goal, not a guarantee: discovery depends on surviving nodes and reachable peers; downloads depend on surviving copies.</p>
+<h2 id="status">Status</h2>
+<p>December 2026: <strong>implementation pilot, draft 0.2</strong>. Independent research reports 27/27 local survival checks using existing relay software, including partition recovery, loss of the founding node, a new node joining and offline restoration. These tests were on one machine and exercised the earlier experimental schema. Public interoperability, safe packaging, the revised profile and distributed deployments are not yet validated. No production service is announced.</p>
+<ul><li><a href="protocol.html">PROTOCOL.md</a> — interoperability, replication and recovery</li><li><a href="schema.html">SCHEMA.md</a> — pilot event and metadata profile</li><li><a href="operator-profile.html">OPERATOR-PROFILE.md</a> — mandatory relay behavior and safety requirements</li><li><a href="roadmap.html">ROADMAP.md</a> — implementation phases and release gates</li><li><a href="https://github.com/openmodelindex/openmodelindex/tree/main/research">Research</a> — assessments, reproducible experiments and limitations</li><li><a href="https://github.com/openmodelindex/openmodelindex/blob/main/LICENSE">LICENSE</a> — MIT for OMI's own code; upstream software retains its own licenses</li></ul>
+<p>Documentation: <a href="https://openmodelindex.org">openmodelindex.org</a> (planned). Independent public node: <a href="https://piraitebay.com">piraitebay.com</a> (planned). Neither is a required protocol dependency or privileged authority.</p>
+<p>Contributions and independent implementations are welcome. Keep changes small, documented and testable.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/README.md">README.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joining an existing OMI network - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <strong>Joining a network</strong> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="joining-an-existing-omi-network">Joining an existing OMI network</h1>
+<p>An OMI "network" is simply a set of nodes whose operators have added each other as peers. There is no registry, no sign-up and no central list. To join, you need the address of at least one node that is willing to sync with you.</p>
+<p>Pilot status: there are no public OMI nodes yet. Everything here works today between nodes you or your friends run, and will work the same way once public nodes exist.</p>
+<h2 id="1-find-a-peer">1. Find a peer</h2>
+<p>You need a <code>wss://</code> address such as <code>wss://omi.example.org</code>. Ways to get one:</p>
+<ul><li>from someone you know who runs a node;</li><li>from a list published by a node operator or on <a href="https://openmodelindex.org">openmodelindex.org</a> (planned). Such lists are hints, not authorities: check who runs a node before you rely on it;</li><li>later, possibly from signed relay advertisements (NIP-66). The pilot never connects to advertised addresses automatically.</li></ul>
+<p>One reachable peer is enough to receive the whole index that peer has. Two or three peers run by different people make your node resilient to any one of them disappearing.</p>
+<h2 id="2-set-up-your-node">2. Set up your node</h2>
+<p>Install and initialize as in <a href="operator-guide.html">operator-guide.md</a> sections 3 and 4:</p>
+<pre><code>omi init --name my-node
+omi start</code></pre>
+<h2 id="3-decide-your-policy-first">3. Decide your policy first</h2>
+<p>Before your first sync, decide whether you want everything your peer has. The default <code>policy.conf</code> accepts every record that passes the OMI format check. You can instead:</p>
+<ul><li>accept only listed authors: set <code>allow_authors = &lt;hex&gt; &lt;hex&gt;</code>;</li><li>refuse particular authors: <code>block_authors = &lt;hex&gt; ...</code>;</li><li>remove individual records after the fact: <code>omi remove &lt;id&gt; --reason &quot;...&quot;</code>.</li></ul>
+<p>See <a href="operator-guide.html#12-local-policy-and-removing-records">operator-guide.md section 12</a> and the draft <a href="listing-policy.html">listing-policy.md</a>.</p>
+<h2 id="4-add-the-peer-and-sync">4. Add the peer and sync</h2>
+<pre><code>omi peer add wss://omi.example.org
+omi sync</code></pre>
+<p>A first sync of a large index takes a while: about 55 seconds per 100,000 records was measured locally; over the internet it will be slower. Results:</p>
+<ul><li><code>complete</code>: you now hold the same records as the peer;</li><li><code>complete-with-policy-differences</code>: same, except records one side refused;</li><li><code>partial</code> or <code>failed</code>: see <a href="troubleshooting.html#peers-and-sync">troubleshooting.md</a>.</li></ul>
+<p>Sync is two-way. Records you publish, or received from other peers, are offered to this peer too. The peer applies its own policy.</p>
+<h3 id="starting-from-a-snapshot-instead">Starting from a snapshot instead</h3>
+<p>If a node operator publishes snapshots (a <code>.jsonl.gz</code> file plus <code>.manifest.json</code>), you can start from one and then sync only the difference:</p>
+<pre><code>omi import omi-snapshot-&lt;time&gt;.jsonl.gz --manifest omi-snapshot-&lt;time&gt;.manifest.json
+omi peer add wss://omi.example.org
+omi sync</code></pre>
+<p>Every record in the snapshot is checked exactly as if it had come from a peer, so a snapshot from an unknown source cannot add anything your policy would refuse. The manifest proves the file is intact; it does not prove the snapshot is complete or that its records are true.</p>
+<h2 id="5-keep-syncing">5. Keep syncing</h2>
+<p>Run the sync loop (systemd units or <code>omi sync --loop</code>, see <a href="operator-guide.html#8-running-continuously">operator-guide.md section 8</a>). Defaults: every 5 minutes plus up to 1 minute of random delay, with backoff for peers that fail.</p>
+<h2 id="6-let-others-sync-with-you-optional">6. Let others sync with you (optional)</h2>
+<p>Syncing outward is enough to stay up to date and to send your records to your peers. You only need to accept incoming connections if you want other nodes to be able to start a sync with you, which helps the network survive. That requires a TLS reverse proxy and a domain name: <a href="operator-guide.html#9-accepting-connections-from-other-hosts">operator-guide.md section 9</a> and <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">../DEPLOYMENT.md</a>. Then tell your peers your <code>wss://</code> address.</p>
+<h2 id="7-being-a-good-peer">7. Being a good peer</h2>
+<ul><li>Keep your clock correct (NTP).</li><li>Do not sync more often than every few minutes per peer.</li><li>Publish your node's policy, especially if it differs from the default, so peers know what to expect.</li><li>Do not send OMI records to unrelated public Nostr relays: the record kinds and tags are provisional.</li><li>If you stop running a node, tell your peers so they can remove you from <code>peers.txt</code>.</li></ul>
+<h2 id="what-joining-does-not-mean">What joining does not mean</h2>
+<p>Joining gives no one control over your node. Your peers cannot delete your records, change your policy or see who searches your node. You cannot do those things to them either. Different nodes may legitimately hold different sets of records.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/joining-a-network.md">docs/joining-a-network.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

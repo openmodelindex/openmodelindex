@@ -49,7 +49,8 @@ certificate) only if you want other people's nodes to connect to yours.
 
 ## 2. Requirements
 
-- Linux or macOS, amd64 or arm64.
+- Linux or macOS, 64-bit (amd64 or arm64). 32-bit systems are refused: strfry maps a
+  64 GiB database file. On a Raspberry Pi, use the 64-bit Raspberry Pi OS.
 - Python 3.8 or newer (`python3 --version`). On macOS, the first call to `python3`
   may ask to install the Xcode command line tools; accept it.
 - Disk: about 65 MB for the installed programs, plus about 280 MB for the strfry source
@@ -62,11 +63,12 @@ certificate) only if you want other people's nodes to connect to yours.
 
 Build tools for strfry:
 
-Debian or Ubuntu:
+Debian, Ubuntu or Raspberry Pi OS (64-bit): the package list is kept in one script, also
+used by the Linux CI:
 
 ```sh
-sudo apt install -y git g++ make pkg-config libssl-dev zlib1g-dev liblmdb-dev \
-  libflatbuffers-dev libsecp256k1-dev libzstd-dev python3 curl
+sh node/scripts/deps-debian.sh              # prints the apt-get command
+sudo sh node/scripts/deps-debian.sh --install
 ```
 
 macOS with Homebrew:
@@ -107,7 +109,7 @@ What the installer does:
   directory itself;
 - clones strfry into `<prefix>/src/strfry`, checks out the pinned commit and builds it
   (log in `<prefix>/src/strfry-build.log`), then refuses the binary unless its version
-  string matches the pinned commit;
+  string matches the pinned commit. It needs `git`, `make` and `perl`;
 - downloads the pinned nak release from GitHub and refuses it unless its SHA-256 matches
   `node/VERSIONS`;
 - copies the `omi` command, the validator and the policy plugin, plus `README.md`,
@@ -123,6 +125,7 @@ Installer options (from `sh node/install.sh --help`):
 | `--strfry-binary PATH` | reuse an existing strfry built at the pinned commit; skips the build |
 | `--nak-binary PATH` | reuse an existing nak of the pinned version; skips the download |
 | `--link-dir DIR` | also symlink `omi` into `DIR` |
+| `--jobs N` | parallel compile jobs for strfry; the default is chosen from CPUs and free memory (about 1 GiB per job). Use `--jobs 1` on machines with little memory |
 
 Measured on an Apple M-series laptop (build dependencies already installed): about 2
 seconds with both `--strfry-binary` and `--nak-binary`, and 50 seconds for a full install

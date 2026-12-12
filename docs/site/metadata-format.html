@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMI record format (pilot draft 0.2), explained with examples - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <strong>Record format</strong> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="omi-record-format-pilot-draft-02-explained-with-examples">OMI record format (pilot draft 0.2), explained with examples</h1>
+<p>This page explains the record format defined in <a href="schema.html">../SCHEMA.md</a> for people who need to write or read records. SCHEMA.md is the authority; where this page and SCHEMA.md differ, SCHEMA.md wins and this page has a bug.</p>
+<p>Every example below is a file in <a href="examples/index.html">examples/</a> or <a href="https://github.com/openmodelindex/openmodelindex/tree/main/node/examples">../node/examples/</a> and passes:</p>
+<pre><code>node/bin/omi validate --template docs/examples/&lt;file&gt;.json</code></pre>
+<p><code>omi validate</code> needs no installed node and no network, so you can check templates from a plain checkout.</p>
+<h2 id="1-records-are-signed-nostr-events">1. Records are signed Nostr events</h2>
+<p>A record is a <a href="https://github.com/nostr-protocol/nips/blob/master/01.md">Nostr NIP-01</a> event: a JSON object with these fields.</p>
+<table>
+<tr><th>Field</th><th>Meaning</th><th>Who fills it in</th></tr>
+<tr><td><code>kind</code></td><td>which type of record (2003, 7864 or 1985)</td><td>you</td></tr>
+<tr><td><code>content</code></td><td>plain-text description, may be empty, at most 4 KiB</td><td>you</td></tr>
+<tr><td><code>tags</code></td><td>list of lists of strings; the actual metadata</td><td>you</td></tr>
+<tr><td><code>created_at</code></td><td>Unix time in seconds</td><td>you, or <code>omi publish</code> uses the current time</td></tr>
+<tr><td><code>pubkey</code></td><td>the author's public key (64 hex)</td><td><code>omi publish</code></td></tr>
+<tr><td><code>id</code></td><td>SHA-256 of the serialized event (64 hex)</td><td><code>omi publish</code></td></tr>
+<tr><td><code>sig</code></td><td>Schnorr signature over the id</td><td><code>omi publish</code></td></tr>
+</table>
+<p>A <strong>template</strong> is a record without <code>id</code>, <code>pubkey</code> and <code>sig</code>. You write templates; <code>omi publish</code> signs them. Once signed, a record can never be changed: any change produces a different id. To fix a mistake you publish a new record (section 6).</p>
+<p>The <code>id</code> identifies a statement, not a model. The <code>pubkey</code> identifies who made the statement, which is not necessarily the model's publisher.</p>
+<h2 id="2-three-kinds-of-record">2. Three kinds of record</h2>
+<table>
+<tr><th>Kind</th><th>Name</th><th>Use it when</th></tr>
+<tr><td>2003</td><td>torrent listing</td><td>the package has a BitTorrent v1 infohash (v1-only or hybrid torrent). Compatible with <a href="https://github.com/nostr-protocol/nips/blob/master/35.md">NIP-35</a></td></tr>
+<tr><td>7864</td><td>listing without v1 torrent</td><td>the package is on IPFS, a v2-only torrent, or a direct HTTPS download. This kind number is provisional and not registered</td></tr>
+<tr><td>1985</td><td>label</td><td>a statement about another record: verification, warning, withdrawal. <a href="https://github.com/nostr-protocol/nips/blob/master/32.md">NIP-32</a> label</td></tr>
+</table>
+<p>Both listing kinds have the same fields. Only the presence of a v1 infohash decides the kind. Never invent an infohash to use kind 2003.</p>
+<p>Every record must carry exactly one <code>[&quot;t&quot;,&quot;omi-v0.2&quot;]</code> tag (the profile marker).</p>
+<h2 id="3-listings-what-to-describe">3. Listings: what to describe</h2>
+<p>A listing describes one <strong>package</strong>: a concrete set of files (for example "the Q4_K_M GGUF build of version 1.0"), plus one or more places it can be downloaded. Two different file sets of the same model are two listings, even if they share the weights.</p>
+<h3 id="required-tags">Required tags</h3>
+<table>
+<tr><th>Tag</th><th>Example</th><th>Rules</th></tr>
+<tr><td><code>[&quot;t&quot;,&quot;omi-v0.2&quot;]</code></td><td></td><td>exactly once</td></tr>
+<tr><td><code>[&quot;title&quot;, name]</code></td><td><code>&quot;Example Tiny Model 1B&quot;</code></td><td>up to 256 bytes</td></tr>
+<tr><td><code>[&quot;publisher&quot;, name]</code></td><td><code>&quot;Example Lab&quot;</code></td><td>the claimed upstream publisher, up to 256 bytes</td></tr>
+<tr><td><code>[&quot;r&quot;, url]</code></td><td><code>&quot;https://example.invalid/example-lab/tiny-model-1b&quot;</code></td><td>HTTPS upstream release or repository page</td></tr>
+<tr><td><code>[&quot;revision&quot;, rev]</code></td><td><code>&quot;v1.0.0&quot;</code> or a commit hash</td><td>the exact upstream version</td></tr>
+<tr><td><code>[&quot;license&quot;, expr]</code></td><td><code>&quot;Apache-2.0&quot;</code></td><td><a href="https://spdx.org/licenses/">SPDX</a> expression, or <code>LicenseRef-...</code> with evidence</td></tr>
+<tr><td><code>[&quot;license_url&quot;, url]</code></td><td><code>&quot;https://.../LICENSE&quot;</code></td><td>HTTPS link to the license or permission evidence</td></tr>
+<tr><td><code>[&quot;format&quot;, fmt]</code></td><td><code>&quot;safetensors&quot;</code>, <code>&quot;gguf&quot;</code>, <code>&quot;mixed&quot;</code>, <code>&quot;other&quot;</code></td><td></td></tr>
+<tr><td><code>[&quot;size&quot;, bytes]</code></td><td><code>&quot;1049088&quot;</code></td><td>total bytes of the package, positive, no leading zeros</td></tr>
+<tr><td>at least one locator</td><td>see below</td><td></td></tr>
+</table>
+<p>Each required tag appears exactly once. All values are strings, including numbers.</p>
+<h3 id="locators-where-to-get-it">Locators (where to get it)</h3>
+<table>
+<tr><th>Tag</th><th>Meaning</th><th>Kind</th></tr>
+<tr><td><code>[&quot;x&quot;, &quot;&lt;40 hex&gt;&quot;]</code></td><td>BitTorrent v1 infohash, lowercase</td><td>required on 2003, forbidden on 7864</td></tr>
+<tr><td><code>[&quot;i&quot;, &quot;btmh:1220&lt;64 hex&gt;&quot;]</code></td><td>BitTorrent v2 infohash (multihash form); at most one</td><td>either</td></tr>
+<tr><td><code>[&quot;i&quot;, &quot;ipfs:&lt;CID&gt;&quot;]</code></td><td>IPFS content id of the whole package; CIDv1 base32 (<code>bafy...</code>). <code>omi publish</code> converts <code>Qm...</code> (CIDv0) for you</td><td>either</td></tr>
+<tr><td><code>[&quot;download&quot;, url]</code></td><td>direct HTTPS download of the package. Not the same as the upstream <code>r</code> page</td><td>either</td></tr>
+</table>
+<p>Nodes build <code>magnet:</code> and <code>ipfs://</code> links from these. They never fetch them.</p>
+<h3 id="optional-tags">Optional tags</h3>
+<table>
+<tr><th>Tag</th><th>Meaning</th></tr>
+<tr><td><code>[&quot;quantization&quot;, q]</code></td><td>e.g. <code>Q4_K_M</code></td></tr>
+<tr><td><code>[&quot;architecture&quot;, a]</code></td><td>e.g. <code>llama</code></td></tr>
+<tr><td><code>[&quot;params&quot;, n]</code></td><td>parameter count, positive integer string</td></tr>
+<tr><td><code>[&quot;base_model&quot;, ref]</code></td><td>upstream model this was derived from; may repeat</td></tr>
+<tr><td><code>[&quot;t&quot;, category]</code></td><td>extra category tags, e.g. <code>text-generation</code>; may repeat</td></tr>
+<tr><td><code>[&quot;file&quot;, path, bytes]</code></td><td>one file in the package; may repeat</td></tr>
+<tr><td><code>[&quot;file&quot;, path, bytes, sha256]</code></td><td>with the SHA-256 of the file's exact bytes</td></tr>
+<tr><td><code>[&quot;file&quot;, path, bytes, sha256, role]</code></td><td>role: <code>weights</code>, <code>tokenizer</code>, <code>config</code>, <code>license</code>, <code>other</code></td></tr>
+<tr><td><code>[&quot;files_complete&quot;, &quot;true&quot;]</code></td><td>the file list is the whole package (see below)</td></tr>
+<tr><td><code>[&quot;i&quot;, &quot;sha256:&lt;64 hex&gt;&quot;]</code></td><td>index a weight file's digest so others can find related packages</td></tr>
+<tr><td><code>[&quot;manifest&quot;, sha256, uri]</code></td><td>a separate complete file list (<code>omi-manifest-0.2</code> JSON) at an HTTPS or <code>ipfs://</code> address</td></tr>
+<tr><td><code>[&quot;e&quot;, id, &quot;&quot;, &quot;supersedes&quot;]</code></td><td>this listing corrects an earlier listing by the same author</td></tr>
+</table>
+<p>File paths must be relative, without <code>..</code>, backslashes or control characters, and unique.</p>
+<p><code>files_complete = true</code> is a strong claim: every file has a digest and the sizes add up exactly to <code>size</code>. Without it, the file list is treated as partial, which is fine.</p>
+<p>An <code>[&quot;i&quot;,&quot;sha256:...&quot;]</code> digest must match a <code>weights</code> file (or a file without a role) when file tags are present.</p>
+<h3 id="things-nodes-reject">Things nodes reject</h3>
+<p>Unknown kinds, a missing or doubled marker, expiration tags (records do not expire), deletion requests (kind 5), <code>http://</code> or credentials in URLs, <code>javascript:</code> and other non-HTTPS schemes, uppercase hex, <code>size</code> of 0 or with leading zeros, numbers beyond 2^53-1, control characters and right-to-left override characters in any tag, timestamps more than 15 minutes in the future, duplicate JSON keys, records over 64 KiB or 256 tags. The full list of valid and invalid cases is in <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/fixtures/expected.json">../node/fixtures/expected.json</a>.</p>
+<h2 id="4-listing-examples">4. Listing examples</h2>
+<h3 id="smallest-valid-torrent-listing">Smallest valid torrent listing</h3>
+<p><a href="examples/listing-minimal-torrent.json">examples/listing-minimal-torrent.json</a>:</p>
+<pre><code>{
+  &quot;kind&quot;: 2003,
+  &quot;content&quot;: &quot;Smallest valid torrent listing. Synthetic example, not a real model.&quot;,
+  &quot;tags&quot;: [
+    [&quot;t&quot;, &quot;omi-v0.2&quot;],
+    [&quot;title&quot;, &quot;Example Tiny Model 1B (synthetic)&quot;],
+    [&quot;publisher&quot;, &quot;Example Lab&quot;],
+    [&quot;r&quot;, &quot;https://example.invalid/example-lab/tiny-model-1b&quot;],
+    [&quot;revision&quot;, &quot;v1.0.0&quot;],
+    [&quot;license&quot;, &quot;Apache-2.0&quot;],
+    [&quot;license_url&quot;, &quot;https://example.invalid/example-lab/tiny-model-1b/LICENSE&quot;],
+    [&quot;format&quot;, &quot;safetensors&quot;],
+    [&quot;size&quot;, &quot;1049088&quot;],
+    [&quot;x&quot;, &quot;1111111111111111111111111111111111111111&quot;]
+  ]
+}</code></pre>
+<h3 id="hybrid-torrent-with-a-complete-file-list">Hybrid torrent with a complete file list</h3>
+<p><a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/examples/listing-torrent.json">../node/examples/listing-torrent.json</a> adds a v2 infohash, every file with its digest and role, <code>files_complete</code>, a weight digest index and categories:</p>
+<pre><code>    [&quot;x&quot;, &quot;1111111111111111111111111111111111111111&quot;],
+    [&quot;i&quot;, &quot;btmh:12202222222222222222222222222222222222222222222222222222222222222222&quot;],
+    [&quot;file&quot;, &quot;model.safetensors&quot;, &quot;1048576&quot;, &quot;3333...3333&quot;, &quot;weights&quot;],
+    [&quot;file&quot;, &quot;config.json&quot;, &quot;512&quot;, &quot;4444...4444&quot;, &quot;config&quot;],
+    [&quot;files_complete&quot;, &quot;true&quot;],
+    [&quot;i&quot;, &quot;sha256:3333...3333&quot;],
+    [&quot;t&quot;, &quot;ai-model&quot;],
+    [&quot;i&quot;, &quot;tcat:ai,model,text&quot;]</code></pre>
+<p>(Digests shortened here; the file has full 64-character values.) 1048576 + 512 = 1049088, the <code>size</code>.</p>
+<h3 id="ipfs-package">IPFS package</h3>
+<p><a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/examples/listing-ipfs.json">../node/examples/listing-ipfs.json</a>, kind 7864:</p>
+<pre><code>    [&quot;size&quot;, &quot;1049100&quot;],
+    [&quot;i&quot;, &quot;ipfs:bafybeidmhdaoh23qj4qswhxvofzf4ecdoiwktyoiu6yx2nwzz52kstapua&quot;],
+    [&quot;file&quot;, &quot;model.safetensors&quot;, &quot;1048576&quot;, &quot;3333...3333&quot;, &quot;weights&quot;],
+    [&quot;file&quot;, &quot;config.json&quot;, &quot;524&quot;, &quot;5555...5555&quot;, &quot;config&quot;],
+    [&quot;files_complete&quot;, &quot;true&quot;],
+    [&quot;i&quot;, &quot;sha256:3333...3333&quot;]</code></pre>
+<p>It shares its weight file with the torrent example but has a different <code>config.json</code>, so it is a different package. Nodes show the two as <strong>related</strong>, never as alternative downloads of the same thing.</p>
+<h3 id="bittorrent-v2-only">BitTorrent v2 only</h3>
+<p><a href="examples/listing-v2-torrent.json">examples/listing-v2-torrent.json</a>, kind 7864, with <code>[&quot;i&quot;, &quot;btmh:1220...&quot;]</code> as its only locator.</p>
+<h3 id="direct-https-download-only">Direct HTTPS download only</h3>
+<p><a href="examples/listing-https-only.json">examples/listing-https-only.json</a>, kind 7864, with <code>[&quot;download&quot;, &quot;https://example.invalid/downloads/tiny-model-1b.tar&quot;]</code>. A direct URL is not content-addressed: what it serves can change. Prefer a torrent or IPFS locator when one exists.</p>
+<h3 id="quantized-gguf-with-partial-file-list">Quantized GGUF with partial file list</h3>
+<p><a href="examples/listing-gguf-quantized.json">examples/listing-gguf-quantized.json</a> shows <code>quantization</code>, <code>architecture</code>, <code>params</code>, <code>base_model</code>, a single weights file and no <code>files_complete</code> tag (so the file list is treated as partial).</p>
+<h3 id="large-package-with-an-external-manifest">Large package with an external manifest</h3>
+<p><a href="examples/listing-external-manifest.json">examples/listing-external-manifest.json</a> uses <code>[&quot;manifest&quot;, sha256, uri]</code> instead of hundreds of <code>file</code> tags, and <code>[&quot;files_complete&quot;,&quot;false&quot;]</code>. Nodes do not download the manifest automatically.</p>
+<p>The manifest file itself (not a Nostr record) is UTF-8 canonical JSON (<a href="https://www.rfc-editor.org/rfc/rfc8785">RFC 8785</a>):</p>
+<pre><code>{&quot;files&quot;:[{&quot;path&quot;:&quot;config.json&quot;,&quot;role&quot;:&quot;config&quot;,&quot;sha256&quot;:&quot;4444...&quot;,&quot;size_bytes&quot;:512},{&quot;path&quot;:&quot;model.safetensors&quot;,&quot;role&quot;:&quot;weights&quot;,&quot;sha256&quot;:&quot;3333...&quot;,&quot;size_bytes&quot;:1048576}],&quot;format&quot;:&quot;omi-manifest-0.2&quot;}</code></pre>
+<p>The tag's sha256 is the digest of the exact manifest bytes.</p>
+<h2 id="5-labels-kind-1985">5. Labels (kind 1985)</h2>
+<p>A label is a signed statement about one listing (two for <code>package_equivalence</code>). Anyone can publish one. It never changes the listing it is about.</p>
+<p>Required tags:</p>
+<table>
+<tr><th>Tag</th><th>Meaning</th></tr>
+<tr><td><code>[&quot;t&quot;,&quot;omi-v0.2&quot;]</code></td><td>profile marker</td></tr>
+<tr><td><code>[&quot;L&quot;,&quot;org.openmodelindex&quot;]</code></td><td>namespace</td></tr>
+<tr><td><code>[&quot;l&quot;, claim, &quot;org.openmodelindex&quot;]</code></td><td>the claim, one of the seven below</td></tr>
+<tr><td><code>[&quot;e&quot;, listing_id]</code></td><td>the listing it is about (64 hex). Exactly one, or two different ones for <code>package_equivalence</code></td></tr>
+<tr><td><code>[&quot;result&quot;, r]</code></td><td><code>confirmed</code>, <code>rejected</code> or <code>unknown</code></td></tr>
+<tr><td><code>[&quot;observed_at&quot;, unix_seconds]</code></td><td>when the check was made</td></tr>
+<tr><td><code>[&quot;method&quot;, text]</code></td><td>how the check was made, in plain words</td></tr>
+</table>
+<p>Optional: <code>[&quot;evidence&quot;, uri]</code> or <code>[&quot;evidence&quot;, uri, sha256]</code> pointing at a report. The <code>content</code> explains the result.</p>
+<table>
+<tr><th>Claim</th><th>Means</th><th>Extra rules</th></tr>
+<tr><td><code>origin_match</code></td><td>files compared exactly against a pinned upstream release</td><td></td></tr>
+<tr><td><code>publisher_confirmation</code></td><td>the publisher confirms the listing, with an independent link between key and publisher</td><td>a self-assertion is not enough</td></tr>
+<tr><td><code>redistribution_permission</code></td><td>someone checked that the license allows redistribution</td><td></td></tr>
+<tr><td><code>locator_availability</code></td><td>a specific download location worked (or did not) at <code>observed_at</code></td><td>requires <code>[&quot;locator&quot;, ...]</code>: <code>urn:btih:&lt;40 hex&gt;</code>, <code>urn:btmh:1220&lt;64 hex&gt;</code>, <code>ipfs://CID</code> or an HTTPS URL</td></tr>
+<tr><td><code>security_warning</code></td><td>a safety problem was found, or checked for</td><td></td></tr>
+<tr><td><code>package_equivalence</code></td><td>two listings are the same complete package</td><td>exactly two <code>e</code> targets</td></tr>
+<tr><td><code>withdrawn</code></td><td>the author withdraws the listing</td><td><code>result</code> must be <code>confirmed</code>; only counts if the label's author is the listing's author</td></tr>
+</table>
+<p>Examples (each uses the placeholder listing id <code>aaaa...aaaa</code>; replace it with the real id):</p>
+<ul><li><a href="examples/label-withdrawn.json">examples/label-withdrawn.json</a></li><li><a href="examples/label-security-warning.json">examples/label-security-warning.json</a></li><li><a href="examples/label-locator-availability.json">examples/label-locator-availability.json</a></li><li><a href="examples/label-redistribution-permission.json">examples/label-redistribution-permission.json</a></li><li><a href="examples/label-origin-match.json">examples/label-origin-match.json</a></li><li><a href="examples/label-package-equivalence.json">examples/label-package-equivalence.json</a></li></ul>
+<p>The security warning, in full:</p>
+<pre><code>{
+  &quot;kind&quot;: 1985,
+  &quot;content&quot;: &quot;The package contains a pickle file that runs code when loaded. Use the safetensors package instead.&quot;,
+  &quot;tags&quot;: [
+    [&quot;t&quot;, &quot;omi-v0.2&quot;],
+    [&quot;L&quot;, &quot;org.openmodelindex&quot;],
+    [&quot;l&quot;, &quot;security_warning&quot;, &quot;org.openmodelindex&quot;],
+    [&quot;e&quot;, &quot;aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&quot;],
+    [&quot;result&quot;, &quot;confirmed&quot;],
+    [&quot;observed_at&quot;, &quot;1797000000&quot;],
+    [&quot;method&quot;, &quot;Opened the package in an isolated VM and inspected the files&quot;],
+    [&quot;evidence&quot;, &quot;https://example.invalid/reports/tiny-model-1b-pickle.txt&quot;]
+  ]
+}</code></pre>
+<p>A label can arrive before the listing it refers to. Nodes keep it and connect the two when the listing arrives.</p>
+<p>No label makes a model "safe". Different people may publish conflicting labels; each operator and reader decides whose labels to trust.</p>
+<h2 id="6-corrections-and-withdrawals">6. Corrections and withdrawals</h2>
+<ul><li><strong>Correction</strong>: publish a new listing with the corrected fields and <code>[&quot;e&quot;, old_id, &quot;&quot;, &quot;supersedes&quot;]</code>. It only counts if you are the author of the old listing. Example: <a href="examples/correction.json">examples/correction.json</a>.</li><li><strong>Withdrawal</strong>: publish a <code>withdrawn</code> label with <code>result</code> <code>confirmed</code> pointing at your listing. Example: <a href="examples/label-withdrawn.json">examples/label-withdrawn.json</a>.</li></ul>
+<p>The original record is not deleted anywhere; nodes show it together with the correction or withdrawal. Nostr deletion requests (kind 5) are refused by OMI nodes. Step-by-step instructions are in <a href="submitting-records.html">submitting-records.md</a>.</p>
+<h2 id="7-where-this-is-going">7. Where this is going</h2>
+<p>Draft 0.2 is a pilot. Kind 7864 and the <code>btmh:</code>, <code>ipfs:</code> and <code>sha256:</code> prefixes are provisional and must not be sent to unrelated public Nostr relays. Work on mapping OMI records to other metadata standards is in <a href="https://github.com/openmodelindex/openmodelindex/tree/main/standards">../standards/</a> (when present).</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/metadata-format.md">docs/metadata-format.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

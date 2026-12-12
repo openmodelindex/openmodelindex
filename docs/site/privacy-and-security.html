@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy and security of an OMI node - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <strong>Privacy and security</strong> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="privacy-and-security-of-an-omi-node">Privacy and security of an OMI node</h1>
+<p>This page says in plain words what an OMI node stores, what it logs, what is public, how keys work, and what can go wrong. It describes the pilot node (<code>omi 0.2.0-pilot</code>) as built. Statements about logs and files were checked by running a node and reading the files it wrote.</p>
+<h2 id="what-is-public">What is public</h2>
+<p>Everything in an OMI record is public, permanently:</p>
+<ul><li>the listing or label itself: title, description, publisher, license, URLs, file names, sizes and digests;</li><li>the author's public key, which links every record that author ever signed;</li><li>the time the author put in <code>created_at</code>.</li></ul>
+<p>Once a record has been synced to other nodes you cannot take it back. You can publish a withdrawal or correction, and operators can remove it from their own nodes, but copies may exist anywhere, including in snapshots. <strong>Never put personal information, private URLs, access tokens or anything you may want to retract into a record.</strong></p>
+<p>Your public key is a pseudonym. If you also use it elsewhere (for example for Nostr social posts), the two identities are linked. Use a separate key for OMI if that matters to you.</p>
+<h2 id="what-a-node-stores">What a node stores</h2>
+<p>In the node directory (<code>~/.omi</code> by default, created with mode 700 so other users on the machine cannot read it):</p>
+<table>
+<tr><th>File or folder</th><th>Contents</th><th>Sensitive?</th></tr>
+<tr><td><code>db/</code></td><td>every record your node accepted (public data)</td><td>no, but large</td></tr>
+<tr><td><code>keys/author.key</code></td><td>your secret signing key, mode 600</td><td><strong>yes, secret</strong></td></tr>
+<tr><td><code>keys/author.pub</code></td><td>your public key</td><td>no</td></tr>
+<tr><td><code>omi.conf</code>, <code>policy.conf</code></td><td>your settings and author allow/block lists</td><td>mildly: reveals your policy</td></tr>
+<tr><td><code>peers.txt</code></td><td>the addresses of your peers</td><td>mildly: reveals who you sync with</td></tr>
+<tr><td><code>deny-ids.txt</code></td><td>ids you removed, with your reasons</td><td>mildly</td></tr>
+<tr><td><code>state/peers.json</code></td><td>last sync time and result per peer</td><td>mildly</td></tr>
+<tr><td><code>logs/relay.log</code></td><td>strfry's log, <strong>including client IP addresses</strong> (see below)</td><td><strong>yes</strong></td></tr>
+<tr><td><code>logs/sync.log</code></td><td>one JSON line per sync: peer URL, counts, errors</td><td>mildly</td></tr>
+<tr><td><code>logs/rejected.log</code></td><td>refused records: id, kind, author key, path (<code>Sync</code>, <code>Import</code>...), reason</td><td>no (public ids)</td></tr>
+<tr><td><code>snapshots/</code></td><td>exports you made (public data only)</td><td>no</td></tr>
+</table>
+<p>The node stores no search queries, no accounts, no cookies and no analytics.</p>
+<h2 id="ip-addresses-and-logs">IP addresses and logs</h2>
+<p>strfry, the relay program, writes a line for every WebSocket connection to <code>logs/relay.log</code>, for example:</p>
+<pre><code>2026-12-11 22:19:57.626 ( 12.873s) [Websocket ]INFO| [1] Connect from 127.0.0.1 compression=Y sliding=Y
+2026-12-11 22:19:57.829 ( 13.076s) [Websocket ]INFO| [1] Disconnect from 127.0.0.1 (1006/...) UP: 81b DN: 1.24K</code></pre>
+<p>On a node that accepts connections from other hosts this records the IP address of every peer and every client that connects, with times and byte counts. strfry has no option to turn this off.</p>
+<p>What this means:</p>
+<ul><li>On a private node on loopback (the default), the only address logged is <code>127.0.0.1</code>.</li><li>Behind a reverse proxy (the recommended setup), strfry sees the proxy's address (<code>127.0.0.1</code>) unless the proxy forwards the client address. The generated configuration sets <code>realIpHeader = &quot;&quot;</code>, so strfry does not read forwarded addresses. Your <strong>proxy's own access log</strong> will then hold the real client addresses: configure its logging deliberately (Caddy logs nothing per request unless you enable <code>log</code>).</li><li><code>omi start</code> rotates <code>relay.log</code> when it exceeds 10 MB, keeping one old copy (<code>relay.log.1</code>), but only at start time. There is no time-based deletion. If you run a public node, rotate and delete logs on a short schedule (for example with <code>logrotate</code> or a cron job) and say in your policy how long you keep them.</li><li>When run under systemd (<code>omi start --foreground</code>), strfry's output goes to the systemd journal instead of <code>relay.log</code>, with the journal's retention.</li></ul>
+<p>A future web search interface (<code>node/web/</code>) has its own logging behavior; check its documentation before exposing it.</p>
+<h2 id="what-your-peers-learn-about-you">What your peers learn about you</h2>
+<p>A peer learns your IP address (or your proxy's), when you sync, and every record you hold that it lacks, including records your other peers gave you. It does not learn your searches or your policy, except indirectly through which records you refuse.</p>
+<h2 id="what-people-who-search-learn-and-what-they-reveal">What people who search learn, and what they reveal</h2>
+<p>Searching with <code>omi search</code> is local: nothing leaves your machine.</p>
+<p>Downloading a model is a separate step outside OMI, and it is not private:</p>
+<ul><li>BitTorrent shows your IP address to every peer in the swarm and to trackers.</li><li>IPFS announces and requests content through the public network; gateways see your requests.</li><li>HTTPS downloads are visible to the server.</li></ul>
+<p>OMI's link builder never contacts trackers, gateways or download URLs, and never fetches anything from a record automatically. Whatever happens after a person opens a magnet or <code>ipfs://</code> link is up to their own software.</p>
+<h2 id="keys">Keys</h2>
+<ul><li><code>omi key new</code> uses nak to generate a secp256k1 key. The secret key is stored as 64 hex characters in <code>keys/author.key</code> with mode 600; the <code>keys/</code> folder has mode 700.</li><li>The secret key is passed to nak through an environment variable and standard input, never as a command-line argument (which other users on the machine could see).</li><li>Keys are never overwritten by <code>omi</code>, never included in snapshots, and never sent to peers.</li><li>Anyone with your secret key can publish records as you, including withdrawals of your listings. If it leaks, publish nothing more with it, tell your peers' operators so they can block it (<code>block_authors</code>), and create a new key. There is no revocation mechanism in the pilot.</li><li>A node that only relays and searches does not need a key at all.</li><li>Test keys used by <code>node/fixtures/generate.py</code> are public. Never use them for real records.</li></ul>
+<h2 id="how-the-node-protects-itself">How the node protects itself</h2>
+<ul><li><strong>Every record is checked on every path</strong>: your own publishing, sync in both directions and snapshot import all go through the signature check (strfry), the OMI format check and your local policy. strfry's native import, which would skip these checks, is never used.</li><li><strong>Strict parsing</strong>: duplicate JSON keys, oversized records (over 64 KiB), too many tags, wrong types and malformed identifiers are refused.</li><li><strong>No terminal tricks</strong>: control characters and Unicode direction-override characters are refused in tags and escaped in all output, so a title cannot rewrite your terminal or disguise a file name.</li><li><strong>No automatic fetching</strong>: the node never downloads URLs, torrents, IPFS content or manifests named in records.</li><li><strong>Loopback by default</strong>: the relay listens only on <code>127.0.0.1</code> until you put a proxy in front of it. Peers on other hosts must use <code>wss://</code> with normal certificate checks.</li><li><strong>Bounded imports</strong>: snapshot size, record count and line length are limited, and a snapshot that does not match its manifest is refused before anything is imported.</li><li><strong>No sudo</strong>: the installer never asks for administrator rights and refuses system directories. The systemd units are user services with <code>NoNewPrivileges</code> and <code>PrivateTmp</code>.</li><li><strong>Pinned software</strong>: strfry is built at a fixed commit and checked; nak is checked against a SHA-256 digest.</li></ul>
+<h2 id="threat-model-in-plain-words">Threat model in plain words</h2>
+<table>
+<tr><th>Someone wants to...</th><th>What stops them</th><th>What does not</th></tr>
+<tr><td>change a record someone else wrote</td><td>signatures: any change makes it invalid</td><td>nothing more is needed</td></tr>
+<tr><td>publish a fake record claiming to be a famous publisher</td><td>nothing at the protocol level: anyone can type any publisher name. Readers should look for <code>publisher_confirmation</code> and <code>origin_match</code> labels from people they trust</td><td>a signature only shows which key signed it</td></tr>
+<tr><td>flood your node with junk records</td><td>format checks, size limits, <code>allow_authors</code>/<code>block_authors</code>, <code>omi remove</code></td><td>there is no rate limiting in the pilot beyond strfry's defaults; a public node accepting uploads from anyone can grow quickly. Restrict authors on public nodes</td></tr>
+<tr><td>delete records from your node remotely</td><td>deletion requests (kind 5) and expirations are refused; peers cannot remove anything</td><td>an operator can always remove records from their own node</td></tr>
+<tr><td>make you download malware</td><td>the node never downloads; <code>security_warning</code> labels can flag problems</td><td>OMI cannot make a model safe. Model files, especially pickle-based formats, can run code when loaded. Treat every download as untrusted</td></tr>
+<tr><td>learn who searches for what</td><td>search is local; no accounts or analytics</td><td>download traffic (BitTorrent, IPFS, HTTPS) is visible to others; a public web search node sees its visitors' IP addresses</td></tr>
+<tr><td>disrupt your terminal or a web page with crafted text</td><td>control and bidi characters refused and escaped</td><td>other output surfaces (web UI) must escape too</td></tr>
+<tr><td>take over your machine through the node</td><td>Python standard library only, small code, no sudo, pinned dependencies</td><td>strfry and nak are third-party code; keep them at the pinned, tested versions</td></tr>
+<tr><td>shut the index down</td><td>no central server; any node or snapshot can restart it</td><td>a network with too few nodes or no published snapshots can still be lost</td></tr>
+</table>
+<h2 id="recommendations-for-operators">Recommendations for operators</h2>
+<ol><li>Keep the relay on loopback; use a TLS proxy for anything public.</li><li>Decide and publish how long you keep logs, then enforce it.</li><li>Back up <code>keys/author.key</code> privately and offline; never put it in a snapshot or repository.</li><li>On a public node, set <code>allow_authors</code> unless you are prepared to review open submissions.</li><li>Keep your clock correct and your disk monitored.</li><li>Read <a href="listing-policy.html">listing-policy.md</a> and publish your own policy.</li></ol>
+<p>Security review work in progress: <a href="https://github.com/openmodelindex/openmodelindex/tree/main/node/tests/security">../node/tests/security/</a> (when present) and <a href="review-findings.html">review-findings.md</a>.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/privacy-and-security.md">docs/privacy-and-security.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

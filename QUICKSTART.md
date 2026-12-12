@@ -37,12 +37,9 @@ To build strfry you also need its build tools:
   brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl
   ```
 
-- **Debian or Ubuntu**:
-
-  ```sh
-  sudo apt install -y git g++ make pkg-config libssl-dev zlib1g-dev liblmdb-dev \
-    libflatbuffers-dev libsecp256k1-dev libzstd-dev python3 curl
-  ```
+- **Debian, Ubuntu or Raspberry Pi OS (64-bit)**: after getting the code (below), run
+  `sh node/scripts/deps-debian.sh`. It prints the exact `apt-get` command; run that, or
+  `sudo sh node/scripts/deps-debian.sh --install` to do both at once.
 
 Get the code:
 

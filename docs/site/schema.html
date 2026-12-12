@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMI event profile — pilot draft 0.2 - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <strong>Schema</strong> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="omi-event-profile--pilot-draft-02">OMI event profile — pilot draft 0.2</h1>
+<p>Status: selected for isolated implementation and conformance testing, not a public stable schema. Existing experiments used earlier markers/tag forms and need updated fixtures. All fields are untrusted signed claims.</p>
+<h2 id="1-envelope-and-kinds">1. Envelope and kinds</h2>
+<p>Use NIP-01 event envelope, ID and signature unchanged. Store the exact original tags and content. Event ID identifies a statement, not a model, file, package or publisher. Pubkey identifies its author, not necessarily the upstream publisher.</p>
+<p>All pilot events MUST carry exactly one ["t","omi-v0.2"] marker (additional category t tags are allowed on listings). Use this exact new marker to separate the revised profile from old experiments. No migration of signed records by rewriting; authors can issue new signed statements.</p>
+<ul><li>Kind 2003: NIP-35 compatible listing with exactly one valid v1 infohash (v1-only or hybrid). Preserve NIP-35 title/x/file structure.</li><li>Kind 7864: provisional regular listing for packages without a v1 locator, including IPFS-only, v2-only and HTTPS-only. This number is experimental, not registered or reserved for OMI. Check the current kind registry and coordinate before any public interoperability. Do not publish it to unrelated relays.</li><li>Kind 1985: NIP-32 label for attestation or author withdrawal, namespace org.openmodelindex.</li></ul>
+<p>Both listing kinds share one semantic schema and the same local search treatment. Only wire compatibility determines the kind. Do not invent a v1 infohash to satisfy NIP-35. Comments and other Nostr event types are outside the initial profile. Do not accept an expiration tag.</p>
+<h2 id="2-listing-tags">2. Listing tags</h2>
+<p>Content is a plain-text description, possibly empty. Tag values are strings. Exactly one of each required singleton; reject ambiguous duplicate singleton values. Unknown tags may be retained without interpretation subject to limits. Required tags in addition to the profile marker:</p>
+<table>
+<tr><th>Tag</th><th>Meaning</th></tr>
+<tr><td>["title", name]</td><td>Model/package title</td></tr>
+<tr><td>["publisher", name]</td><td>Claimed upstream publisher</td></tr>
+<tr><td>["r", source_url]</td><td>HTTPS upstream release/repository URL</td></tr>
+<tr><td>["revision", revision]</td><td>Specific upstream revision, version or immutable release identifier</td></tr>
+<tr><td>["license", expression]</td><td>SPDX expression when available, otherwise LicenseRef with evidence</td></tr>
+<tr><td>["license_url", url]</td><td>HTTPS upstream license or redistribution evidence</td></tr>
+<tr><td>["format", format]</td><td>e.g. safetensors, gguf, mixed, other</td></tr>
+<tr><td>["size", bytes]</td><td>Positive decimal integer, total package payload bytes</td></tr>
+<tr><td>distribution locator(s)</td><td>At least one validated package locator, see section 3</td></tr>
+</table>
+<p>Optional singleton tags: ["quantization", value], ["architecture", value], ["params", count], ["manifest", sha256, uri], ["files_complete", "true" or "false"], ["e", event_id, "", "supersedes"]. Optional repeated tags: ["base_model", upstream_reference], ["t", category], ["i", "tcat:ai,model,..."], file and hash tags below. Category t tags are not required. License is a claim; local public-node policy decides whether evidence is sufficient to list. Never infer redistribution permission from presence of a license string.</p>
+<p>Integers are canonical nonnegative decimal strings, within JSON safe integer range (size and params positive; zero allowed for individual files). Hashes are lowercase hexadecimal where specified. Validate URLs with a real parser; no credentials or dangerous schemes. Render all fields as text unless safely constructed links.</p>
+<h2 id="3-distribution-locators">3. Distribution locators</h2>
+<p>A listing describes one concrete downloadable package and one or more claimed alternative locators for that same package. Multiple archives can make independent statements about the same bytes. Differing packages MUST be separate listings, even if derived from the same model. Prefer existing swarms and content IDs. No mandatory tracker, gateway or upstream platform.</p>
+<table>
+<tr><th>Tag</th><th>Meaning</th></tr>
+<tr><td>["x", v1hex]</td><td>NIP-35 v1 infohash, exactly 40 lowercase hex; required only for kind 2003; forbidden on kind 7864</td></tr>
+<tr><td>["i", "btmh:1220..."]</td><td>v2 SHA-256 multihash (1220 followed by 64 lowercase hex); at most one</td></tr>
+<tr><td>["i", "ipfs:&lt;CID&gt;"]</td><td>Package-level IPFS CID, directory or single-file package; use a real CID parser and normalize to CIDv1 base32 on publication</td></tr>
+<tr><td>["download", HTTPS_URL]</td><td>Optional direct package download, no required central URL; not the same as upstream source URL</td></tr>
+</table>
+<p>Repeat IPFS or direct locators only if the author claims they identify the same package. A direct URL is mutable and not content-addressed. Optional locator-specific metadata (e.g. IPFS CID profile) may be preserved in a linked manifest; a file CID or manifest CID is NOT automatically a package locator. External identifier prefixes are provisional extensions to the existing i-tag convention; check NIP-35/NIP-73 interoperability before stable release.</p>
+<p>Construct magnet URIs using validated hashes: xt=urn:btih:&lt;v1hex&gt; and/or xt=urn:btmh:&lt;multihash&gt;. Hybrid association is a claim until confirmed by torrent metadata. Optional tracker tags may be retained for NIP-35 compatibility but are not automatically contacted or incorporated into displayed links by default. Construct ipfs:// links from parsed CIDs; optional gateway is an operator/user choice. Never fetch submitted URLs, torrents or model files automatically.</p>
+<h2 id="4-package-files-and-matching">4. Package files and matching</h2>
+<p>A model release is a conceptual upstream revision. A package is a concrete file set (including format, quantization, configs and tokenizers). A locator is a claim about where a package may be obtained. A record is a signed assertion. These are not interchangeable.</p>
+<p>Use NIP-35-compatible ["file", path, bytes] entries, optionally extended to ["file", path, bytes, sha256] or ["file", path, bytes, sha256, role]. Raw SHA-256 is the digest of exact file bytes, not an IPFS CID or torrent pieces root. Role examples: weights, tokenizer, config, license, other. Role is a claim; file extension and size alone cannot establish role. Reject duplicate or unsafe paths (absolute, traversal, backslash, control characters). Optional ["i","sha256:&lt;64 lowercase hex&gt;"] indexes a declared weight-file digest. When corresponding file entries are inline the digest must match a declared weight file. If only an external manifest is supplied, digest tags are unverified hints until checked against it. Do not require every digest to be indexed.</p>
+<p>A complete inline manifest requires ["files_complete","true"], a digest and size for every file, and the sum of sizes equal to package size. Default is incomplete. A partial or absent file list is valid and MUST NOT be treated as a complete package identity. Large manifests should use ["manifest", sha256, uri] instead of exceeding event limits.</p>
+<p>For new OMI manifests use UTF-8 RFC 8785 canonical JSON with format "omi-manifest-0.2" and files array of objects {path, size_bytes, sha256, optional role}. Manifest files describe a complete package; validate uniqueness, sum, and all digests. Existing external manifests may be referenced by exact byte digest (including native 6529 manifest format); an importer MUST recognize/validate the format before using it for comparison. URI is HTTPS or ipfs:// with parsed CID. No mandatory retrieval: external manifests may be obtained separately by operator tools with explicit opt-in, limits and network controls. Do not load arbitrary remote manifests on public search requests.</p>
+<p>Three distinct presentation states:</p>
+<ol><li>Related package: shared declared weight digest(s) or same upstream release. Show separate listings, not alternative downloads.</li><li>Matching declared package: two complete manifests have identical normalized path, byte size and raw digest tuples, independent of ordering. This is still a match of claims, not verified bytes.</li><li>Verified equivalent package: an independent trusted-by-operator verifier attests to complete package equivalence with method/evidence (or operator independently performs the check). Only then label different locators verified interchangeable. Preserve provenance of each assertion.</li></ol>
+<p>Do not group transitively on shared files. Identical weight sets with different ancillary files are separate packages. No new global artifact hash or trust root is needed; package comparison is a derived local operation. A shared file is useful discovery evidence without implying package equivalence.</p>
+<h2 id="5-nip-32-labels">5. NIP-32 labels</h2>
+<p>Kind 1985 has required ["L","org.openmodelindex"], ["l", claim, "org.openmodelindex"], ["e", target_event_id] (optional NIP-32 relay hint), and profile marker. Exactly one namespace and claim. Required ["result", "confirmed"|"rejected"|"unknown"], ["observed_at", unix_seconds_decimal], ["method", plain_text]. Content contains explanation/reason; optional ["evidence", uri, sha256] (digest may be omitted when evidence is an ordinary reference). Evidence need not be fetched automatically. One listing target per claim, except package_equivalence has exactly two distinct listing targets. Allow out-of-order references; resolve only when targets arrive.</p>
+<p>Claims: origin_match, publisher_confirmation, redistribution_permission, locator_availability, security_warning, package_equivalence, withdrawn. For locator_availability require ["locator", canonical_locator] identifying the specific locator under test (magnet exact topic as urn:btih:... or urn:btmh:..., ipfs://CID or HTTPS URL). Observation time and method are necessary; availability changes. Package_equivalence refers to complete packages, not just weights; method/evidence must describe the scope. Publisher confirmation requires independent binding of key to publisher; a self-assertion is insufficient. Origin match requires actual exact file or complete manifest comparison against a pinned authoritative upstream source. No claim automatically becomes a fact merely because an event is signed.</p>
+<p>Withdrawal: claim withdrawn, result confirmed, single target; meaningful only if author pubkey equals the target listing's pubkey. Correction: new listing with supersedes e tag; only same-author targets may be superseded. Retain original events where local policy allows. Conflicting labels remain independent; operators choose trust and display policy. No automatic global reputation or remote deletion. Warnings do not make a model definitively safe/unsafe.</p>
+<h2 id="6-pilot-limits-and-ui">6. Pilot limits and UI</h2>
+<p>Default serialized event maximum 64 KiB, max 256 tags, short labels 256 UTF-8 bytes, description 4 KiB, URI 4 KiB; bound JSON nesting, parser resources and per-tag lengths. Reject duplicate JSON object keys, invalid NIP-01 types, unknown profile kinds and malformed required fields. Keep a bounded future timestamp skew (900 seconds initially), accept legitimate historical records. Limits are local operational policy; publish them. A large package can be listed without full inline file data.</p>
+<p>Show independent indicators for author/listing, declared license and evidence, origin/publisher attestations, availability per locator and observation time, warnings, and claimed versus verified package equivalence. No global safe badge. Warn that executable model formats and even data-only files may be dangerous, and peer-to-peer downloads expose network identifiers. No accounts required for search.</p>
+<h2 id="7-before-stable-release">7. Before stable release</h2>
+<p>Resolve kind allocation and extension prefixes with upstream maintainers, freeze tag grammar and publish valid/invalid signed fixtures, verify NIP-35 clients against extra tags, test complete/partial manifest matching, and exercise both IPFS and v2-only listing paths. Profile changes must not mutate old signed events. This draft does not claim upstream registration or conformance certification.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/SCHEMA.md">SCHEMA.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

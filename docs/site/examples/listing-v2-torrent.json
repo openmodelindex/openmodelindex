@@ -1,0 +1,46 @@
+{
+  "kind": 7864,
+  "content": "BitTorrent v2-only package. Synthetic example.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "title",
+      "Example Tiny Model 1B (synthetic)"
+    ],
+    [
+      "publisher",
+      "Example Lab"
+    ],
+    [
+      "r",
+      "https://example.invalid/example-lab/tiny-model-1b"
+    ],
+    [
+      "revision",
+      "v1.0.0"
+    ],
+    [
+      "license",
+      "Apache-2.0"
+    ],
+    [
+      "license_url",
+      "https://example.invalid/example-lab/tiny-model-1b/LICENSE"
+    ],
+    [
+      "format",
+      "safetensors"
+    ],
+    [
+      "size",
+      "1049088"
+    ],
+    [
+      "i",
+      "btmh:12206666666666666666666666666666666666666666666666666666666666666666"
+    ]
+  ]
+}

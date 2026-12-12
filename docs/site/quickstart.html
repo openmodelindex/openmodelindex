@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMI quickstart - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <strong>Quickstart</strong> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="omi-quickstart">OMI quickstart</h1>
+<p>This takes you from nothing to two Open Model Index nodes on your own computer that exchange a record, in about five minutes of typing. Everything stays on your machine: nothing is published to the internet and no model files are downloaded.</p>
+<p>What OMI is, in plain words: <a href="what-is-omi.html">docs/what-is-omi.md</a>. The full operator guide: <a href="operator-guide.html">docs/operator-guide.md</a>.</p>
+<p>Status: private pilot (schema draft 0.2). Do not run it as a public service yet.</p>
+<h2 id="honest-timing">Honest timing</h2>
+<p>Measured on an Apple M-series laptop while writing this page:</p>
+<table>
+<tr><th>Step</th><th>Time</th></tr>
+<tr><td>Install build dependencies (Homebrew or apt)</td><td>1 to 10 minutes, depends on what you already have</td></tr>
+<tr><td>Install OMI, building strfry from source</td><td>50 seconds on that laptop; several minutes on a small server</td></tr>
+<tr><td>Install OMI, reusing an existing strfry and nak</td><td>2 seconds</td></tr>
+<tr><td>Everything after installing (steps 2 to 7 below)</td><td>under 10 seconds of computer time</td></tr>
+</table>
+<p>The slow part is compiling strfry, the relay program OMI uses. There is no prebuilt strfry release to download yet, so the first install must compile it once. After that, reinstalling or installing on another machine of the same kind can reuse the binary (step 1, path B).</p>
+<h2 id="0-prerequisites">0. Prerequisites</h2>
+<p>You need <code>git</code>, <code>python3</code> (3.8 or newer) and a terminal.</p>
+<p>To build strfry you also need its build tools:</p>
+<ul><li><strong>macOS</strong> (with <a href="https://brew.sh">Homebrew</a>):</li></ul>
+<pre><code>brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl</code></pre>
+<ul><li><strong>Debian, Ubuntu or Raspberry Pi OS (64-bit)</strong>: after getting the code (below), run <code>sh node/scripts/deps-debian.sh</code>. It prints the exact <code>apt-get</code> command; run that, or <code>sudo sh node/scripts/deps-debian.sh --install</code> to do both at once.</li></ul>
+<p>Get the code:</p>
+<pre><code>git clone https://github.com/openmodelindex/openmodelindex
+cd openmodelindex</code></pre>
+<p>All commands below are run from this <code>openmodelindex</code> folder.</p>
+<h2 id="1-install">1. Install</h2>
+<p>Everything goes into <code>~/.local/omi</code>. Nothing is installed system-wide and <code>sudo</code> is never used.</p>
+<p><strong>Path A, first install (builds strfry):</strong></p>
+<pre><code>sh node/install.sh --link-dir ~/.local/bin</code></pre>
+<p>You will see <code>building strfry ... (several minutes ...)</code>. If it fails, the last lines of the build log it names usually say which library is missing.</p>
+<p><strong>Path B, you already have strfry and nak</strong> (for example from an earlier install at <code>~/.local/omi/bin</code>, or built by someone you trust at the pinned versions in <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/VERSIONS">node/VERSIONS</a>):</p>
+<pre><code>sh node/install.sh --link-dir ~/.local/bin \
+  --strfry-binary /path/to/strfry --nak-binary /path/to/nak</code></pre>
+<p>The installer refuses binaries that are not the pinned versions.</p>
+<p>Then check:</p>
+<pre><code>export PATH=&quot;$HOME/.local/bin:$PATH&quot;   # if ~/.local/bin is not already on your PATH
+omi --version</code></pre>
+<p>Expected: <code>omi 0.2.0-pilot</code>.</p>
+<h2 id="2-create-and-start-your-first-node">2. Create and start your first node</h2>
+<p>We use a separate folder for this tryout so it does not touch a real node later. Your node's settings, database and keys all live in that one folder.</p>
+<pre><code>export OMI_HOME=~/omi-quickstart/a
+omi init --name quickstart-a --port 7777
+omi key new
+omi start
+omi doctor</code></pre>
+<p>Expected (abbreviated):</p>
+<pre><code>Initialized OMI node in /home/you/omi-quickstart/a (relay ws://127.0.0.1:7777)
+author pubkey: 16bb3e6e...
+relay started (pid 12345) on ws://127.0.0.1:7777
+ok    strfry found ...
+...
+ok    relay answers NIP-11  (nips [1, 11, 77])</code></pre>
+<p><code>omi key new</code> made a signing key for you in <code>~/omi-quickstart/a/keys/</code>. It is how other people can tell that records came from you. Keep it private.</p>
+<p>If port 7777 is already used by something else, pick another number for <code>--port</code> in both places it appears in this guide (and see <a href="troubleshooting.html">docs/troubleshooting.md</a>).</p>
+<h2 id="3-publish-a-record">3. Publish a record</h2>
+<p>The repository includes a synthetic example listing (not a real model). Check it, then publish it to your node:</p>
+<pre><code>omi validate --template node/examples/listing-torrent.json
+omi publish node/examples/listing-torrent.json
+omi search tiny</code></pre>
+<p>Expected:</p>
+<pre><code>1 checked, 0 invalid
+published 28ecbe8b... (kind 2003)
+28ecbe8bd749  [2003]  Example Tiny Model 1B (synthetic)  safetensors  license Apache-2.0  1.0 MB  by 16bb3e6e  2026-12-12
+    magnet:?xt=urn:btih:1111111111111111111111111111111111111111&amp;xt=urn:btmh:1220...
+1 result(s)</code></pre>
+<p>Your ids and keys will differ. The magnet link is built from the record; nothing was downloaded.</p>
+<h2 id="4-start-a-second-node-and-connect-them">4. Start a second node and connect them</h2>
+<pre><code>export OMI_HOME=~/omi-quickstart/b
+omi init --name quickstart-b --port 7778
+omi start
+omi peer add ws://127.0.0.1:7777
+omi sync
+omi search tiny</code></pre>
+<p>Expected:</p>
+<pre><code>added peer ws://127.0.0.1:7777
+ws://127.0.0.1:7777                      complete have 0 need 1, added 1
+28ecbe8bd749  [2003]  Example Tiny Model 1B (synthetic)  ...
+1 result(s)</code></pre>
+<p>Node B fetched the record from node A and checked its signature and format before storing it. Sync works in both directions: anything B had that A lacked went to A as well.</p>
+<h2 id="5-look-at-a-record">5. Look at a record</h2>
+<p>Use the first 8 or more characters of the id from <code>omi search</code>:</p>
+<pre><code>omi show 28ecbe8b</code></pre>
+<p>This prints the signed record, its download locators, labels about it, and related listings.</p>
+<h2 id="6-back-it-up">6. Back it up</h2>
+<pre><code>omi export --gzip</code></pre>
+<p>This writes a snapshot (every record, one per line) and a manifest with its checksum into <code>~/omi-quickstart/b/snapshots/</code>. A snapshot can restore a node anywhere with <code>omi import FILE --manifest MANIFEST</code>.</p>
+<h2 id="7-clean-up">7. Clean up</h2>
+<pre><code>OMI_HOME=~/omi-quickstart/a omi stop
+OMI_HOME=~/omi-quickstart/b omi stop
+rm -rf ~/omi-quickstart
+unset OMI_HOME</code></pre>
+<p>The installed programs stay in <code>~/.local/omi</code> for when you set up a real node. To remove them too: <code>rm -rf ~/.local/omi ~/.local/bin/omi</code>.</p>
+<h2 id="next-steps">Next steps</h2>
+<ul><li>Run a real node: <a href="operator-guide.html">docs/operator-guide.md</a></li><li>Connect to other people's nodes: <a href="joining-a-network.html">docs/joining-a-network.md</a></li><li>Start a network with friends: <a href="starting-an-independent-network.html">docs/starting-an-independent-network.md</a></li><li>List a real model: <a href="submitting-records.html">docs/submitting-records.md</a></li><li>Something went wrong: <a href="troubleshooting.html">docs/troubleshooting.md</a></li><li>What your node stores and shows: <a href="privacy-and-security.html">docs/privacy-and-security.md</a></li></ul>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/QUICKSTART.md">QUICKSTART.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "kind": 1985,
+  "content": "Every file matches the upstream release v1.0.0.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "L",
+      "org.openmodelindex"
+    ],
+    [
+      "l",
+      "origin_match",
+      "org.openmodelindex"
+    ],
+    [
+      "e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      "result",
+      "confirmed"
+    ],
+    [
+      "observed_at",
+      "1797000000"
+    ],
+    [
+      "method",
+      "Compared the complete file list and SHA-256 digests against the pinned upstream revision"
+    ]
+  ]
+}

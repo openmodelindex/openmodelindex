@@ -25,9 +25,8 @@ OMI? Start with [QUICKSTART.md](../QUICKSTART.md).
 Build tools for strfry (skip if you reuse a strfry binary):
 
 ```sh
-# Debian/Ubuntu
-sudo apt install -y git g++ make pkg-config libssl-dev zlib1g-dev liblmdb-dev \
-  libflatbuffers-dev libsecp256k1-dev libzstd-dev python3 curl
+# Debian, Ubuntu, Raspberry Pi OS 64-bit: prints the apt-get command (--install runs it)
+sh scripts/deps-debian.sh
 # macOS (Homebrew)
 brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl
 ```
@@ -35,7 +34,8 @@ brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd lib
 From a checkout: `sh node/install.sh --link-dir ~/.local/bin`.
 From a release tarball: `tar xzf omi-node-0.2.0-pilot.tar.gz && cd omi-node-0.2.0-pilot && ./install.sh --link-dir ~/.local/bin`.
 
-Installs into `~/.local/omi` (`--prefix DIR` to change), builds strfry at the pinned commit
+Installs into `~/.local/omi` (`--prefix DIR` to change), builds strfry (`--jobs N` to
+limit parallel compile jobs on small machines) at the pinned commit
 (50 seconds on a fast laptop, several minutes elsewhere), downloads nak and checks its
 SHA-256, never uses `sudo`. Reuse existing pinned binaries with `--strfry-binary PATH` and
 `--nak-binary PATH` (install then takes about 2 seconds). `omi --version` should print
@@ -119,7 +119,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 STRFRY_BINARY=... NAK_BINARY=... bash tests/conformance.sh   # full suite on the installed package
 ```
 
-See `TESTING.md` (when present) and `tests/last-conformance-run.txt`. `fixtures/generate.py`
+See [TESTING.md](TESTING.md) and `tests/last-conformance-run.txt`. `fixtures/generate.py`
 regenerates signed fixtures with public test-only keys that must never be used for real
 records.
 

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting an OMI node - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <strong>Troubleshooting</strong> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="troubleshooting-an-omi-node">Troubleshooting an OMI node</h1>
+<p>Start with these three commands. They are safe to run at any time:</p>
+<pre><code>omi status
+omi doctor
+tail -n 20 ~/.omi/logs/relay.log</code></pre>
+<p>If you use <code>--home DIR</code> or <code>OMI_HOME</code>, replace <code>~/.omi</code> with your node directory throughout this page.</p>
+<h2 id="installation">Installation</h2>
+<table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>install: ERROR: strfry build failed; install the build dependencies ...</code></td><td>A library or tool is missing. Look at the end of <code>&lt;prefix&gt;/src/strfry-build.log</code> (default <code>~/.local/omi/src/strfry-build.log</code>); it names the missing header (for example <code>lmdb.h</code>, <code>secp256k1.h</code>, <code>flatbuffers</code>). Install the packages listed in <a href="operator-guide.html#2-requirements">operator-guide.md section 2</a> and run the installer again. The installer prints the last 15 lines of the log when the build fails. It reuses the existing clone.</td></tr>
+<tr><td>build fails or the machine freezes while compiling on a small server or Raspberry Pi</td><td>Not enough memory for parallel compiles. Run the installer again with <code>--jobs 1</code>.</td></tr>
+<tr><td><code>unsupported architecture armv7l</code> (or <code>i686</code>, ...)</td><td>The node needs a 64-bit OS. On a Raspberry Pi, install the 64-bit Raspberry Pi OS.</td></tr>
+<tr><td><code>install: ERROR: git is required</code> / <code>make is required</code> / <code>perl is required</code></td><td>Install them (<code>xcode-select --install</code> on macOS; <code>sh node/scripts/deps-debian.sh</code> on Debian/Ubuntu).</td></tr>
+<tr><td><code>python3 (3.8 or newer) is required</code></td><td>Install Python 3. On macOS, running <code>python3</code> once offers to install the command line tools.</td></tr>
+<tr><td><code>install: ERROR: nak checksum mismatch</code></td><td>The download was altered or incomplete. Do not work around it. Retry; if it persists, report it.</td></tr>
+<tr><td><code>no pinned nak checksum for &lt;os&gt;/&lt;arch&gt;</code></td><td>Your platform has no pinned nak build. Build nak yourself at the pinned version and pass <code>--nak-binary</code>.</td></tr>
+<tr><td><code>strfry binary is not the pinned commit</code></td><td>The binary you passed with <code>--strfry-binary</code> was built from another commit. Build at the commit in <code>node/VERSIONS</code> or let the installer build it.</td></tr>
+<tr><td><code>refusing prefix ...</code></td><td>The installer will not install into <code>/</code>, <code>/usr</code>, <code>/usr/local</code>, <code>/etc</code>, <code>/bin</code>, <code>/sbin</code> or your home directory itself. Use a dedicated directory such as <code>~/.local/omi</code>.</td></tr>
+<tr><td><code>omi: command not found</code> after install</td><td>The link directory is not on your <code>PATH</code>. Add <code>export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code> to your shell profile, or run <code>~/.local/omi/bin/omi</code> directly.</td></tr>
+<tr><td><code>omi doctor</code> says <code>no node at ...</code> right after installing</td><td><code>doctor</code> checks a node. Run <code>omi init</code> first.</td></tr>
+</table>
+<h2 id="starting-the-relay">Starting the relay</h2>
+<table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>omi: no node at /home/you/.omi; run omi init (or pass --home)</code></td><td>No node in that directory. Run <code>omi init</code>, or point <code>--home</code>/<code>OMI_HOME</code> at your node.</td></tr>
+<tr><td><code>relay exited (code N); see .../relay.log</code></td><td>strfry could not start. Read the last lines of <code>logs/relay.log</code>.</td></tr>
+<tr><td><code>relay started</code> but <code>omi status</code> shows <code>stopped</code> right after</td><td>Almost always the port is taken by another program, and <code>omi start</code> saw that program answer (a known pilot bug). <code>logs/relay.log</code> ends with <code>unable to listen on port</code>. Find the other program (<code>lsof -i :7777</code> on macOS, <code>ss -ltnp</code> on Linux), or change <code>port</code> in <code>omi.conf</code>, run <code>omi config</code>, then <code>omi start</code>.</td></tr>
+<tr><td><code>relay did not answer on ws://...</code></td><td>strfry started but did not answer within about half a minute. Check <code>relay.log</code>, and that the database disk is not full.</td></tr>
+<tr><td><code>relay already running (pid N)</code></td><td>It is. <code>omi stop</code> first if you meant to restart.</td></tr>
+<tr><td>Changes to <code>omi.conf</code> have no effect</td><td>Node settings apply after <code>omi config</code> and <code>omi stop &amp;&amp; omi start</code>. Sync settings apply on the next round.</td></tr>
+<tr><td><code>strfry.conf</code> edits disappear</td><td>It is generated. Edit <code>omi.conf</code> instead.</td></tr>
+</table>
+<h2 id="peers-and-sync">Peers and sync</h2>
+<table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>plain ws:// is only allowed for loopback peers</code></td><td>Use the peer's <code>wss://</code> address. <code>--insecure</code> exists only for isolated test networks.</td></tr>
+<tr><td><code>peer URL must be ws:// or wss://host...</code></td><td>Remove any user name, password, <code>?query</code> or <code>#fragment</code> from the URL.</td></tr>
+<tr><td>a peer shows <code>failed (strfry sync exited 1)</code></td><td>Could not connect. Check the URL, that the peer is up, DNS, and TLS (<code>curl -sI https://host/</code> should answer). <code>omi sync --peer URL --force</code> retries now and prints the error. More detail is in <code>logs/sync.log</code>.</td></tr>
+<tr><td>a peer shows <code>skipped (backing off until ...)</code></td><td>Earlier failures; the node waits before retrying. <code>omi sync --force</code> retries now.</td></tr>
+<tr><td><code>partial</code> keeps repeating</td><td>Records still differ after several passes. Check <code>logs/sync.log</code>. The peer may be overloaded, restarting, or timing out on a large transfer; raise <code>timeout</code>/<code>idle_timeout</code> in <code>omi.conf [sync]</code>.</td></tr>
+<tr><td><code>complete-with-policy-differences</code></td><td>Normal when your node and the peer accept different records (different <code>policy.conf</code>, removed records, or a peer running a different validator). <code>rejected here N / by peer M</code> says which side refused. Your <code>logs/rejected.log</code> has the reasons for your side.</td></tr>
+<tr><td><code>warning: local relay is not running</code></td><td>The sync itself still works in both directions (it reads and writes the database directly), but other nodes cannot connect to yours and you cannot publish. Run <code>omi start</code>.</td></tr>
+<tr><td>sync seems to do nothing for a peer</td><td>Is it in <code>omi peer list</code>? Did it back off? Check <code>omi status</code>.</td></tr>
+</table>
+<h2 id="publishing-and-validating">Publishing and validating</h2>
+<table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>no author key; run omi key new</code></td><td>Create or import a signing key.</td></tr>
+<tr><td><code>author key already exists ...; refusing to overwrite</code></td><td>Keys are never overwritten. Remove the old key file yourself only if you are sure (back it up first).</td></tr>
+<tr><td><code>template must not contain &#x27;id&#x27;</code> (or <code>pubkey</code>, <code>sig</code>)</td><td>You passed a signed record. Remove those fields, or use <code>omi import</code> for signed records.</td></tr>
+<tr><td><code>relay not running; omi start first</code></td><td><code>publish</code> stores to your running relay. <code>--dry-run</code> works without it.</td></tr>
+<tr><td><code>line N: INVALID: ...</code> / <code>not published: ...</code></td><td>The listed problems are exact. Common ones: numbers not written as strings, uppercase hex, <code>http://</code> URLs, <code>files_complete=true</code> with sizes that do not add up, <code>x</code> tag on kind 7864. See <a href="metadata-format.html">metadata-format.md</a>.</td></tr>
+<tr><td><code>relay rejected: blocked: ...</code></td><td>Your own <code>policy.conf</code> refuses this author or id (for example your own key is not in <code>allow_authors</code>).</td></tr>
+<tr><td>a record I published does not appear on a peer</td><td>Run <code>omi sync</code>. If the result shows <code>rejected by peer</code>, that peer's policy refused it; only its operator can see why.</td></tr>
+</table>
+<h2 id="search-show-and-remove">Search, show and remove</h2>
+<table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>omi search</code> finds nothing</td><td>Search matches every word you type; try fewer words. Check <code>omi status</code> that events are not 0.</td></tr>
+<tr><td><code>no event X on this node</code></td><td>Use at least 8 characters of the id, or the full id.</td></tr>
+<tr><td><code>give the full 64-hex event id</code></td><td><code>omi remove</code> needs the full id, not a prefix, so you cannot remove the wrong record by accident.</td></tr>
+<tr><td>a removed record came back</td><td>It did not, unless you edited <code>deny-ids.txt</code> or <code>policy.conf</code>. Removed ids stay in <code>deny-ids.txt</code>; every later attempt to admit them is logged in <code>rejected.log</code>.</td></tr>
+<tr><td>a withdrawn listing still shows in search</td><td>Expected in the pilot: search shows labels but does not hide anything. <code>omi show ID</code> tells you whether the withdrawal came from the listing's author.</td></tr>
+</table>
+<h2 id="snapshots">Snapshots</h2>
+<table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>snapshot does not match its manifest ...; nothing imported</code></td><td>The file was altered, truncated or paired with the wrong manifest. Get a fresh copy. Nothing was imported.</td></tr>
+<tr><td><code>snapshot exceeds max_import_bytes</code> / <code>max_import_events</code></td><td>Raise the limits in <code>omi.conf [limits]</code> if you trust the source and have disk space.</td></tr>
+<tr><td><code>snapshot line longer than 65536 bytes; refusing</code></td><td>The file is not an OMI snapshot, or it is damaged.</td></tr>
+<tr><td><code>import PARTIAL</code> with exit status 2</td><td>Some lines were invalid or refused by your policy; they are listed. Everything else was imported. Re-running is safe.</td></tr>
+<tr><td><code>relay not running; omi start first</code></td><td>Import goes through the running relay so that every record is checked.</td></tr>
+<tr><td><code>no manifest supplied</code></td><td>A warning. Every record is still checked, but a truncated file cannot be detected. Use <code>--manifest</code>.</td></tr>
+</table>
+<h2 id="events-missing-between-nodes">Events missing between nodes</h2>
+<ol><li>On the node that lacks it: <code>grep &lt;id&gt; logs/rejected.log</code> and check <code>deny-ids.txt</code> and <code>policy.conf</code>.</li><li>Run <code>omi sync --force</code> and read the line for each peer.</li><li>Very old records: OMI nodes keep records of any age, but other Nostr relays usually drop anything older than a few years. Use OMI nodes as peers.</li><li>Records with a timestamp more than 15 minutes in the future are refused until that time. Check the clock on the publishing machine.</li></ol>
+<h2 id="clock-disk-and-machine-sleep">Clock, disk and machine sleep</h2>
+<ul><li>Keep the system clock correct (NTP). A fast clock makes your new records look like they come from the future and peers refuse them.</li><li>strfry reserves a large virtual address space for its database (64 GiB). That is not disk usage. Actual usage is about 3 KB per record. Watch free disk space yourself: the pilot has no disk monitoring.</li><li>Laptops that sleep stop syncing. Timings measured during sleep are meaningless.</li></ul>
+<h2 id="still-stuck">Still stuck</h2>
+<p>Collect, without your keys: <code>omi --version</code>, <code>omi doctor</code>, <code>omi status --json</code>, the last 50 lines of <code>logs/relay.log</code> and <code>logs/sync.log</code>, and your OS. Never share <code>keys/author.key</code>.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/troubleshooting.md">docs/troubleshooting.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

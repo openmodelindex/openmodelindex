@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing the OMI node - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <strong>Testing</strong> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="testing-the-omi-node">Testing the OMI node</h1>
+<p>How to install and test the node on Linux and macOS, what the automated Linux CI covers, and the results measured so far. Measured results and assumptions are kept in separate sections.</p>
+<h2 id="1-install-on-linux-debian-ubuntu-raspberry-pi-os-64-bit">1. Install on Linux (Debian, Ubuntu, Raspberry Pi OS 64-bit)</h2>
+<pre><code>git clone https://github.com/openmodelindex/openmodelindex &amp;&amp; cd openmodelindex
+sudo sh node/scripts/deps-debian.sh --install     # or run without --install to print the apt command
+sh node/install.sh --link-dir ~/.local/bin         # builds strfry, downloads and checks nak
+omi --version &amp;&amp; omi doctor</code></pre>
+<p><code>deps-debian.sh</code> installs exactly these packages (with <code>--no-install-recommends</code>):</p>
+<pre><code>ca-certificates curl git g++ make perl python3
+libssl-dev zlib1g-dev liblmdb-dev libflatbuffers-dev libsecp256k1-dev libzstd-dev</code></pre>
+<p>This list is checked by CI on clean <code>ubuntu:24.04</code>, <code>ubuntu:22.04</code>, <code>debian:12</code> and <code>debian:13</code> containers on both amd64 and arm64 (job <code>clean-image</code>, see section 4). Compared with the list in strfry's own README it adds <code>perl</code> (golpe's code generators need it; it is not part of a minimal image), <code>ca-certificates</code> (the https clone), <code>python3</code> and <code>curl</code> (for <code>omi</code> and the nak download).</p>
+<p>Building strfry is the slow, memory-hungry step. <code>install.sh</code> picks the number of parallel compile jobs as the smaller of the CPUs available and the free memory divided by 1 GiB, reading the cgroup limits on Linux (so a container or systemd slice limit is respected). Override with <code>--jobs N</code> or <code>OMI_BUILD_JOBS=N</code>. On a small machine use <code>--jobs 1</code>.</p>
+<p>The node needs a 64-bit system: strfry maps its LMDB database with a 64 GiB address range, which a 32-bit process cannot reserve. <code>install.sh</code> refuses <code>armv7l</code>/<code>armv6l</code>/<code>i686</code> with that explanation.</p>
+<h2 id="2-install-on-macos">2. Install on macOS</h2>
+<pre><code>brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl
+sh node/install.sh --link-dir ~/.local/bin</code></pre>
+<h2 id="3-run-the-tests">3. Run the tests</h2>
+<p>All tests run on loopback only and stop every relay they start.</p>
+<table>
+<tr><th>What</th><th>Command</th><th>Needs</th></tr>
+<tr><td>Unit tests</td><td><code>cd node &amp;&amp; python3 -m unittest discover -s tests -p &#x27;test_*.py&#x27;</code></td><td>Python 3.8+</td></tr>
+<tr><td>Conformance (60 checks)</td><td><code>bash node/tests/conformance.sh</code></td><td>build deps; add <code>STRFRY_BINARY=PATH</code> to reuse a pinned strfry build, <code>NAK_BINARY=PATH</code> to skip the download</td></tr>
+<tr><td>Scale</td><td><code>bash node/tests/scale.sh PREFIX EVENTS.jsonl [BASE_PORT]</code></td><td>an installed prefix and valid 0.2 events</td></tr>
+<tr><td>systemd user units</td><td><code>OMI_SYSTEMD_TEST=1 bash node/tests/ci/systemd-test.sh</code></td><td>Linux, <code>systemctl --user</code>; writes <code>~/.omi</code>, so only on a throwaway account or CI</td></tr>
+</table>
+<p>Conformance builds the release tarball, installs it with <code>install.sh</code> into a temporary prefix and exercises only the installed package. It exits 0 only if every check passes. Useful variables: <code>BASE_PORT</code> (default 17700, uses the next 9 ports), <code>KEEP=1</code> to keep the temporary directory.</p>
+<p>Scale test events come from the research generator (Go needed; nothing large is committed):</p>
+<pre><code>sh node/tests/ci/gen-events.sh 10000 /tmp/events.jsonl
+bash node/tests/scale.sh ~/.local/omi /tmp/events.jsonl 17800</code></pre>
+<p><code>scale.sh</code> prints timings (informational only) and exits non-zero if any step fails or if any node ends without the complete, exact set of generated event IDs.</p>
+<h2 id="4-what-ci-covers-githubworkflowslinuxyml">4. What CI covers (<code>.github/workflows/linux.yml</code>)</h2>
+<p>Runs on pushes to <code>main</code> that touch <code>node/**</code>, on pull requests, weekly, and on demand. Runners are GitHub-hosted <code>ubuntu-24.04</code> (amd64) and <code>ubuntu-24.04-arm</code> (arm64).</p>
+<table>
+<tr><th>Job</th><th>What it proves</th></tr>
+<tr><td><code>install</code></td><td><code>install.sh</code> builds strfry from source at the pinned commit and installs it. The built binary is cached by architecture, strfry commit and the hash of <code>install.sh</code> and <code>deps-debian.sh</code>, so the full source build reruns whenever any of those change, every week (schedule), and on demand (<code>rebuild</code> input). Also builds the event generator.</td></tr>
+<tr><td><code>unit</code></td><td>Unit tests on Python 3.8 (Ubuntu 22.04), 3.10, 3.13, 3.14, and the system Python on amd64 and arm64.</td></tr>
+<tr><td><code>conformance</code></td><td>Full <code>conformance.sh</code> on both architectures, with nak downloaded and SHA-256 checked by <code>install.sh</code>.</td></tr>
+<tr><td><code>scale</code></td><td><code>scale.sh</code> with 10,000 and 100,000 generated events on both architectures.</td></tr>
+<tr><td><code>systemd</code></td><td>The shipped user units under a lingering user manager: start, sync from a peer, SIGKILL of the relay and of the sync process (both restart), data intact after kill, <code>systemctl restart</code> and stop/start.</td></tr>
+<tr><td><code>clean-image</code></td><td>In clean containers (<code>ubuntu:24.04</code>, <code>ubuntu:22.04</code>, <code>debian:12</code>, <code>debian:13</code>, both architectures): only <code>deps-debian.sh</code>, then <code>install.sh</code> from source, then full conformance.</td></tr>
+<tr><td><code>constrained</code></td><td>Docker <code>--memory</code> (swap disabled) and <code>--cpus</code> limits: install from source at 1, 2 and 4 GiB, and operation (conformance plus a 10k scale test) at 256 and 512 MiB.</td></tr>
+</table>
+<h2 id="5-measured-results">5. Measured results</h2>
+<p>RESULTS_PLACEHOLDER</p>
+<h2 id="6-raspberry-pi">6. Raspberry Pi</h2>
+<p>RPI_PLACEHOLDER</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/TESTING.md">node/TESTING.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

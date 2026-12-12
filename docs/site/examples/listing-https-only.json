@@ -1,0 +1,46 @@
+{
+  "kind": 7864,
+  "content": "Package available only from a direct HTTPS download. Synthetic example.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "title",
+      "Example Tiny Model 1B (synthetic)"
+    ],
+    [
+      "publisher",
+      "Example Lab"
+    ],
+    [
+      "r",
+      "https://example.invalid/example-lab/tiny-model-1b"
+    ],
+    [
+      "revision",
+      "v1.0.0"
+    ],
+    [
+      "license",
+      "Apache-2.0"
+    ],
+    [
+      "license_url",
+      "https://example.invalid/example-lab/tiny-model-1b/LICENSE"
+    ],
+    [
+      "format",
+      "safetensors"
+    ],
+    [
+      "size",
+      "1049088"
+    ],
+    [
+      "download",
+      "https://example.invalid/downloads/tiny-model-1b.tar"
+    ]
+  ]
+}

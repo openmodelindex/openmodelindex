@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMI roadmap — pilot draft 0.2 - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <strong>Roadmap</strong></nav>
+</header>
+<main>
+<h1 id="omi-roadmap--pilot-draft-02">OMI roadmap — pilot draft 0.2</h1>
+<h2 id="0-architecture-research--completed-locally">0. Architecture research — completed locally</h2>
+<p>See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the CLAUDE reports. Existing software passed 27 local survival checks. Adopt Nostr NIP-01/77, NIP-35 where compatible, NIP-32, strfry/LMDB and transport-neutral package metadata. SCHEMA.md and OPERATOR-PROFILE.md are the revised implementation target, not yet validated. Preserve research and results.</p>
+<h2 id="1-next-deliverable-installable-private-pilot">1. Next deliverable: installable private pilot</h2>
+<p>Reuse experimental scripts and upstream tools. Keep implementation separate from research.</p>
+<ul><li>Pinned strfry build/install and minimal configuration; document upstream license and source obligations.</li><li>Strict OMI 0.2 validation and independent admission policy, using existing parsers/signature tools.</li><li>CLI for initialization, start/stop/status, peers, synchronization, signed fixture publication, local search and snapshot export/import. Wrap existing commands rather than reinventing them.</li><li>Recurring bidirectional sync with timeouts, bounded concurrency, backoff, jitter and partial-transfer diagnostics.</li><li>Verified, policy-filtered snapshots and offline restore; derived search is not authoritative.</li><li>Valid/invalid signed fixtures for both listing kinds and NIP-32 labels.</li><li>Reproducible Linux installation and optional container. No model weights, GPU, paid services, required accounts or public submissions.</li></ul>
+<p>Test the actual packaged node. Use isolated temporary paths and safe cleanup. Work in small commits.</p>
+<h2 id="2-conformance-and-survival--release-gate">2. Conformance and survival — release gate</h2>
+<p>Use separate data/config/key directories for A/B/C with topology A–B–C. Verify exact ID-set convergence, partition/reconnect, old and same-second events, out-of-order corrections/labels, malformed IDs/signatures and locators, expiration and NIP-09 rejection, size limits, independent policies and idempotence. Destroy A; B/C continue. D joins knowing only C, recovers the index and contributes back. E restores a validated snapshot offline and reconciles later events. Test import policy bypass, corrupted snapshots, unsafe URLs, complete-set-or-error reconciliation, scheduler recovery, IPFS-only/v2-only listings, shared weights versus complete package equality and conflicting labels.</p>
+<p>Run locally first, then on separately administered Linux hosts over TLS. Measure 10k/100k records and ARM64/Pi-class resources when available. Report exact versions, commands, outcomes and untested cases. Test independent implementation interoperability; Khatru is not certified until silent truncation is resolved. A new relay implementation is unnecessary for the private pilot.</p>
+<h2 id="3-interoperability-and-metadata-imports">3. Interoperability and metadata imports</h2>
+<p>Resolve provisional kind 7864 and identifier conventions with upstream maintainers before public interoperability. Test NIP-35 client compatibility and pure-v2 behavior. Do not publish provisional events to unrelated relays. Confirm OpenFace/6529 data terms before bulk import. Prototype a small permitted metadata import with pinned provenance, license evidence and complete versus partial manifests. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.</p>
+<h2 id="4-public-discovery-and-deployment">4. Public discovery and deployment</h2>
+<p>After applicable gates: minimal read-only search UI, magnet/IPFS links, source/version/format/license evidence and separate verification indicators. No compulsory accounts or analytics. Publish installation docs, release checksums, optional peer addresses and snapshots. Review public listing policy, security, legal obligations and submission controls. Documentation at openmodelindex.org; independently branded node at piraitebay.com. Neither is required. Public deployment and spending require operator coordination.</p>
+<h2 id="5-later-only-if-justified">5. Later, only if justified</h2>
+<p>Optional NIP-66 peer hints, verification/availability agents, IPFS/torrent snapshot distribution, live router and a single-binary alternative. No blockchain, token, obligatory registry or new protocol without demonstrated need.</p>
+<h2 id="working-practice">Working practice</h2>
+<p>One repository, small commits, documented decisions and tests. Preserve experimental results. Make specification changes explicit. Success is independent recoverable nodes, not traffic to the founding node.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/ROADMAP.md">ROADMAP.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

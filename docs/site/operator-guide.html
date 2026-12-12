@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMI node operator guide - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <strong>Operator guide</strong> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="omi-node-operator-guide">OMI node operator guide</h1>
+<p>This is the complete guide to installing and running an Open Model Index node (pilot, profile draft 0.2). If you only want to try it quickly, start with <a href="quickstart.html">../QUICKSTART.md</a>. If you do not yet know what OMI is, read <a href="what-is-omi.html">what-is-omi.md</a> first.</p>
+<p>Every command shown here was run against the pilot node (<code>omi 0.2.0-pilot</code>) on macOS (arm64) while writing this guide. Output is abbreviated where marked.</p>
+<p>Contents:</p>
+<ol><li><a href="#1-what-you-are-installing">What you are installing</a></li><li><a href="#2-requirements">Requirements</a></li><li><a href="#3-install">Install</a></li><li><a href="#4-create-and-start-a-node">Create and start a node</a></li><li><a href="#5-the-node-directory">The node directory</a></li><li><a href="#6-configuration-reference">Configuration reference</a></li><li><a href="#7-peers-and-synchronization">Peers and synchronization</a></li><li><a href="#8-running-continuously">Running continuously</a></li><li><a href="#9-accepting-connections-from-other-hosts">Accepting connections from other hosts</a></li><li><a href="#10-publishing-records">Publishing records</a></li><li><a href="#11-searching-and-inspecting">Searching and inspecting</a></li><li><a href="#12-local-policy-and-removing-records">Local policy and removing records</a></li><li><a href="#13-backups-snapshots-and-recovery">Backups, snapshots and recovery</a></li><li><a href="#14-upgrading-and-uninstalling">Upgrading and uninstalling</a></li><li><a href="#15-command-reference">Command reference</a></li><li><a href="#16-testing-your-installation">Testing your installation</a></li><li><a href="#17-known-limits-of-the-pilot">Known limits of the pilot</a></li></ol>
+<hr>
+<h2 id="1-what-you-are-installing">1. What you are installing</h2>
+<p>A node is three programs and one folder of data:</p>
+<table>
+<tr><th>Part</th><th>What it does</th><th>Source and license</th></tr>
+<tr><td>strfry</td><td>Stores records in an embedded database (LMDB), serves them over WebSocket, synchronizes with peers (NIP-77)</td><td><a href="https://github.com/hoytech/strfry">hoytech/strfry</a>, pinned commit in <code>node/VERSIONS</code>, GPL-3.0, unmodified</td></tr>
+<tr><td>nak</td><td>Creates keys, signs records and checks signatures</td><td><a href="https://github.com/fiatjaf/nak">fiatjaf/nak</a>, pinned release, Unlicense</td></tr>
+<tr><td><code>omi</code></td><td>The command you use. Checks records against the OMI format and your local rules, schedules sync, makes snapshots, searches</td><td>this repository, MIT, Python 3.8+ standard library only</td></tr>
+<tr><td>node directory</td><td>Your settings, database, keys and logs</td><td><code>~/.omi</code> by default</td></tr>
+</table>
+<p>The node never downloads, stores, seeds or serves model files. It handles metadata only.</p>
+<p>The node does not need a domain, an account with anyone, a GPU, Docker, a database server or a public IP address. It needs one of those (a public address and a TLS certificate) only if you want other people's nodes to connect to yours.</p>
+<h2 id="2-requirements">2. Requirements</h2>
+<ul><li>Linux or macOS, 64-bit (amd64 or arm64). 32-bit systems are refused: strfry maps a 64 GiB database file. On a Raspberry Pi, use the 64-bit Raspberry Pi OS.</li><li>Python 3.8 or newer (<code>python3 --version</code>). On macOS, the first call to <code>python3</code> may ask to install the Xcode command line tools; accept it.</li><li>Disk: about 65 MB for the installed programs, plus about 280 MB for the strfry source and build files kept in <code>&lt;prefix&gt;/src</code> if you build from source (safe to delete after installing), plus the database: roughly 3 KB per record (measured: 32 MB for 10,000 records, 272 MB for 100,000).</li><li>Memory: small. The idle relay used about 25 MB resident memory in the walkthrough.</li><li>Only if you build strfry from source (the default): a C++ toolchain and the libraries below, and several minutes of build time.</li></ul>
+<p>Build tools for strfry:</p>
+<p>Debian, Ubuntu or Raspberry Pi OS (64-bit): the package list is kept in one script, also used by the Linux CI:</p>
+<pre><code>sh node/scripts/deps-debian.sh              # prints the apt-get command
+sudo sh node/scripts/deps-debian.sh --install</code></pre>
+<p>macOS with Homebrew:</p>
+<pre><code>brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl</code></pre>
+<p>Linux status: the installer and systemd units are written for Linux, and Linux is being tested in CI (see <a href="testing.html">../node/TESTING.md</a> when present). Check that file for the current tested distributions and any extra packages.</p>
+<h2 id="3-install">3. Install</h2>
+<p>You need the <code>node/</code> directory of this repository, either from a git checkout or a release tarball (<code>omi-node-&lt;version&gt;.tar.gz</code>, built by <code>node/scripts/package.sh</code>).</p>
+<p>From a checkout:</p>
+<pre><code>git clone https://github.com/openmodelindex/openmodelindex
+cd openmodelindex
+sh node/install.sh --link-dir ~/.local/bin</code></pre>
+<p>From a tarball:</p>
+<pre><code>tar xzf omi-node-0.2.0-pilot.tar.gz
+cd omi-node-0.2.0-pilot
+./install.sh --link-dir ~/.local/bin</code></pre>
+<p>What the installer does:</p>
+<ul><li>installs everything into one directory, <code>~/.local/omi</code> by default (<code>--prefix DIR</code> to change it). It refuses <code>/</code>, <code>/usr</code>, <code>/usr/local</code>, <code>/etc</code>, <code>/bin</code>, <code>/sbin</code> and your home directory itself;</li><li>clones strfry into <code>&lt;prefix&gt;/src/strfry</code>, checks out the pinned commit and builds it (log in <code>&lt;prefix&gt;/src/strfry-build.log</code>), then refuses the binary unless its version string matches the pinned commit. It needs <code>git</code>, <code>make</code> and <code>perl</code>;</li><li>downloads the pinned nak release from GitHub and refuses it unless its SHA-256 matches <code>node/VERSIONS</code>;</li><li>copies the <code>omi</code> command, the validator and the policy plugin, plus <code>README.md</code>, <code>VERSIONS</code>, <code>systemd/</code>, <code>fixtures/</code> and license notices into <code>&lt;prefix&gt;/share/omi</code>;</li><li>with <code>--link-dir DIR</code>, puts an <code>omi</code> symlink in <code>DIR</code>. Make sure <code>DIR</code> is on your <code>PATH</code>;</li><li>never uses <code>sudo</code>.</li></ul>
+<p>Installer options (from <code>sh node/install.sh --help</code>):</p>
+<table>
+<tr><th>Option</th><th>Meaning</th></tr>
+<tr><td><code>--prefix DIR</code></td><td>install directory (default <code>~/.local/omi</code>)</td></tr>
+<tr><td><code>--strfry-binary PATH</code></td><td>reuse an existing strfry built at the pinned commit; skips the build</td></tr>
+<tr><td><code>--nak-binary PATH</code></td><td>reuse an existing nak of the pinned version; skips the download</td></tr>
+<tr><td><code>--link-dir DIR</code></td><td>also symlink <code>omi</code> into <code>DIR</code></td></tr>
+<tr><td><code>--jobs N</code></td><td>parallel compile jobs for strfry; the default is chosen from CPUs and free memory (about 1 GiB per job). Use <code>--jobs 1</code> on machines with little memory</td></tr>
+</table>
+<p>Measured on an Apple M-series laptop (build dependencies already installed): about 2 seconds with both <code>--strfry-binary</code> and <code>--nak-binary</code>, and 50 seconds for a full install that clones and builds strfry and downloads nak. Expect several minutes on a small server or a Raspberry Pi, plus the time to install the build dependencies.</p>
+<p>Check the result:</p>
+<pre><code>omi --version          # prints: omi 0.2.0-pilot</code></pre>
+<p><code>omi doctor</code> checks the installation and a node together, so run it after <code>omi init</code> (next section). Run before a node exists, it reports <code>no node at ~/.omi; run omi init (or pass --home)</code>.</p>
+<h2 id="4-create-and-start-a-node">4. Create and start a node</h2>
+<pre><code>omi init --name my-node
+omi key new            # only if you will publish records
+omi start
+omi status
+omi doctor</code></pre>
+<p>Measured: each of these takes well under one second.</p>
+<p>Example output:</p>
+<pre><code>$ omi init --name my-node
+Initialized OMI node in /home/me/.omi (relay ws://127.0.0.1:7777)
+Next: `omi start`, then `omi peer add &lt;url&gt;` and `omi sync`.
+
+$ omi start
+relay started (pid 47148) on ws://127.0.0.1:7777
+
+$ omi status
+node:    /home/me/.omi
+relay:   ws://127.0.0.1:7777  running (pid 47148)
+events:  0
+author:  16bb3e6e...  (your public key)
+peers:   (none)
+
+$ omi doctor
+ok    strfry found  (/home/me/.local/omi/bin/strfry)
+ok    nak found  (/home/me/.local/omi/bin/nak)
+ok    historical events retained
+ok    policy plugin configured
+ok    bound to loopback  (127.0.0.1)
+ok    keys directory private  (0o700)
+ok    author key private
+ok    relay answers NIP-11  (nips [1, 11, 77])</code></pre>
+<p><code>omi init</code> options: <code>--name</code> (shown to peers in the relay information document), <code>--bind</code> (default <code>127.0.0.1</code>) and <code>--port</code> (default <code>7777</code>). <code>init</code> refuses to run in a directory that already holds a node or is not empty.</p>
+<h3 id="several-nodes-on-one-machine">Several nodes on one machine</h3>
+<p>Every command accepts <code>--home DIR</code> before the command name, or reads the <code>OMI_HOME</code> environment variable:</p>
+<pre><code>omi --home ~/omi-a init --name a --port 7777
+omi --home ~/omi-b init --name b --port 7778
+OMI_HOME=~/omi-b omi start</code></pre>
+<p>Give each node its own port. <code>--home</code> must come before the command (<code>omi --home DIR status</code>, not <code>omi status --home DIR</code>).</p>
+<p>Warning: if another program already listens on the port, the pilot's <code>omi start</code> can wrongly report "relay started" because it sees the other program answering. Check <code>logs/relay.log</code> for <code>unable to listen on port</code> and <code>omi status</code> for <code>stopped</code>. See <a href="troubleshooting.html">troubleshooting.md</a>.</p>
+<h2 id="5-the-node-directory">5. The node directory</h2>
+<pre><code>~/.omi/
+  omi.conf          your settings (edit this)
+  policy.conf       your admission policy (edit this)
+  peers.txt         peers to synchronize with, one URL per line
+  deny-ids.txt      records you removed; never re-admitted
+  strfry.conf       generated from omi.conf; do not edit
+  policy-plugin.sh  generated; do not edit
+  db/               the record database (LMDB)
+  keys/             author.key (secret, mode 600) and author.pub
+  logs/             relay.log, sync.log, rejected.log
+  state/            relay pid and per-peer sync state (peers.json)
+  snapshots/        exports made with `omi export`</code></pre>
+<p>The directory is created with mode 700 and <code>keys/</code> with mode 700. The generated files are rewritten by <code>omi config</code> and on every <code>omi start</code>, so edits to them are lost.</p>
+<h2 id="6-configuration-reference">6. Configuration reference</h2>
+<p><code>omi.conf</code> (created by <code>omi init</code>):</p>
+<table>
+<tr><th>Section and key</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>[node] name</code></td><td><code>omi-node</code></td><td>name in the relay information document (NIP-11)</td></tr>
+<tr><td><code>[node] bind</code></td><td><code>127.0.0.1</code></td><td>address the relay listens on. Keep loopback; use a reverse proxy for remote peers</td></tr>
+<tr><td><code>[node] port</code></td><td><code>7777</code></td><td>relay port</td></tr>
+<tr><td><code>[sync] interval</code></td><td><code>300</code></td><td>seconds between rounds in <code>omi sync --loop</code></td></tr>
+<tr><td><code>[sync] jitter</code></td><td><code>60</code></td><td>extra random seconds added to each interval</td></tr>
+<tr><td><code>[sync] timeout</code></td><td><code>300</code></td><td>hard limit for one sync attempt with one peer</td></tr>
+<tr><td><code>[sync] idle_timeout</code></td><td><code>60</code></td><td>abort a sync after this many seconds without activity</td></tr>
+<tr><td><code>[sync] concurrency</code></td><td><code>2</code></td><td>peers synchronized at the same time</td></tr>
+<tr><td><code>[sync] max_backoff</code></td><td><code>3600</code></td><td>upper bound in seconds for retry delay after failures</td></tr>
+<tr><td><code>[sync] max_passes</code></td><td><code>3</code></td><td>transfer passes per peer before unexplained differences count as <code>partial</code></td></tr>
+<tr><td><code>[limits] max_import_bytes</code></td><td><code>4294967296</code></td><td>largest snapshot <code>omi import</code> accepts (uncompressed bytes)</td></tr>
+<tr><td><code>[limits] max_import_events</code></td><td><code>5000000</code></td><td>most records <code>omi import</code> accepts</td></tr>
+</table>
+<p>After editing <code>[node]</code>, run <code>omi config</code> and restart (<code>omi stop &amp;&amp; omi start</code>). <code>[sync]</code> changes are read at the start of every round, including in <code>--loop</code> mode. <code>[limits]</code> apply to the next import.</p>
+<p>Fixed limits (from the profile, not configurable in <code>omi.conf</code>): records up to 64 KiB, at most 256 tags, tag values up to 4 KiB, titles and other short fields up to 256 bytes, descriptions up to 4 KiB, timestamps at most 900 seconds in the future and no lower bound (historical records are kept).</p>
+<p><code>policy.conf</code> is described in <a href="#12-local-policy-and-removing-records">section 12</a>.</p>
+<h2 id="7-peers-and-synchronization">7. Peers and synchronization</h2>
+<pre><code>omi peer add wss://omi.example.org
+omi peer list
+omi sync
+omi status</code></pre>
+<p>Example:</p>
+<pre><code>$ omi peer add ws://127.0.0.1:18700
+added peer ws://127.0.0.1:18700
+$ omi sync
+ws://127.0.0.1:18700                     complete have 0 need 3, added 3
+$ omi sync
+ws://127.0.0.1:18700                     complete have 0 need 0, added 0</code></pre>
+<p><code>have</code> is the number of records you had that the peer lacked, <code>need</code> the number the peer had that you lacked.</p>
+<p>Rules for peer URLs:</p>
+<ul><li><code>wss://</code> for any peer on another host. Plain <code>ws://</code> is accepted only for loopback (<code>127.0.0.1</code>, <code>::1</code>, <code>localhost</code>) unless you add <code>--insecure</code>, which exists for isolated test networks only.</li><li>No user name or password, query string or fragment in the URL.</li><li>You cannot add your own node as its own peer.</li></ul>
+<p>Every sync is two-way: you receive what the peer has and you lack, and the peer receives what you have and it lacks. Each side checks every record against the OMI format and its own policy, so a peer can never force a record onto your node.</p>
+<p>Each result is one of:</p>
+<table>
+<tr><th>Status</th><th>Meaning</th><th>Exit status</th></tr>
+<tr><td><code>complete</code></td><td>both sides now hold the same records</td><td>0</td></tr>
+<tr><td><code>complete-with-policy-differences</code></td><td>remaining differences are only records one side refused</td><td>0</td></tr>
+<tr><td><code>partial</code></td><td>records still differ for no recorded reason after <code>max_passes</code> attempts; retried later</td><td>2</td></tr>
+<tr><td><code>failed</code></td><td>could not connect, or the peer refused the sync; retried with backoff</td><td>2</td></tr>
+</table>
+<p><code>omi sync</code> exits 0 only if every peer ends <code>complete</code> or <code>complete-with-policy-differences</code>. Every result is appended to <code>logs/sync.log</code> as one JSON line, for example:</p>
+<pre><code>{&quot;added&quot;: 3, &quot;dups&quot;: 0, &quot;elapsed&quot;: 0.28, &quot;have&quot;: 0, &quot;need&quot;: 3, &quot;passes&quot;: 1, &quot;peer&quot;: &quot;ws://127.0.0.1:18700&quot;, &quot;rejected_by_peer&quot;: 0, &quot;rejected_here&quot;: 0, &quot;started&quot;: 1797052805, &quot;status&quot;: &quot;complete&quot;, &quot;still_different&quot;: 0}</code></pre>
+<p>Useful options:</p>
+<table>
+<tr><th>Command</th><th>Effect</th></tr>
+<tr><td><code>omi sync --peer URL</code></td><td>sync with one URL (it does not need to be in <code>peers.txt</code>; the result is still logged)</td></tr>
+<tr><td><code>omi sync --force</code></td><td>ignore backoff</td></tr>
+<tr><td><code>omi sync --json</code></td><td>print results as JSON</td></tr>
+<tr><td><code>omi sync --loop [--quiet]</code></td><td>run rounds forever, every <code>interval</code> plus random <code>jitter</code> seconds</td></tr>
+<tr><td><code>omi peer remove URL</code></td><td>remove a peer and its sync state</td></tr>
+</table>
+<p>After a failure a peer is retried with exponential backoff: the delay doubles from <code>interval</code> up to <code>max_backoff</code>, with random spread so nodes do not retry in lockstep. <code>omi sync</code> without <code>--force</code> prints <code>skipped (backing off until HH:MM:SS)</code> for such peers.</p>
+<p><code>omi sync</code> prints a warning if your own relay is not running: you can still pull, but peers cannot reach you.</p>
+<p>To join an existing network, see <a href="joining-a-network.html">joining-a-network.md</a>. To start a new one, see <a href="starting-an-independent-network.html">starting-an-independent-network.md</a>.</p>
+<h2 id="8-running-continuously">8. Running continuously</h2>
+<h3 id="linux-with-systemd-user-services">Linux with systemd (user services)</h3>
+<p>User units are installed in <code>&lt;prefix&gt;/share/omi/systemd/</code>:</p>
+<pre><code>mkdir -p ~/.config/systemd/user
+cp ~/.local/omi/share/omi/systemd/omi-*.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now omi-relay omi-sync
+loginctl enable-linger &quot;$USER&quot;     # keep running after you log out</code></pre>
+<p>The units assume the default prefix (<code>~/.local/omi</code>) and home (<code>~/.omi</code>). If you used others, edit both <code>ExecStart</code> lines before <code>daemon-reload</code>. <code>omi-relay</code> runs <code>omi start --foreground</code>; <code>omi-sync</code> runs <code>omi sync --loop --quiet</code> and requires the relay unit.</p>
+<p>Check them with <code>systemctl --user status omi-relay omi-sync</code> and <code>journalctl --user -u omi-sync</code>.</p>
+<p>For a server deployment with a reverse proxy and TLS, see <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">../DEPLOYMENT.md</a> and <a href="https://github.com/openmodelindex/openmodelindex/tree/main/deploy">../deploy/</a> (maintained separately; check that they exist in your copy).</p>
+<h3 id="macos-or-without-systemd">macOS or without systemd</h3>
+<p>Run the relay in the background with <code>omi start</code> and the sync loop in a terminal multiplexer or with your system's scheduler:</p>
+<pre><code>omi start
+nohup omi sync --loop --quiet &gt;/dev/null 2&gt;&amp;1 &amp;</code></pre>
+<p><code>omi start</code> does not restart the relay after a reboot or crash. A launchd agent or cron <code>@reboot</code> entry that runs <code>omi start</code> is enough for a personal node.</p>
+<h2 id="9-accepting-connections-from-other-hosts">9. Accepting connections from other hosts</h2>
+<p>Keep the relay bound to <code>127.0.0.1</code> and put a TLS reverse proxy (Caddy or nginx) in front of it. Give peers your <code>wss://</code> address. A minimal Caddy configuration:</p>
+<pre><code>omi.example.org {
+    reverse_proxy 127.0.0.1:7777
+}</code></pre>
+<p>Caddy obtains a certificate automatically and proxies WebSocket connections without extra configuration. You need a domain name pointing at the machine and ports 80 and 443 open. <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">../DEPLOYMENT.md</a> covers this in detail.</p>
+<p>What this exposes: anyone who can reach the address can read every record on your node and can try to upload records. Uploads still pass the OMI format check and your <code>policy.conf</code>. If you want to accept records only from yourself and chosen authors, set <code>allow_authors</code> (section 12). Read <a href="privacy-and-security.html">privacy-and-security.md</a> before you do this.</p>
+<p>Do not set <code>bind = 0.0.0.0</code> to skip the proxy. Peers on other hosts must use <code>wss://</code>, and <code>omi doctor</code> reports a non-loopback bind as a failure.</p>
+<h2 id="10-publishing-records">10. Publishing records</h2>
+<p>Short version:</p>
+<pre><code>omi key new
+omi validate --template my-listing.json
+omi publish my-listing.json --dry-run
+omi publish my-listing.json</code></pre>
+<p><code>publish</code> checks the template, signs it with <code>keys/author.key</code>, checks the signed record again, and stores it on your node. Peers receive it on their next sync. A file may hold one JSON template or many, one per line (JSON Lines).</p>
+<p>Publishing the same template twice creates two separate records, because each gets the current time. Put a fixed <code>created_at</code> in the template if you want re-publishing to be harmless (the second copy is then identical and stored once).</p>
+<p>The full guide, including how to write templates, labels, corrections and withdrawals, is <a href="submitting-records.html">submitting-records.md</a>. The format is in <a href="metadata-format.html">metadata-format.md</a>.</p>
+<p>Keys: <code>omi key new</code> creates a key with nak, <code>omi key import &lt; keyfile</code> imports an existing 64-hex secret key, <code>omi key show</code> prints your public key. Neither <code>new</code> nor <code>import</code> overwrites an existing key. The secret key goes to nak through its environment and standard input, never on a command line.</p>
+<h2 id="11-searching-and-inspecting">11. Searching and inspecting</h2>
+<pre><code>omi search llama 8b
+omi search --sha256 &lt;64-hex file digest&gt;
+omi search --author &lt;64-hex public key&gt;
+omi search tiny --limit 5 --json
+omi show &lt;event id or a prefix of at least 8 characters&gt;</code></pre>
+<p>Example:</p>
+<pre><code>$ omi search tiny
+28ecbe8bd749  [2003]  Example Tiny Model 1B (synthetic)  safetensors  license Apache-2.0  1.0 MB  by 16bb3e6e  2026-12-12
+    magnet:?xt=urn:btih:1111...&amp;xt=urn:btmh:1220...
+    label: withdrawn=confirmed by 16bb3e6e
+    label: security_warning=confirmed by e46cb9b8
+96fbc9c3ec44  [7864]  Example Tiny Model 1B (synthetic, IPFS package)  safetensors  license Apache-2.0  1.0 MB  by 16bb3e6e  2026-12-12
+    ipfs://bafybeidmhdaoh23qj4qswhxvofzf4ecdoiwktyoiu6yx2nwzz52kstapua
+2 result(s)</code></pre>
+<p>Search matches every word against the description and the first value of every tag, case-insensitively; title matches rank higher. It reads the whole database on each query, which is fine at pilot scale.</p>
+<p><code>omi show</code> prints the full record, the download locators built from its validated identifiers (magnet, <code>ipfs://</code>, HTTPS), every label about it, and listings that share a declared weight-file digest. It marks:</p>
+<ul><li>a <code>withdrawn</code> label not written by the listing's author as <code>(not by the listing author: no effect)</code>;</li><li>shared weight digests as <strong>related package</strong>, and identical complete file lists as <strong>matching declared package</strong>. Neither means the packages are verified equal; only a <code>package_equivalence</code> label from someone you trust says that;</li><li>a correction (<code>supersedes</code>) by a different author as ignored.</li></ul>
+<p>Note: <code>omi search</code> lists labels but does not apply these rules. A withdrawn or superseded listing still appears in search results; use <code>omi show</code> to see its status.</p>
+<p>Nothing is downloaded or fetched by search or show. All text from other people is printed with control and direction-changing characters escaped, so a record cannot alter your terminal.</p>
+<p>A web search interface is being developed separately in <code>node/web/</code> (<code>omi-web</code>). Check <a href="node-readme.html">../node/README.md</a> for its status in your copy.</p>
+<h2 id="12-local-policy-and-removing-records">12. Local policy and removing records</h2>
+<p>Every record, from every path (your own publishing, sync in either direction, snapshot import), passes two checks:</p>
+<ol><li>the OMI format check (not configurable; see <a href="metadata-format.html">metadata-format.md</a>);</li><li>your <code>policy.conf</code>:</li></ol>
+<pre><code>[policy]
+# If non-empty, only these authors (64-hex public keys, space separated) are accepted.
+allow_authors =
+# Authors never accepted by this node.
+block_authors =
+# Event ids this node&#x27;s operator removed; used by `omi remove`. One id per line.
+deny_ids_file = deny-ids.txt</code></pre>
+<p>Changes take effect on the next record, without a restart.</p>
+<p>To take one record off your node and keep it off:</p>
+<pre><code>omi remove &lt;full 64-hex event id&gt; --reason &quot;why&quot;</code></pre>
+<p>This deletes it from your database and adds it to <code>deny-ids.txt</code>. Your peers keep their copies; on the next sync the record is offered again and refused, and the sync result is <code>complete-with-policy-differences</code>. Nothing is published, and no other node is affected.</p>
+<p>Every refused record is logged with its reason in <code>logs/rejected.log</code>, one JSON line each (rotated at 1 MiB):</p>
+<pre><code>{&quot;t&quot;: 1797052852, &quot;id&quot;: &quot;7ac73dde...&quot;, &quot;kind&quot;: 1985, &quot;pubkey&quot;: &quot;e46cb9b8...&quot;, &quot;source&quot;: &quot;Sync&quot;, &quot;reason&quot;: &quot;blocked: event removed by this node&#x27;s operator&quot;}</code></pre>
+<p>If you later remove an author from <code>block_authors</code> or an id from <code>deny-ids.txt</code>, their records come back on the next sync with any peer that still has them.</p>
+<p>How to decide what to accept and show is a policy question. A draft public listing policy is in <a href="listing-policy.html">listing-policy.md</a>.</p>
+<h2 id="13-backups-snapshots-and-recovery">13. Backups, snapshots and recovery</h2>
+<pre><code>omi export --gzip                       # into ~/.omi/snapshots/
+omi export --gzip --out /backup/omi     # anywhere else</code></pre>
+<p>Example:</p>
+<pre><code>exported 7 events
+snapshot: .../omi-snapshot-20261212T052050Z.jsonl.gz
+manifest: .../omi-snapshot-20261212T052050Z.manifest.json</code></pre>
+<p>A snapshot is plain JSON Lines, one signed record per line, exactly as received. The manifest records the format, profile, record count, byte size and SHA-256 of the uncompressed data:</p>
+<pre><code>{
+ &quot;format&quot;: &quot;omi-snapshot-0.2&quot;,
+ &quot;profile&quot;: &quot;omi-v0.2&quot;,
+ &quot;events&quot;: 7,
+ &quot;bytes&quot;: 6725,
+ &quot;sha256&quot;: &quot;dad902dd68f3e9c4fb7d716f09c4c397f70f1bc0ccd622558f1ff6b07c18bef9&quot;,
+ &quot;file&quot;: &quot;omi-snapshot-20261212T052050Z.jsonl&quot;,
+ &quot;created_at&quot;: 1797052850,
+ &quot;compressed&quot;: {&quot;file&quot;: &quot;omi-snapshot-20261212T052050Z.jsonl.gz&quot;, &quot;encoding&quot;: &quot;gzip&quot;}
+}</code></pre>
+<p>Snapshots contain no keys, logs, settings or local paths. They can be shared publicly (they contain only records that are public anyway) over any channel: HTTPS, BitTorrent, IPFS, a USB stick.</p>
+<p>Restore on the same or a new machine:</p>
+<pre><code>omi init &amp;&amp; omi start
+omi import omi-snapshot-&lt;time&gt;.jsonl.gz --manifest omi-snapshot-&lt;time&gt;.manifest.json
+omi peer add wss://... &amp;&amp; omi sync</code></pre>
+<p>Example:</p>
+<pre><code>manifest verified: 7 events, 6725 bytes, sha256 dad902dd68f3e9c4
+lines read: 7, invalid before upload: 0, uploaded: 7, accepted (new or already present): 7, rejected by policy: 0
+import complete</code></pre>
+<p><code>import</code> needs the relay running, because every record goes through the same checks as synced records (strict JSON, format, signature, your policy). It refuses a snapshot that does not match its manifest. Without <code>--manifest</code> it still checks every record, but cannot tell whether the file was truncated. Importing the same snapshot twice is harmless. Exit status 2 means some lines were refused; they are listed.</p>
+<p>Back up <code>keys/author.key</code> separately and privately if you publish. It is never included in snapshots. If you lose it, you can no longer publish corrections or withdrawals as the same author.</p>
+<p>The <code>db/</code> directory can be copied while the relay is stopped, but only to the same strfry version and platform. Snapshots are the portable backup.</p>
+<p>Measured restore speed: about 800 records per second (125 seconds for 100,000), limited by the per-record policy check. Bootstrapping an empty node with <code>omi sync</code> is about twice as fast. See <a href="pilot-notes.html">../node/PILOT-NOTES.md</a> section 12.</p>
+<h2 id="14-upgrading-and-uninstalling">14. Upgrading and uninstalling</h2>
+<p>Upgrade: get the new <code>node/</code> directory and run <code>install.sh</code> again with the same <code>--prefix</code>. It replaces the programs and leaves node directories alone. If <code>VERSIONS</code> changed the strfry commit, the installer rebuilds strfry; take a snapshot first (<code>omi export</code>) in case the new strfry cannot read the old database, then restart the relay. After upgrading, run <code>omi config</code>, restart, and run <code>omi doctor</code>.</p>
+<p>Uninstall: stop every node (<code>omi stop</code>), remove the prefix directory (<code>~/.local/omi</code>) and the <code>omi</code> symlink. Node directories (<code>~/.omi</code>) are separate; delete them only if you no longer want the data and keys.</p>
+<h2 id="15-command-reference">15. Command reference</h2>
+<p>Global options come before the command: <code>omi [--home DIR] [--version] COMMAND ...</code>.</p>
+<table>
+<tr><th>Command</th><th>Purpose</th></tr>
+<tr><td><code>init [--name N] [--bind ADDR] [--port P]</code></td><td>create a node directory</td></tr>
+<tr><td><code>config</code></td><td>regenerate <code>strfry.conf</code> from <code>omi.conf</code></td></tr>
+<tr><td><code>key new</code> / <code>key import</code> / <code>key show</code></td><td>create, import (hex on stdin) or show the author key</td></tr>
+<tr><td><code>start [--foreground]</code> / <code>stop</code></td><td>start or stop the relay</td></tr>
+<tr><td><code>status [--json]</code></td><td>relay, record count, author and last sync result per peer</td></tr>
+<tr><td><code>peer add URL [--insecure]</code> / <code>peer remove URL</code> / <code>peer list</code></td><td>manage peers</td></tr>
+<tr><td><code>sync [--peer URL] [--force] [--loop] [--quiet] [--json]</code></td><td>two-way sync</td></tr>
+<tr><td><code>publish FILE [--dry-run]</code></td><td>sign templates and store them (<code>-</code> reads stdin)</td></tr>
+<tr><td><code>validate FILE [--template] [-v]</code></td><td>check records or templates; needs no node</td></tr>
+<tr><td><code>search [TERMS...] [--sha256 H] [--author PK] [--limit N] [--json]</code></td><td>search local listings</td></tr>
+<tr><td><code>show ID</code></td><td>one record with locators, labels and related listings</td></tr>
+<tr><td><code>export [--out DIR] [--gzip]</code></td><td>write a snapshot and manifest</td></tr>
+<tr><td><code>import FILE [--manifest M]</code></td><td>verify and import a snapshot through normal admission</td></tr>
+<tr><td><code>remove ID [--reason TEXT]</code></td><td>remove a record locally and never re-admit it</td></tr>
+<tr><td><code>doctor</code></td><td>check installation and configuration</td></tr>
+</table>
+<p>Exit status: 0 success, 1 error (message on stderr starting with <code>omi:</code>), 2 partial outcome (some records invalid or refused, or a peer not complete).</p>
+<p>Environment: <code>OMI_HOME</code> (node directory), <code>OMI_STRFRY</code> and <code>OMI_NAK</code> (use these tool paths instead of the installed ones).</p>
+<h2 id="16-testing-your-installation">16. Testing your installation</h2>
+<p>From a checkout:</p>
+<pre><code>cd node
+python3 -m unittest discover -s tests -p &#x27;test_*.py&#x27;
+STRFRY_BINARY=~/.local/omi/bin/strfry NAK_BINARY=~/.local/omi/bin/nak bash tests/conformance.sh</code></pre>
+<p>The unit tests check the validator against signed fixtures in a few seconds. The conformance suite builds the release tarball, installs it in a temporary directory, runs several nodes on loopback ports (<code>BASE_PORT</code>, default 17700) and checks synchronization, policy, removal, recovery and snapshots. It removes only the directory it created. Details: <a href="testing.html">../node/TESTING.md</a> when present, and <code>node/tests/last-conformance-run.txt</code> for the latest recorded result.</p>
+<h2 id="17-known-limits-of-the-pilot">17. Known limits of the pilot</h2>
+<ul><li>Tested on macOS (arm64). Linux is being tested in CI; independent hosts over the internet with TLS have not been tested yet.</li><li>No public relay, website or discovery service. Peers are configured by hand.</li><li>strfry's relay log records client IP addresses. See <a href="privacy-and-security.html">privacy-and-security.md</a>.</li><li>Kind 7864 and the <code>btmh:</code>, <code>ipfs:</code> and <code>sha256:</code> identifier prefixes are provisional. Do not send OMI records to unrelated public Nostr relays.</li><li>Specification issues found while building the node are in <a href="pilot-notes.html">../node/PILOT-NOTES.md</a>.</li><li>Problems with these instructions are listed in <a href="review-findings.html">review-findings.md</a>.</li></ul>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/operator-guide.md">docs/operator-guide.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

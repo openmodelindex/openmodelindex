@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMI operator profile — pilot draft 0.2 - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <strong>Operator profile</strong> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="omi-operator-profile--pilot-draft-02">OMI operator profile — pilot draft 0.2</h1>
+<p>This is implementation-independent. The reference package uses unmodified strfry, pinned at the tested commit e96f967323b5a8ce375e0f3417d17722d8e15402 until an explicitly tested upgrade. Do not advertise compatibility until the conformance suite passes.</p>
+<table>
+<tr><th>Requirement</th><th>Reference implementation approach</th></tr>
+<tr><td>Retain valid historical events</td><td>Override strfry's default three-year age rejection; test 2015 and older fixtures. Document effective limits; no routine age-based expiry.</td></tr>
+<tr><td>Bounded future skew</td><td>900 seconds initially; report rejection.</td></tr>
+<tr><td>Persistent regular events only</td><td>Accept the SCHEMA.md kinds and marker; reject kind 5, expiration tags, unrelated and ephemeral events.</td></tr>
+<tr><td>Complete reconciliation</td><td>Serve the entire matching set or fail explicitly. Test over query limits, with same-second timestamps, and with more than 100k events.</td></tr>
+<tr><td>Safe ingestion</td><td>Apply signature, schema and local-policy checks to every path. Native strfry import bypasses its policy plugin; never directly import untrusted files.</td></tr>
+<tr><td>Bounded resource use</td><td>Configure event and connection limits, sync timeout/concurrency, backoff/jitter, disk monitoring and snapshot size/decompression limits.</td></tr>
+<tr><td>Independent policies</td><td>Local author allow/blocklists and listing decisions; no remote deletion or mandatory trust authority.</td></tr>
+<tr><td>Safe network configuration</td><td>Explicit peers; WSS/TLS for external peers; loopback by default; no automatic untrusted URL fetching.</td></tr>
+<tr><td>Portable state</td><td>Export original JSONL events with manifest; restore offline and reconcile; no private keys or logs in exports.</td></tr>
+<tr><td>Privacy</td><td>No required search identity, analytics or third-party assets. Minimize logs and protect secrets.</td></tr>
+</table>
+<h2 id="packaging">Packaging</h2>
+<p>Start with the smallest practical reproducible package: strfry + its configuration, OMI validator/policy, sync scheduler, CLI and snapshot tools. Use upstream binaries or reproducible pinned builds; preserve upstream licensing and source obligations (strfry GPL-3.0, OMI MIT). Prefer existing tools and OS scheduling over new services. Docker is optional, not a requirement. Use separate directories for data/configuration, secure permissions and documented upgrade/backup procedures. No default shared signing keys. Do not publish test private keys as production credentials.</p>
+<h2 id="conformance-gates">Conformance gates</h2>
+<p>Run automated tests against each supported implementation, including all ingestion paths, malformed and oversized inputs, old and same-second events, NIP-09 and NIP-40 behavior, import policy bypass, full-set reconciliation versus truncation, policy divergence, missing/rejected event handling, partition recovery, independent-host survival and offline restore. Compare complete event ID sets, not counts or successful exit codes alone. Verify that test harnesses cannot silently truncate or delete arbitrary operator data; use isolated temporary directories and refuse unsafe cleanup paths. Tests must exercise actual scheduler and installation package, not only manual relay commands.</p>
+<p>Khatru's observed silent truncation is a blocker for certifying that implementation. Raising its query limit alone is not a proof of completeness; require a complete-set guarantee or explicit failure and retest. Existing research establishes local feasibility, not conformance with this draft.</p>
+<h2 id="public-operation">Public operation</h2>
+<p>Before public launch: review licenses/data terms, public listing and reporting policy, legal obligations, spam/resource controls, parser and output safety, TLS and recovery. Public search is read-only; submission is separately controlled. Operators may decide what they accept, retain and expose. The index does not guarantee availability, model safety or publisher authenticity. No model files are hosted or downloaded by default.</p>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/OPERATOR-PROFILE.md">OPERATOR-PROFILE.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

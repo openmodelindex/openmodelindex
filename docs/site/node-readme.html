@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMI pilot node - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="omi-pilot-node">OMI pilot node</h1>
+<p>The installable node for the Open Model Index private pilot (profile draft 0.2). A node stores OMI listings and labels, checks every incoming record against the OMI 0.2 profile and your own local policy, and synchronizes with the peers you choose. It handles metadata only: nothing here downloads, seeds or serves model files.</p>
+<p>Status: private pilot. Do not run it as a public service yet.</p>
+<p>This page is the short reference. The complete guide is <a href="operator-guide.html">docs/operator-guide.md</a> (online: https://github.com/openmodelindex/openmodelindex/blob/main/docs/operator-guide.md). New to OMI? Start with <a href="quickstart.html">QUICKSTART.md</a>.</p>
+<table>
+<tr><th>Component</th><th>Role</th><th>Version</th><th>License</th></tr>
+<tr><td><a href="https://github.com/hoytech/strfry">strfry</a></td><td>relay, storage (LMDB), NIP-77 sync</td><td>pinned commit in <code>VERSIONS</code></td><td>GPL-3.0, unmodified</td></tr>
+<tr><td><a href="https://github.com/fiatjaf/nak">nak</a></td><td>keys, signing, signature checks</td><td>pinned release, SHA-256 checked</td><td>Unlicense</td></tr>
+<tr><td><code>omi</code> (this directory)</td><td>validation, policy, sync scheduling, snapshots, CLI</td><td>0.2.0-pilot</td><td>MIT (repository <code>LICENSE</code>)</td></tr>
+</table>
+<p><code>omi</code> needs Python 3.8 or newer and its standard library only.</p>
+<h2 id="install">Install</h2>
+<p>Build tools for strfry (skip if you reuse a strfry binary):</p>
+<pre><code># Debian, Ubuntu, Raspberry Pi OS 64-bit: prints the apt-get command (--install runs it)
+sh scripts/deps-debian.sh
+# macOS (Homebrew)
+brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl</code></pre>
+<p>From a checkout: <code>sh node/install.sh --link-dir ~/.local/bin</code>. From a release tarball: <code>tar xzf omi-node-0.2.0-pilot.tar.gz &amp;&amp; cd omi-node-0.2.0-pilot &amp;&amp; ./install.sh --link-dir ~/.local/bin</code>.</p>
+<p>Installs into <code>~/.local/omi</code> (<code>--prefix DIR</code> to change), builds strfry (<code>--jobs N</code> to limit parallel compile jobs on small machines) at the pinned commit (50 seconds on a fast laptop, several minutes elsewhere), downloads nak and checks its SHA-256, never uses <code>sudo</code>. Reuse existing pinned binaries with <code>--strfry-binary PATH</code> and <code>--nak-binary PATH</code> (install then takes about 2 seconds). <code>omi --version</code> should print <code>omi 0.2.0-pilot</code>.</p>
+<h2 id="use">Use</h2>
+<pre><code>omi init --name my-node        # creates ~/.omi; --home DIR or OMI_HOME for another place
+omi key new                    # signing key, only needed to publish
+omi start
+omi doctor                     # checks installation and node; needs `omi init` first
+omi status
+
+omi peer add wss://omi.example.org
+omi sync                       # one two-way round with every peer
+
+omi validate --template examples/listing-torrent.json   # works without a node
+omi publish examples/listing-torrent.json --dry-run
+omi publish examples/listing-torrent.json
+
+omi search tiny
+omi show &lt;id or 8+ character prefix&gt;
+
+omi export --gzip
+omi import &lt;snapshot&gt; --manifest &lt;manifest&gt;
+omi remove &lt;full id&gt; --reason &quot;why&quot;
+omi stop</code></pre>
+<p><code>--home DIR</code> goes before the command: <code>omi --home DIR status</code>.</p>
+<p>The <code>examples/</code> paths are relative to this <code>node/</code> directory. More validated examples are in <code>../docs/examples/</code>.</p>
+<h2 id="node-directory">Node directory</h2>
+<pre><code>~/.omi/
+  omi.conf          settings (edit, then `omi config` and restart)
+  policy.conf       allow_authors, block_authors, deny_ids_file (applies immediately)
+  peers.txt         peer URLs
+  deny-ids.txt      records removed with `omi remove`; never re-admitted
+  strfry.conf, policy-plugin.sh   generated; do not edit
+  db/               the database (LMDB)
+  keys/             author.key (secret, mode 600), author.pub
+  logs/             relay.log (includes client IPs), sync.log, rejected.log
+  state/            relay pid, per-peer sync state
+  snapshots/        exports</code></pre>
+<p>The relay listens on <code>127.0.0.1:7777</code>. For peers on other hosts, keep it there and put a TLS reverse proxy in front; peers must use <code>wss://</code>. Plain <code>ws://</code> is accepted only for loopback unless you pass <code>omi peer add --insecure</code> (isolated test networks only).</p>
+<h2 id="sync-results">Sync results</h2>
+<table>
+<tr><th>Status</th><th>Meaning</th></tr>
+<tr><td><code>complete</code></td><td>both sides hold the same records</td></tr>
+<tr><td><code>complete-with-policy-differences</code></td><td>remaining differences are records one side refused</td></tr>
+<tr><td><code>partial</code></td><td>records still differ after <code>max_passes</code> attempts; retried later</td></tr>
+<tr><td><code>failed</code></td><td>could not connect or the peer refused; retried with backoff</td></tr>
+</table>
+<p><code>omi sync</code> exits 0 only if every peer is <code>complete</code> or <code>complete-with-policy-differences</code>, otherwise 2. Results are appended to <code>logs/sync.log</code>. <code>omi sync --loop</code> runs every <code>interval</code> plus random <code>jitter</code> seconds (<code>[sync]</code> in <code>omi.conf</code>). systemd user units are in <code>&lt;prefix&gt;/share/omi/systemd/</code>.</p>
+<h2 id="snapshots">Snapshots</h2>
+<p><code>omi export</code> writes the records as JSON Lines plus a manifest (format, profile, count, bytes, SHA-256). No keys, logs or paths. <code>omi import</code> checks the manifest and passes every record through the normal admission checks (format, signature, your policy); re-importing is harmless; exit status 2 means some lines were refused.</p>
+<h2 id="tests">Tests</h2>
+<pre><code>python3 -m unittest discover -s tests -p &#x27;test_*.py&#x27;
+STRFRY_BINARY=... NAK_BINARY=... bash tests/conformance.sh   # full suite on the installed package</code></pre>
+<p>See <a href="testing.html">TESTING.md</a> and <code>tests/last-conformance-run.txt</code>. <code>fixtures/generate.py</code> regenerates signed fixtures with public test-only keys that must never be used for real records.</p>
+<h2 id="more">More</h2>
+<ul><li>Troubleshooting: <a href="troubleshooting.html">docs/troubleshooting.md</a></li><li>Writing records: <a href="submitting-records.html">docs/submitting-records.md</a>, <a href="metadata-format.html">docs/metadata-format.md</a></li><li>Privacy and logs: <a href="privacy-and-security.html">docs/privacy-and-security.md</a></li><li>Specification issues found while building the node: <a href="pilot-notes.html">PILOT-NOTES.md</a></li><li>Known limits: tested on macOS arm64 so far; no public relay or discovery service; peers are configured by hand; strfry's relay log records client IP addresses.</li></ul>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/README.md">node/README.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

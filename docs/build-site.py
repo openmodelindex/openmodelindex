@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Build the static OMI documentation site in docs/site/ from the Markdown files.
+
+    python3 docs/build-site.py
+
+Python 3.8+ standard library only. No network, no third-party assets, no JavaScript.
+The output uses only relative links, so docs/site/ can be copied to any web host or
+opened directly from disk. The site is not needed to run a node.
+
+The Markdown converter handles only what these documents use: headings, paragraphs,
+lists, tables, fenced code, block quotes, inline code, bold and links.
+"""
+import html
+import os
+import re
+import shutil
+
+DOCS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(DOCS)
+OUT = os.path.join(DOCS, "site")
+REPO_URL = "https://github.com/openmodelindex/openmodelindex/blob/main/"
+TREE_URL = "https://github.com/openmodelindex/openmodelindex/tree/main/"
+
+# (source path relative to the repository root, output page, navigation label or None)
+PAGES = [
+    ("docs/README.md", "index.html", "Home"),
+    ("docs/what-is-omi.md", "what-is-omi.html", "What is OMI?"),
+    ("QUICKSTART.md", "quickstart.html", "Quickstart"),
+    ("docs/operator-guide.md", "operator-guide.html", "Operator guide"),
+    ("docs/troubleshooting.md", "troubleshooting.html", "Troubleshooting"),
+    ("docs/joining-a-network.md", "joining-a-network.html", "Joining a network"),
+    ("docs/starting-an-independent-network.md", "starting-an-independent-network.html", "Starting a network"),
+    ("docs/submitting-records.md", "submitting-records.html", "Submitting records"),
+    ("docs/metadata-format.md", "metadata-format.html", "Record format"),
+    ("docs/privacy-and-security.md", "privacy-and-security.html", "Privacy and security"),
+    ("docs/listing-policy.md", "listing-policy.html", "Listing policy (proposal)"),
+    ("DEPLOYMENT.md", "deployment.html", "Deployment"),
+    ("node/TESTING.md", "testing.html", "Testing"),
+    ("node/README.md", "node-readme.html", None),
+    ("README.md", "project-readme.html", None),
+    ("PROTOCOL.md", "protocol.html", "Protocol"),
+    ("SCHEMA.md", "schema.html", "Schema"),
+    ("OPERATOR-PROFILE.md", "operator-profile.html", "Operator profile"),
+    ("ROADMAP.md", "roadmap.html", "Roadmap"),
+    ("node/PILOT-NOTES.md", "pilot-notes.html", None),
+    ("docs/review-findings.md", "review-findings.html", None),
+]
+
+
+def present_pages():
+    return [p for p in PAGES if os.path.exists(os.path.join(ROOT, p[0]))]
+
+
+def slug(text):
+    s = re.sub(r"<[^>]+>", "", text).strip().lower()
+    s = re.sub(r"[^\w\- ]", "", s)
+    return s.replace(" ", "-")
+
+
+class Linker:
+    """Rewrite Markdown link targets: other pages become .html, docs/examples are copied,
+    anything else in the repository points to GitHub."""
+
+    def __init__(self, pages):
+        self.map = {os.path.normpath(src): out for src, out, _ in pages}
+
+    def __call__(self, src_file, target):
+        if re.match(r"^[a-z]+:", target) or target.startswith("#"):
+            return target
+        path, _, frag = target.partition("#")
+        full = os.path.normpath(os.path.join(os.path.dirname(src_file), path))
+        if full in self.map:
+            return self.map[full] + ("#" + frag if frag else "")
+        if full == "docs/examples" or full.startswith("docs/examples/"):
+            rest = full[len("docs/examples"):].lstrip("/")
+            return "examples/" + (rest or "index.html")
+        if full.startswith(".."):
+            return target
+        is_dir = target.endswith("/") or os.path.isdir(os.path.join(ROOT, full))
+        return (TREE_URL if is_dir else REPO_URL) + full + ("#" + frag if frag else "")
+
+
+def inline(text, src, link):
+    parts = re.split(r"(`[^`]*`)", text)
+    out = []
+    for p in parts:
+        if p.startswith("`") and p.endswith("`") and len(p) >= 2:
+            out.append("<code>%s</code>" % html.escape(p[1:-1]))
+            continue
+        p = html.escape(p, quote=False)
+        p = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", p)
+        p = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)",
+                   lambda m: '<a href="%s">%s</a>' % (html.escape(link(src, html.unescape(m.group(2)))), m.group(1)), p)
+        out.append(p)
+    s = "".join(out)
+    # links whose text is code: [`x`](y) was split above; join them back
+    s = re.sub(r"\[(<code>.*?</code>)\]\(([^)\s]+)\)",
+               lambda m: '<a href="%s">%s</a>' % (html.escape(link(src, html.unescape(m.group(2)))), m.group(1)), s)
+    return s
+
+
+def convert(md, src, link):
+    lines = md.split("\n")
+    out, i, title = [], 0, None
+    para = []
+
+    def flush():
+        if para:
+            out.append("<p>%s</p>" % inline(" ".join(l.strip() for l in para), src, link))
+            para.clear()
+
+    while i < len(lines):
+        line = lines[i]
+        s = line.strip()
+        if s.startswith("```"):
+            flush()
+            indent = len(line) - len(line.lstrip())
+            buf = []
+            i += 1
+            while i < len(lines) and not lines[i].strip().startswith("```"):
+                buf.append(lines[i][indent:] if lines[i][:indent].strip() == "" else lines[i])
+                i += 1
+            out.append("<pre><code>%s</code></pre>" % html.escape("\n".join(buf)))
+            i += 1
+            continue
+        m = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if m:
+            flush()
+            level, text = len(m.group(1)), m.group(2).strip()
+            rendered = inline(text, src, link)
+            if level == 1 and title is None:
+                title = re.sub(r"<[^>]+>", "", rendered)
+            out.append('<h%d id="%s">%s</h%d>' % (level, slug(rendered), rendered, level))
+            i += 1
+            continue
+        if s == "---":
+            flush()
+            out.append("<hr>")
+            i += 1
+            continue
+        if s.startswith("|"):
+            flush()
+            rows = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                rows.append(lines[i].strip())
+                i += 1
+            cells = [[c.strip() for c in re.split(r"(?<!\\)\|", r.strip("|"))] for r in rows]
+            body = [r for r in cells if not all(re.match(r"^:?-+:?$", c) for c in r if c)]
+            out.append("<table>")
+            for n, r in enumerate(body):
+                tag = "th" if n == 0 and len(cells) > 1 and all(re.match(r"^:?-+:?$", c) for c in cells[1] if c) else "td"
+                out.append("<tr>%s</tr>" % "".join("<%s>%s</%s>" % (tag, inline(c, src, link), tag) for c in r))
+            out.append("</table>")
+            continue
+        if s.startswith(">"):
+            flush()
+            buf = []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                buf.append(lines[i].strip()[1:].lstrip())
+                i += 1
+            inner, _ = convert("\n".join(buf), src, link)
+            out.append("<blockquote>%s</blockquote>" % inner)
+            continue
+        lm = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
+        if lm:
+            flush()
+            ordered = lm.group(2)[0].isdigit()
+            items = []
+            while i < len(lines):
+                cur = lines[i]
+                mm = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", cur)
+                if mm and len(mm.group(1)) <= len(lm.group(1)):
+                    items.append([mm.group(3)])
+                    i += 1
+                elif items and cur.strip() and cur.startswith("  ") and not cur.strip().startswith("```"):
+                    items[-1].append(cur.strip())
+                    i += 1
+                else:
+                    break
+            tag = "ol" if ordered else "ul"
+            out.append("<%s>%s</%s>" % (tag, "".join("<li>%s</li>" % inline(" ".join(it), src, link) for it in items), tag))
+            continue
+        if not s:
+            flush()
+            i += 1
+            continue
+        para.append(line)
+        i += 1
+    flush()
+    return "\n".join(out), title
+
+
+TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} - Open Model Index</title>
+<link rel="stylesheet" href="{prefix}style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="{prefix}index.html">Open Model Index</a> documentation</p>
+<nav>{nav}</nav>
+</header>
+<main>
+{body}
+</main>
+<footer>
+<p>Generated from <a href="{source_url}">{source}</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>
+"""
+
+
+def nav_html(pages, current, prefix=""):
+    items = []
+    for _, out, label in pages:
+        if not label:
+            continue
+        if out == current:
+            items.append("<strong>%s</strong>" % html.escape(label))
+        else:
+            items.append('<a href="%s%s">%s</a>' % (prefix, out, html.escape(label)))
+    return " | ".join(items)
+
+
+def build_examples(pages):
+    src = os.path.join(DOCS, "examples")
+    dst = os.path.join(OUT, "examples")
+    os.makedirs(dst, exist_ok=True)
+    names = sorted(n for n in os.listdir(src) if n.endswith(".json"))
+    for n in names:
+        shutil.copyfile(os.path.join(src, n), os.path.join(dst, n))
+    rows = "\n".join('<li><a href="%s">%s</a></li>' % (html.escape(n), html.escape(n)) for n in names)
+    body = ("<h1>Example templates</h1>\n<p>Unsigned OMI 0.2 templates. Every file passes "
+            "<code>omi validate --template</code>. Label and correction examples use the placeholder "
+            "target id <code>aaaa...aaaa</code>; replace it with a real listing id. See "
+            '<a href="../metadata-format.html">Record format</a>.</p>\n<ul>\n%s\n</ul>' % rows)
+    with open(os.path.join(dst, "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(TEMPLATE.format(title="Example templates", prefix="../", nav=nav_html(pages, None, "../"),
+                                 body=body, source="docs/examples/", source_url=TREE_URL + "docs/examples"))
+
+
+def main():
+    pages = present_pages()
+    link = Linker(pages)
+    os.makedirs(OUT, exist_ok=True)
+    for name in os.listdir(OUT):
+        if name.endswith(".html"):
+            os.remove(os.path.join(OUT, name))
+    for src, out, _ in pages:
+        with open(os.path.join(ROOT, src), encoding="utf-8") as fh:
+            body, title = convert(fh.read(), src, link)
+        page = TEMPLATE.format(title=html.escape(title or out), prefix="", nav=nav_html(pages, out),
+                               body=body, source=src, source_url=REPO_URL + src)
+        with open(os.path.join(OUT, out), "w", encoding="utf-8") as fh:
+            fh.write(page)
+    build_examples(pages)
+    print("wrote %d pages and examples to %s" % (len(pages), os.path.relpath(OUT, ROOT)))
+
+
+if __name__ == "__main__":
+    main()

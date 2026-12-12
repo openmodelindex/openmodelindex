@@ -15,8 +15,10 @@ throughout this page.
 
 | Symptom | Cause and fix |
 |---|---|
-| `install: ERROR: strfry build failed; install the build dependencies ...` | A library or tool is missing. Look at the end of `<prefix>/src/strfry-build.log` (default `~/.local/omi/src/strfry-build.log`); it names the missing header (for example `lmdb.h`, `secp256k1.h`, `flatbuffers`). Install the packages listed in [operator-guide.md section 2](operator-guide.md#2-requirements) and run the installer again. It reuses the existing clone. |
-| `install: ERROR: git is required` / `make is required` | Install git and make (`xcode-select --install` on macOS, `apt install git make` on Debian/Ubuntu). |
+| `install: ERROR: strfry build failed; install the build dependencies ...` | A library or tool is missing. Look at the end of `<prefix>/src/strfry-build.log` (default `~/.local/omi/src/strfry-build.log`); it names the missing header (for example `lmdb.h`, `secp256k1.h`, `flatbuffers`). Install the packages listed in [operator-guide.md section 2](operator-guide.md#2-requirements) and run the installer again. The installer prints the last 15 lines of the log when the build fails. It reuses the existing clone. |
+| build fails or the machine freezes while compiling on a small server or Raspberry Pi | Not enough memory for parallel compiles. Run the installer again with `--jobs 1`. |
+| `unsupported architecture armv7l` (or `i686`, ...) | The node needs a 64-bit OS. On a Raspberry Pi, install the 64-bit Raspberry Pi OS. |
+| `install: ERROR: git is required` / `make is required` / `perl is required` | Install them (`xcode-select --install` on macOS; `sh node/scripts/deps-debian.sh` on Debian/Ubuntu). |
 | `python3 (3.8 or newer) is required` | Install Python 3. On macOS, running `python3` once offers to install the command line tools. |
 | `install: ERROR: nak checksum mismatch` | The download was altered or incomplete. Do not work around it. Retry; if it persists, report it. |
 | `no pinned nak checksum for <os>/<arch>` | Your platform has no pinned nak build. Build nak yourself at the pinned version and pass `--nak-binary`. |
