@@ -83,7 +83,12 @@ GitHub-hosted `ubuntu-24.04` (amd64) and `ubuntu-24.04-arm` (arm64).
 | `clean-image` | In clean containers (`ubuntu:24.04`, `ubuntu:22.04`, `debian:12`, `debian:13`, both architectures): only `deps-debian.sh`, then `install.sh` from source, then full conformance. |
 | `constrained` | Docker `--memory` (swap disabled) and `--cpus` limits: install from source at 1 GiB (expected to be OOM-killed; the job checks that it is), 2 GiB and 4 GiB, and operation (conformance plus a 10k scale test) at 256 and 512 MiB. |
 | `integration` | Unit tests again with `OMI_STRFRY`/`OMI_NAK` set, so tests that need the real tools (web projection, importers) run instead of skipping, plus `node/tests/security` (relay failure and resource tests, bulk tests with generated events). |
-| `macos` | `macos-latest` runner: Homebrew list from `deps-macos.sh`, then full conformance with strfry built from source. |
+| `macos` | `macos-latest` runner: Homebrew list from `deps-macos.sh`, `install.sh` from source on a cache miss (cached like the Linux build), then full conformance. |
+
+To keep runs short, the clean-image jobs and the 1 GiB, arm64 2 GiB and 4 GiB limit builds run only
+when a build input changed (`install.sh`, `VERSIONS`, `deps-debian.sh`, `in-container.sh` or the
+workflow), weekly and on demand. Every run still has the cached-or-fresh `install` build per
+architecture, the 2 GiB / 1 CPU from-source build and the 256/512 MiB operation runs.
 
 ## 5. Measured results
 
@@ -168,6 +173,8 @@ scripts on GitHub's ephemeral runners, which are discarded after each job (see `
 The check step reads `/var/lib/omi` and Caddy's CA with `sudo`, because those directories are
 correctly private to the `omi` and `caddy` users; the first run failed only because the check
 ran `ls` as the unprivileged runner user.
+The `bootstrap` job passes the strfry binary cached by the Linux `install` job (`--strfry-binary`)
+when the cache has it, so it does not rebuild strfry; `bootstrap.sh` still installs all packages.
 
 - `bootstrap`: `deploy/bootstrap.sh` run twice as root on the runner (idempotency), service, user and
   hardening checks with `systemd-analyze security`, import and backup under the hardened units,

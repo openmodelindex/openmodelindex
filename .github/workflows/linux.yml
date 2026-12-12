@@ -33,6 +33,30 @@ env:
   REBUILD: ${{ github.event_name == 'schedule' || inputs.rebuild == true }}
 
 jobs:
+  # Extra from-source builds (clean images, most memory-limit builds) only run when something
+  # that affects the build changed, weekly, or on demand. Every run still builds from source once
+  # per architecture on a cache miss (install job) and once under 2 GiB / 1 CPU (limits job).
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          from="${BASE:-$BEFORE}"
+          if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed="$(git diff --name-only "$from" "$GITHUB_SHA" -- node/install.sh node/VERSIONS node/scripts/deps-debian.sh node/tests/ci/in-container.sh .github/workflows/linux.yml)"
+          echo "changed build inputs: ${changed:-none}"
+          if [ -n "$changed" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
+
   build:
     name: install (${{ matrix.arch }})
     strategy:
@@ -267,6 +291,8 @@ jobs:
 
   clean-image:
     name: clean ${{ matrix.image }} (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -297,7 +323,7 @@ jobs:
 
   constrained:
     name: limits ${{ matrix.memory }} ${{ matrix.cpus }}cpu ${{ matrix.mode }} ${{ matrix.image }} (${{ matrix.arch }})
-    needs: build
+    needs: [build, changes]
     strategy:
       fail-fast: false
       matrix:
@@ -306,29 +332,38 @@ jobs:
           # expect: oom marks a measurement that is expected to be killed for lack of memory; the job
           # then passes only if the build really was OOM-killed, so a change in behavior is noticed.
           - { arch: amd64, runner: ubuntu-24.04, mode: build, memory: 1g, cpus: "1", image: "ubuntu:24.04", expect: oom }
-          - { arch: amd64, runner: ubuntu-24.04, mode: build, memory: 2g, cpus: "1", image: "ubuntu:24.04", expect: ok }
+          - { arch: amd64, runner: ubuntu-24.04, mode: build, memory: 2g, cpus: "1", image: "ubuntu:24.04", expect: ok, always: true }
           - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 2g, cpus: "2", image: "debian:13", expect: ok }
           - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 4g, cpus: "4", image: "debian:13", expect: ok }
           # Operation with the strfry built on the host runner (same image, so the same shared libraries)
-          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 256m, cpus: "1", image: "ubuntu:24.04", expect: ok }
-          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04", expect: ok }
-          - { arch: amd64, runner: ubuntu-24.04, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04", expect: ok }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 256m, cpus: "1", image: "ubuntu:24.04", expect: ok, always: true }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04", expect: ok, always: true }
+          - { arch: amd64, runner: ubuntu-24.04, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04", expect: ok, always: true }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
+    env:
+      RUN_IT: ${{ needs.changes.outputs.build == 'true' || matrix.always == true }}
     steps:
+      - name: Skipped (build inputs unchanged; runs weekly, on demand, or when install.sh/VERSIONS/deps change)
+        if: env.RUN_IT != 'true'
+        run: echo "skipped"
       - uses: actions/checkout@v7
+        if: env.RUN_IT == 'true'
       - uses: actions/download-artifact@v8
+        if: env.RUN_IT == 'true'
         with:
           name: tools-${{ matrix.arch }}
           path: tools
       - name: Runtime libraries for the prebuilt strfry (same package list)
+        if: env.RUN_IT == 'true'
         run: sudo sh node/scripts/deps-debian.sh --install
       - name: Generate 10k events for the run mode
-        if: matrix.mode == 'run'
+        if: env.RUN_IT == 'true' && (matrix.mode == 'run')
         run: |
           chmod +x tools/*
           mkdir -p ev && GEN_EVENTS_BIN="$PWD/tools/gen-events" sh node/tests/ci/gen-events.sh 10000 ev/events.jsonl 11
       - name: Run under --memory=${{ matrix.memory }} --memory-swap=${{ matrix.memory }} --cpus=${{ matrix.cpus }}
+        if: env.RUN_IT == 'true'
         run: |
           set +e
           mkdir -p out
@@ -345,7 +380,7 @@ jobs:
             echo "expected an OOM-killed build, got something else"; exit 1
           fi
           exit $rc
-      - if: always()
+      - if: always() && env.RUN_IT == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: limits-${{ matrix.arch }}-${{ strategy.job-index }}
@@ -353,18 +388,43 @@ jobs:
           retention-days: 7
 
   macos:
-    name: macOS (Homebrew, from source)
+    name: macOS (Homebrew)
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Homebrew dependencies (node/scripts/deps-macos.sh)
         run: sh node/scripts/deps-macos.sh --install
-      - name: Full conformance, strfry built from source by install.sh
+      - name: Cache key
+        id: key
+        run: |
+          . node/VERSIONS
+          echo "key=strfry-macos-$(uname -m)-$(sw_vers -productVersion | cut -d. -f1)-$STRFRY_COMMIT-${{ hashFiles('node/install.sh', 'node/scripts/deps-macos.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore strfry build
+        id: cache
+        if: env.REBUILD != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: strfry-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: install.sh from source (cache miss only)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          start=$(date +%s)
+          sh node/install.sh --prefix "$RUNNER_TEMP/omi"
+          echo "### macOS install.sh from source: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p strfry-cache && cp "$RUNNER_TEMP/omi/bin/strfry" strfry-cache/strfry
+      - name: Save strfry build
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: strfry-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Full conformance (package install; nak downloaded and checksum-verified)
         run: |
           set +e
           start=$(date +%s)
-          BASE_PORT=17700 bash node/tests/conformance.sh | tee conformance.log
+          STRFRY_BINARY="$PWD/strfry-cache/strfry" BASE_PORT=17700 bash node/tests/conformance.sh | tee conformance.log
           rc=${PIPESTATUS[0]}
-          echo "### macOS $(sw_vers -productVersion) $(uname -m): $(grep '^== RESULT' conformance.log) in $(( $(date +%s) - start )) s including the strfry build" >> "$GITHUB_STEP_SUMMARY"
+          echo "### macOS $(sw_vers -productVersion) $(uname -m): $(grep '^== RESULT' conformance.log) in $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
           exit $rc

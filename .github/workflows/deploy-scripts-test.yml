@@ -39,12 +39,31 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0          # upgrade/rollback test needs an older commit
-      - name: bootstrap.sh as root (builds strfry from source, Caddy with tls internal)
+      # The from-source strfry build is tested once per architecture by the linux workflow's
+      # install job; reuse its cached binary here when it exists (same key as linux.yml).
+      - name: Cache key for the strfry build
+        id: key
+        run: |
+          . node/VERSIONS
+          echo "key=strfry-${{ matrix.arch }}-ubuntu24.04-$STRFRY_COMMIT-${{ hashFiles('node/install.sh', 'node/scripts/deps-debian.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore strfry build
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: strfry-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Make the cached strfry readable by the omi user
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: |
+          sudo install -D -m 0755 strfry-cache/strfry /usr/local/lib/omi-ci/strfry
+          echo "STRFRY_ARGS=--strfry-binary /usr/local/lib/omi-ci/strfry" >> "$GITHUB_ENV"
+      - name: bootstrap.sh as root (Caddy with tls internal; builds strfry only on a cache miss)
         run: |
           set +e
           start=$(date +%s)
+          echo "strfry: ${STRFRY_ARGS:-build from source (cache miss)}"
           sudo sh deploy/bootstrap.sh --domain omi-ci.localhost --name omi-ci --ref "$GITHUB_SHA" \
-            --repo "$GITHUB_WORKSPACE" --tls-internal --no-firewall 2>&1 | tee bootstrap.log
+            --repo "$GITHUB_WORKSPACE" --tls-internal --no-firewall ${STRFRY_ARGS:-} 2>&1 | tee bootstrap.log
           rc=${PIPESTATUS[0]}
           echo "### bootstrap.sh (${{ matrix.arch }}): exit $rc after $(( $(date +%s) - start )) s (exit 1 = warnings only, e.g. no peers)" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" -le 1 ] || exit 1
@@ -54,7 +73,7 @@ jobs:
           set +e
           start=$(date +%s)
           sudo sh deploy/bootstrap.sh --domain omi-ci.localhost --name omi-ci --ref "$GITHUB_SHA" \
-            --repo "$GITHUB_WORKSPACE" --tls-internal --no-firewall
+            --repo "$GITHUB_WORKSPACE" --tls-internal --no-firewall ${STRFRY_ARGS:-}
           rc=$?
           echo "### second bootstrap.sh run: exit $rc after $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" -le 1 ] || exit 1
@@ -87,12 +106,18 @@ jobs:
       - name: Root safety (links planted by the omi user are not followed by root)
         run: sudo sh deploy/test-root-safety.sh --domain omi-ci.localhost --name omi-ci --ref "$GITHUB_SHA" --repo "$GITHUB_WORKSPACE" --tls-internal
       - name: upgrade.sh to an older commit and --rollback (systemd)
+        timeout-minutes: 12
         run: |
           set -e
-          sudo sh deploy/upgrade.sh --repo "$GITHUB_WORKSPACE" --ref 5c3141a
+          # Each command is bounded so a hang shows up as a failure with diagnostics, not a stuck job.
+          diag() { echo "== diagnostics"; sudo systemctl status omi-relay omi-sync omi-web --no-pager || true
+                   sudo journalctl -u omi-relay -u omi-sync -u omi-web --no-pager -n 80 || true
+                   ps -ef | grep -E 'omi|strfry|systemctl' | grep -v grep || true; }
+          trap 'diag' ERR
+          sudo timeout 300 sh -x deploy/upgrade.sh --repo "$GITHUB_WORKSPACE" --ref 5c3141a
           sudo sh deploy/upgrade.sh --list
           systemctl is-active omi-relay
-          sudo sh deploy/upgrade.sh --rollback
+          sudo timeout 300 sh -x deploy/upgrade.sh --rollback
           sudo sh deploy/upgrade.sh --list
           grep "commit=$GITHUB_SHA" /opt/omi/current/RELEASE
           systemctl is-active omi-relay omi-sync
