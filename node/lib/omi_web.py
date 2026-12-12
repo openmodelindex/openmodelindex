@@ -43,7 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import omi_validate as V  # noqa: E402
 import omi_qr as QR  # noqa: E402
 
-VERSION = "0.2.0-pilot"
+VERSION = "0.2.1"
 LIB = os.path.dirname(os.path.realpath(__file__))
 
 MECH_V1, MECH_V2, MECH_IPFS, MECH_HTTPS = 1, 2, 4, 8
