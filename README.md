@@ -2,42 +2,46 @@
 
 **Open models need open distribution.**
 
-Open Model Index is an open protocol and reference implementation for discovering publicly redistributable AI models distributed through BitTorrent. It is an index, not a model host.
+Open Model Index is an open interoperability profile and reference node package for discovering publicly redistributable AI models. It is an index, not a model host.
 
-An OMI node maintains a local searchable catalog of signed model records and exchanges those records with other independent nodes. Users can browse or search any node and download files using an ordinary torrent client. Operators need not store the model files, and model publishers need not use any particular platform.
+Independent nodes maintain searchable catalogs of signed model metadata and exchange records with peers. Users can discover downloads through BitTorrent, IPFS and other supported distribution mechanisms. No node needs to store model weights, operate a torrent or IPFS client, or depend on any particular model publisher or archive.
 
 ## Design principles
 
-- **No central authority.** No master database, privileged signing key, mandatory registry, domain, or hosting provider.
-- **Independent nodes.** Anyone can run, fork, or reimplement a node without asking permission; every full node can read, publish and exchange records.
-- **Reuse before reinventing.** Adopt established open formats, protocols and libraries rather than creating alternatives without a demonstrated need.
-- **Low cost.** A node should be practical on modest hardware, with no paid API, GPU, model storage, blockchain or account system required.
-- **Portable by design.** Data and software must be independently exportable, importable and mirrorable. Search indexes are derived from portable records.
-- **Independent editorial decisions.** Nodes choose what they accept, relay and display. No operator can compel another operator to change its catalog.
-- **Verifiable provenance.** Distinguish the integrity of a download from the authenticity of its claimed origin, its license, its availability and its safety.
+- **No central authority.** No master database, privileged signing key, mandatory registry, domain or hosting provider.
+- **Independent nodes.** Anyone can run, fork or reimplement a node without permission. Every full node can contribute and exchange records.
+- **Reuse before reinventing.** OMI is a profile of existing open standards and a small operator package, not a new replication protocol. Write original code only where existing tools do not meet requirements.
+- **Low cost.** A node should be practical on modest hardware, without paid APIs, GPUs, model storage, blockchain or mandatory accounts.
+- **Portable by design.** Data and software must be independently exportable, importable and mirrorable. Search indexes are derived from portable signed records.
+- **Independent editorial decisions.** Each operator chooses what to accept, relay and display. No operator can compel another to change its catalog.
+- **Transport neutrality.** BitTorrent and IPFS are first-class distribution sources. No particular transport is required for a model to be discoverable.
+- **Verifiable provenance.** Separate file integrity, publisher authenticity, redistribution rights, observed availability and safety. Shared weight files do not establish identical packages.
 - **Respect redistribution rights.** The reference public index is intended for models with permission for redistribution. Open weights alone do not establish that permission.
-- **Privacy by default.** No required search accounts or analytics. BitTorrent is not anonymous; public records and network traffic have privacy implications.
+- **Privacy by default.** No required search accounts or analytics. Public events and peer-to-peer downloads have privacy implications.
 
 ## Architecture
 
-1. **Discovery:** a local database and searchable interface.
-2. **Replication:** immutable signed metadata events exchanged by independent peers.
-3. **Distribution:** existing BitTorrent swarms, separate from the index.
+1. Discovery: local search and an independently branded interface.
+2. Replication: Nostr NIP-01 signed events and NIP-77 reconciliation.
+3. Distribution: independent archives, BitTorrent swarms, IPFS providers and optional direct sources.
 
-Our initial technical proposal builds on Nostr's event format and set reconciliation, and standard BitTorrent magnet URIs. There is no requirement to use a social Nostr client, public relay service, cryptocurrency or payment system.
+The pilot uses existing strfry relay software with embedded LMDB, NIP-35 torrent listings, NIP-32 labels, and small OMI-specific validation and operator tools. A second compatible implementation is encouraged, not mandated. The protocol requires neither strfry nor a specific programming language.
 
-The index should be able to outlive the original developers, domains and organization. This is a design goal, not a guarantee: discovery depends on surviving nodes and reachable peers, and downloads depend on surviving copies of the files.
+The index should outlive the original developers, domains and organization. This is a design goal, not a guarantee: discovery depends on surviving nodes and reachable peers; downloads depend on surviving copies.
 
-## Project status
+## Status
 
-Early design draft, December 2026. No production protocol, deployed service or implementation yet. Technical choices are proposals until interoperability tests pass.
+December 2026: **implementation pilot, draft 0.2**. Independent research reports 27/27 local survival checks using existing relay software, including partition recovery, loss of the founding node, a new node joining and offline restoration. These tests were on one machine and exercised the earlier experimental schema. Public interoperability, safe packaging, the revised profile and distributed deployments are not yet validated. No production service is announced.
 
-- [PROTOCOL.md](PROTOCOL.md) — replication and recovery
-- [SCHEMA.md](SCHEMA.md) — portable model records and trust
-- [ROADMAP.md](ROADMAP.md) — implementation sequence and acceptance tests
-- [LICENSE](LICENSE) — MIT
+- [PROTOCOL.md](PROTOCOL.md) — interoperability, replication and recovery
+- [SCHEMA.md](SCHEMA.md) — pilot event and metadata profile
+- [OPERATOR-PROFILE.md](OPERATOR-PROFILE.md) — mandatory relay behavior and safety requirements
+- [ROADMAP.md](ROADMAP.md) — implementation phases and release gates
+- [Research](research/) — assessments, reproducible experiments and limitations
+- [LICENSE](LICENSE) — MIT for OMI's own code; upstream software retains its own licenses
 
-Project documentation: [openmodelindex.org](https://openmodelindex.org) (planned).
-An independently branded public node, [piraitebay.com](https://piraitebay.com), is planned. Neither domain is a protocol dependency or privileged authority.
+Documentation: [openmodelindex.org](https://openmodelindex.org) (planned).
+Independent public node: [piraitebay.com](https://piraitebay.com) (planned).
+Neither is a required protocol dependency or privileged authority.
 
-Contributions and independent implementations are welcome. Keep changes small, documented and testable. The protocol belongs to no particular node implementation.
+Contributions and independent implementations are welcome. Keep changes small, documented and testable.
