@@ -20,7 +20,10 @@ sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import omi_web as W  # noqa: E402
 from test_web import A, B, VER, T0, W1, W2, Base, mk, label  # noqa: E402
 
-CATALOG = os.path.join(REPO, "catalog", "initial", "listings.jsonl")
+# A copy ships with the node package (the release tarball has no catalog/); the repository copy is
+# the source and must stay identical (checked below when it is present).
+CATALOG = os.path.join(HERE, "fixtures", "web", "catalog-initial-listings.jsonl")
+REPO_CATALOG = os.path.join(REPO, "catalog", "initial", "listings.jsonl")
 PAIRS = {"hf/facebook/dinov2-small": "dinov2-small", "hf/qwen/qwen3-tts-12hz-1.7b-customvoice": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
          "hf/facebookai/roberta-base": "roberta-base", "hf/microsoft/vibevoice-1.5b": "VibeVoice-1.5B",
          "hf/google/vit-base-patch16-224": "vit-base-patch16-224"}
@@ -66,6 +69,11 @@ class RealCatalog(Base):
         super().setUp()
         self.evs = catalog_events()
         self.start(self.evs)
+
+    @unittest.skipUnless(os.path.exists(REPO_CATALOG), "repository catalog not present (installed package)")
+    def test_fixture_copy_matches_repository_catalog(self):
+        with open(CATALOG, "rb") as a, open(REPO_CATALOG, "rb") as b:
+            self.assertEqual(a.read(), b.read(), "copy catalog/initial/listings.jsonl to node/tests/fixtures/web/")
 
     def test_catalog_records_are_valid_and_record_level_api_unchanged(self):
         self.assertEqual(len(self.evs), 27)
