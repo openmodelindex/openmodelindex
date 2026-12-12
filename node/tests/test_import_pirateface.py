@@ -138,6 +138,15 @@ class Parsing(unittest.TestCase):
                                                  "Allow: /api/torrents\n")))
 
 
+class RobotsAgentMatch(unittest.TestCase):
+    def test_group_for_other_agent_whose_name_is_a_substring_does_not_apply(self):
+        # "import" and "omi" are substrings of our token; their groups are not ours.
+        rp = PF.Robots("User-agent: *\nDisallow: /api\n\nUser-agent: import\nAllow: /\n\nUser-agent: omi\nAllow: /\n")
+        self.assertFalse(PF.api_allowed(rp))
+        rp = PF.Robots("User-agent: *\nDisallow: /api\n\nUser-agent: OMI-Import-Archive\nAllow: /\n")
+        self.assertTrue(PF.api_allowed(rp))
+
+
 class RobotsRespected(Base):
     def test_recorded_robots_blocks_api(self):
         f, op = self.fetcher(allow=False)

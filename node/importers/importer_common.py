@@ -23,7 +23,11 @@ import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+# omi_validate: node/lib in the repository, <prefix>/lib/omi when installed (share/omi/importers).
+for _d in (os.path.join(HERE, "..", "lib"), os.path.join(HERE, "..", "..", "..", "lib", "omi")):
+    if os.path.isfile(os.path.join(_d, "omi_validate.py")):
+        sys.path.insert(0, _d)
+        break
 import omi_validate as V  # noqa: E402
 
 IMPORTER = "omi-import-archive"
@@ -106,6 +110,21 @@ def _write_atomic(path, data):
     os.replace(tmp, path)
 
 
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    max_redirections = 5
+
+    def __init__(self, fetcher):
+        self.fetcher = fetcher
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        why = V.check_https(newurl)
+        if not why and self.fetcher.redirect_guard is not None:
+            why = self.fetcher.redirect_guard(newurl)
+        if why:
+            raise ImportError_("refusing redirect from %s to %s: %s" % (req.full_url, newurl[:300], why))
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Fetcher:
     """HTTPS GET with a cache directory and a minimum interval per host.
 
@@ -131,7 +150,10 @@ class Fetcher:
         self.retries = retries
         self.refresh = refresh
         self.max_requests = max_requests
-        self._open = opener or urllib.request.urlopen
+        # Redirects are followed only to https URLs that pass the same checks as the first one,
+        # plus redirect_guard(url) -> reason or None (a source can set it, e.g. for robots.txt).
+        self.redirect_guard = None
+        self._open = opener or urllib.request.build_opener(_SafeRedirect(self)).open
         self._last = {}
         self.requests = 0
         self.cache_hits = 0

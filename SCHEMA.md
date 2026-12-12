@@ -1,4 +1,4 @@
-# OMI event profile — pilot draft 0.2
+# OMI event profile: pilot draft 0.2
 
 Status: selected for isolated implementation and conformance testing, not a public stable schema. Existing experiments used earlier markers/tag forms and need updated fixtures. All fields are untrusted signed claims.
 

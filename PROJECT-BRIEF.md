@@ -1,4 +1,4 @@
-# Open Model Index — founding brief and implementation priorities
+# Open Model Index: founding brief and implementation priorities
 
 Reconciled 2026-12-12 from the project owner's original brief, subsequent decisions, and the repository. This is a product-level continuity document for maintainers and coding agents, not a protocol specification or a claim that all requirements have been met. Follow the protocol/schema for technical details. Update this brief when the owner changes direction; do not treat experimental implementation choices as new product requirements.
 

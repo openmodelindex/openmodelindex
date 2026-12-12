@@ -532,7 +532,8 @@ class RelayIndex:
             key = import_key(ev)
             ident = content_identity(ev)
             info = {"id": ev["id"], "pubkey": ev.get("pubkey"), "created_at": ev.get("created_at", 0), "key": key,
-                    "identity": ident, "fileset": fileset_hash(ev), "locators": sorted(locator_keys(ev))}
+                    "identity": ident, "fileset": fileset_hash(ev), "locators": sorted(locator_keys(ev)),
+                    "base_model": V.tag_value(ev, "base_model")}
             self.listings[ev["id"]] = info
             if key:
                 self.by_key.setdefault(key, []).append(ev["id"])
@@ -733,8 +734,18 @@ class Ingest:
         self._run_locs = {}
 
         # Earlier batches first: publish what the relay does not hold yet.
+        # A batch that keeps failing must not stop discovery and review: report it, keep it staged,
+        # and publish nothing more in this run.
+        stuck = None
         if publish and refusal is None and self._batches():
-            self._publish_staged()
+            try:
+                self._publish_staged()
+            except PublishRefused:
+                raise
+            except IngestError as e:
+                stuck = "an earlier staged batch could not be published (%s); it stays staged and is " \
+                        "tried again next run" % e
+                sm["errors"].append(stuck)
             self._read_index()
 
         items = []
@@ -793,7 +804,7 @@ class Ingest:
                 if self._batches():
                     raise PublishRefused(refusal)
                 sm["warnings"].append(refusal)
-            elif self._batches():
+            elif self._batches() and not stuck:
                 self._publish_staged()
                 self._save_state()
         return EXIT_OK if not sm["errors"] else EXIT_FAIL
@@ -939,11 +950,40 @@ class Ingest:
                 quick.target, quick.rec = mine[0], rec
                 quick.labels = labels_for(mine[0]["id"], int(mine[0]["created_at"]), applicable_claims(rec.claims),
                                           self.index.labels | self._staged_labels, self.pubkey)
+        if quick is not None and quick.cls == "unchanged" and self.pubkey and not self.labels_only:
+            lin = self._lineage(src, rec, tmpl, info, ident, quick, full)
+            if lin is not False:
+                return lin
         if quick is not None:
             return quick
         if not full:
             return None
         return self._classify(src, rec, tmpl, info, ident)
+
+    def _lineage(self, src, rec, tmpl, info, ident, quick, full):
+        """This node's listing of a quantized package lacks the base model the upstream now states
+        (content_identity ignores base_model, so this is not a package change). Offer a corrected,
+        superseding listing for review; it is published only when the operator approves it.
+        Returns an Item, None (needs the upstream check: second pass) or False (nothing to do)."""
+        mine = sorted((t for t in quick.targets if t["pubkey"] == self.pubkey and not t.get("base_model")),
+                      key=lambda t: (-t["created_at"], t["id"]))
+        quantized = V.tag_value(tmpl, "quantization") or (V.tag_value(tmpl, "format") or "").lower() == "gguf"
+        checked = self.state.setdefault("lineage_checked", {})
+        if not mine or not quantized or checked.get(ident):
+            return False
+        if not full:
+            return None
+        base = V.tag_value(tmpl, "base_model")
+        if not base:
+            checked[ident] = int(time.time())
+            return False
+        target = mine[0]
+        dec = self.state["decisions"].get(rec.key)
+        reasons = [_r("lineage", "upstream states this package is quantized from %s; the listing on this node "
+                                 "(%s) does not say so. Approving publishes a corrected listing that supersedes it"
+                                 % (base[:200], target["id"][:16]))]
+        cls = "approved" if dec and dec.get("decision") == "approved" and dec.get("identity") == ident else "review"
+        return Item(src, rec.key, cls, reasons, rec=rec, tmpl=tmpl, info=info, identity=ident, prev=target)
 
     def _missing_labels(self, target_id, claims):
         have = self.index.labels | self._staged_labels

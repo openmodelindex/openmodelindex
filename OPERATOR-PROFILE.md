@@ -1,4 +1,4 @@
-# OMI operator profile — pilot draft 0.2
+# OMI operator profile: pilot draft 0.2
 
 This is implementation-independent. The reference package uses unmodified strfry, pinned at the tested commit e96f967323b5a8ce375e0f3417d17722d8e15402 until an explicitly tested upgrade. Do not advertise compatibility until the conformance suite passes.
 

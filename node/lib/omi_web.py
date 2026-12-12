@@ -1419,7 +1419,7 @@ class Pages:
 <div class="masthead"><a class="brand" href="/">{brand}</a> <span class="tagline">{tagline}</span></div>
 <nav aria-label="Main">{nav}</nav>
 <form class="searchbar" role="search" action="/search" method="get">
-<label for="q">Search listings</label>
+<label for="q">Search models</label>
 <input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="model, publisher, sha256, infohash, magnet, CID or record id">
 <button type="submit">Search</button>
 </form>

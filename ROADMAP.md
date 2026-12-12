@@ -1,6 +1,6 @@
 # OMI roadmap: draft 0.2
 
-## 0. Architecture research — completed locally
+## 0. Architecture research (completed locally)
 
 See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the research reports. Existing software passed 27 local survival checks. Adopt Nostr NIP-01/77, NIP-35 where compatible, NIP-32, strfry/LMDB and transport-neutral package metadata. SCHEMA.md and OPERATOR-PROFILE.md are the revised implementation target, not yet validated. Preserve research and results.
 
@@ -22,7 +22,7 @@ Reuse experimental scripts and upstream tools. Keep implementation separate from
 
 Test the actual packaged node. Use isolated temporary paths and safe cleanup. Work in small commits.
 
-## 2. Conformance and survival — release gate
+## 2. Conformance and survival (release gate)
 
 **Status 2026-12-12: passing locally and in Linux CI; multi-host part open.** The conformance suite
 (70 checks), the end-to-end integration test (30) and the three-host TLS topology test (43) pass on

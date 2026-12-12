@@ -349,6 +349,26 @@ class FetcherFresh(unittest.TestCase):
         self.assertEqual(len(op.calls), 1)
 
 
+class Redirects(unittest.TestCase):
+    """Redirects get the same checks as the first URL (https only), plus a source's guard."""
+
+    def setUp(self):
+        self.f = C.Fetcher(tempfile.mkdtemp(prefix="omi-redir-"))
+        self.h = C._SafeRedirect(self.f)
+        import urllib.request
+        self.req = urllib.request.Request("https://example.org/a")
+
+    def test_plain_http_target_refused(self):
+        with self.assertRaises(C.ImportError_):
+            self.h.redirect_request(self.req, None, 302, "Found", {}, "http://example.org/b")
+
+    def test_guard_refuses(self):
+        self.f.redirect_guard = lambda u: "disallowed" if "/api" in u else None
+        with self.assertRaises(C.ImportError_):
+            self.h.redirect_request(self.req, None, 302, "Found", {}, "https://example.org/api/x")
+        self.assertIsNotNone(self.h.redirect_request(self.req, None, 302, "Found", {}, "https://example.org/b"))
+
+
 class OpenFaceContent(unittest.TestCase):
     def catalog(self):
         data, meta = OF.fetch(C.Fetcher(CACHE, offline=True))

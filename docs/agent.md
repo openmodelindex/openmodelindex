@@ -65,7 +65,7 @@ a public IPv4 address, inbound TCP 80 and 443 allowed. Any provider works.
 
 Explain the options and let the user choose and pay; you do not create accounts.
 
-- **Hostinger VPS, one click.** The user opens
+- **Hostinger VPS, deploy link (not tested end to end).** The user opens
   `https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml`,
   picks a VPS plan and pays. Hostinger creates the server and starts the node on plain HTTP. Then,
   over SSH: find the project with `sudo docker compose ls` (Hostinger keeps it in its own folder;

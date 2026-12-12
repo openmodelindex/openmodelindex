@@ -17,7 +17,9 @@ There are three ways to set one up:
 
 ## 1. With a hosting provider
 
-### One click on Hostinger
+### Hostinger deploy link
+
+This link has not been tested end to end with a new Hostinger account.
 
 [Deploy on Hostinger](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml)
 creates a Hostinger VPS and starts a node on it from the public Compose file. The node then answers

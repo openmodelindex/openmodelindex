@@ -4,7 +4,7 @@ Pirate Face is a distribution source (an index of torrents of Hugging Face model
 a publisher. Titles are the upstream publisher/model id; Pirate Face is recorded only in the
 imported_from tag (archive "pirateface") and in the generated content.
 
-What Pirate Face offers, as checked on 2026-12-12 (catalog/PIRATEFACE.md has the details and URLs):
+What Pirate Face offers, as checked on 2026-12-12 (catalog/LICENSING.md has the details and URLs):
 
 - No supported bulk enumeration. There is no catalog dump; the sitemap lists site pages only; the
   RSS feed (/api/feeds/new-torrents.xml) holds the 50 newest torrents with at most one seeder. So
@@ -15,9 +15,9 @@ What Pirate Face offers, as checked on 2026-12-12 (catalog/PIRATEFACE.md has the
   sha256 but no sizes, quants, infohash, magnet; for accept-first licenses magnet is null and a
   "terms" object is returned). Packages with accept-first terms are held for review: the importer
   never accepts terms, never signs in, and never uses an infohash taken from anywhere else.
-- robots.txt disallows /api for every user agent. With respect_robots=True (the default, and the
-  only setting the scheduled pipeline should use) the importer does not call /api while that rule
-  stands; it checks leads against the public search page and holds them for review, because
+- robots.txt disallows /api for every user agent. The importer always obeys robots.txt (there is
+  no switch to ignore it, and redirects are checked against it too), so it does not call /api
+  while that rule stands; it checks leads against the public search page and holds them for review, because
   without the torrent's file list the package cannot be identified.
 - No metadata reuse license is stated (Terms of Use 2026-09-18). Records therefore always carry a
   review reason, and AUTO_PUBLISH_PERMITTED is False.
@@ -133,7 +133,7 @@ class Robots:
         if agents:
             groups.append((agents, rules))
         token = C.IMPORTER.lower()
-        mine = [r for a, r in groups if any(x != "*" and x in token for x in a)]
+        mine = [r for a, r in groups if any(x != "*" and x == token for x in a)]
         star = [r for a, r in groups if "*" in a]
         self.rules = [x for g in (mine or star) for x in g]
 
@@ -286,7 +286,7 @@ def fetch_fresh(fetcher, queries=None):
     return body, {"sha256": C.sha256_hex(body), "bytes": len(body), "fetched_at": int(time.time())}, changed
 
 
-def discover(fetcher, leads=None, repos=(), queries=(), respect_robots=True, max_repos=50, max_quants=20,
+def discover(fetcher, leads=None, repos=(), queries=(), max_repos=50, max_quants=20,
              include_quants=False):
     """Find candidates from the bounded discovery inputs.
 
@@ -300,7 +300,10 @@ def discover(fetcher, leads=None, repos=(), queries=(), respect_robots=True, max
     """
     leads = LEADS if leads is None else leads
     rp = robots(fetcher)
-    allowed = api_allowed(rp) or not respect_robots
+    allowed = api_allowed(rp)
+    # A redirect from an allowed page must not lead into a path robots.txt disallows.
+    fetcher.redirect_guard = lambda u: (None if urllib.parse.urlsplit(u).hostname != urllib.parse.urlsplit(SITE).hostname
+                                        or rp.can_fetch(u) else "robots.txt of pirateface.co disallows it")
     info = {"api_allowed": allowed, "changed": False, "searched": []}
     cands, holds = [], []
 
@@ -589,7 +592,7 @@ def convert(cand, fetcher, small_files=False):
     return r
 
 
-def gather(fetcher, leads=None, repos=None, queries=None, respect_robots=True, small_files=False, max_repos=50,
+def gather(fetcher, leads=None, repos=None, queries=None, small_files=False, max_repos=50,
            max_quants=20, include_quants=False, selection=None):
     """Yield ("ok", Record) or ("reject", dict) like omi_import_archive.gather. Holds carry "hold": True.
 
@@ -602,7 +605,7 @@ def gather(fetcher, leads=None, repos=None, queries=None, respect_robots=True, s
     def keep(ident):
         return selection is None or str(ident).split("@", 1)[0] in selection
     try:
-        cands, holds, _ = discover(fetcher, leads, repos, queries, respect_robots, max_repos, max_quants,
+        cands, holds, _ = discover(fetcher, leads, repos, queries, max_repos, max_quants,
                                    include_quants)
     except ImportError_ as e:
         yield "reject", {"source": ARCHIVE, "id": "discovery", "reason": str(e)}
@@ -674,11 +677,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=main.__doc__)
     ap.add_argument("cache")
     ap.add_argument("--online", action="store_true")
-    ap.add_argument("--ignore-robots", action="store_true", help="research only; never in scheduled runs")
     ap.add_argument("--max-requests", type=int, default=60)
     a = ap.parse_args(argv)
     f = C.Fetcher(a.cache, min_interval=2.0, offline=not a.online, max_requests=a.max_requests, timeout=30)
-    items = list(gather(f, respect_robots=not a.ignore_robots, queries=[]))
+    items = list(gather(f, queries=[]))
     print(json.dumps(lead_report(items), indent=1))
     print(json.dumps(f.stats()))
 

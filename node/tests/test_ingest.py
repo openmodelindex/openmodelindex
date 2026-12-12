@@ -425,6 +425,53 @@ class Dedup(Base):
         code, sm = self.run_ingest()
         self.assertEqual(len(self.relay.store), n)
 
+    def test_stuck_batch_does_not_stop_discovery(self):
+        self.relay.fail_after = 2
+        self.run_ingest()
+        self.assertEqual(len(self.staged()), 1)
+        self.relay.fail_after = 0           # the relay now refuses everything
+        code, sm = self.run_ingest()
+        self.assertEqual(code, 2)
+        self.assertTrue(any("earlier staged batch" in e for e in sm["errors"]), sm["errors"])
+        self.assertIsNone(sm["source_status"]["6529"]["error"])     # sources were still checked
+        self.assertIn(self.key_of("beta-7b"), self.queue())       # and the review queue still updated
+        self.assertEqual(len(self.staged()), 1)
+
+    def test_lineage_correction_needs_approval_then_supersedes_once(self):
+        """Issue #2: a quantized package this node listed without its base model. When the upstream
+        states the base model, a corrected listing is offered for review, never published on its own;
+        once approved it supersedes the old listing, once."""
+        from unittest import mock
+        self.run_ingest()
+        [old] = self.relay.listings()
+        C = G.imp()["C"]
+        orig = C.build_listing
+
+        def build(rec, *a, **kw):
+            tmpl, info = orig(rec, *a, **kw)
+            if "alpha-1b" in rec.key:
+                tmpl["tags"].insert(1, ["quantization", "Q8_0"])
+                tmpl["tags"].insert(1, ["base_model", "hf:example/alpha-base"])
+            return tmpl, info
+        with mock.patch.object(C, "build_listing", build):
+            code, sm = self.run_ingest()
+            self.assertEqual(code, 0, sm["errors"])
+            self.assertEqual(self.relay.listings(), [old])                 # nothing published on its own
+            e = self.queue()[self.key_of("alpha-1b")]
+            self.assertEqual([r["code"] for r in e["reasons"]], ["lineage"])
+            code, out = self.cli("approve", e["key"])
+            self.assertEqual(code, 0, out)
+            code, sm = self.run_ingest()
+            self.assertEqual(code, 0, sm["errors"])
+            new = [l for l in self.relay.listings() if l["id"] != old["id"]]
+            self.assertEqual(len(new), 1)
+            self.assertEqual(V.tag_value(new[0], "base_model"), "hf:example/alpha-base")
+            self.assertIn(["e", old["id"], "", "supersedes"], new[0]["tags"])
+            n = len(self.relay.store)
+            code, sm = self.run_ingest()
+            self.assertEqual(code, 0, sm["errors"])
+            self.assertEqual(len(self.relay.store), n)                      # no second correction
+
     def test_withdrawn_id_never_republished(self):
         self.run_ingest()
         [alpha] = self.relay.listings()

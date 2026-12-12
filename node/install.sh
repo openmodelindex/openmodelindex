@@ -188,8 +188,7 @@ if [ -d "$SRC/importers" ]; then
   mkdir -p "$PREFIX/share/omi/importers"
   for f in "$SRC"/importers/*.py; do [ -f "$f" ] && cp "$f" "$PREFIX/share/omi/importers/"; done
   [ -f "$SRC/importers/README.md" ] && cp "$SRC/importers/README.md" "$PREFIX/share/omi/importers/"
-  rm -rf "$PREFIX/share/omi/lib"
-  ln -s ../../lib/omi "$PREFIX/share/omi/lib"
+  rm -rf "$PREFIX/share/omi/lib"   # a link here in 0.2.2 development builds; the importers now find lib/omi
 fi
 if [ -f "$SRC/bin/omi-web" ]; then cp "$SRC/bin/omi-web" "$PREFIX/bin/omi-web"; chmod 755 "$PREFIX/bin/omi-web"; fi
 if [ -d "$SRC/web" ]; then rm -rf "$PREFIX/share/omi/web"; cp -R "$SRC/web" "$PREFIX/share/omi/web"; fi

@@ -18,7 +18,8 @@
 <p>There are three ways to set one up:</p>
 <ol><li><a href="#1-with-a-hosting-provider">With a hosting provider</a></li><li><a href="#2-with-your-ai-agent">With your AI agent</a></li><li><a href="#3-by-hand">By hand</a>, which also covers settings and everyday commands</li></ol>
 <h2 id="1-with-a-hosting-provider">1. With a hosting provider</h2>
-<h3 id="one-click-on-hostinger">One click on Hostinger</h3>
+<h3 id="hostinger-deploy-link">Hostinger deploy link</h3>
+<p>This link has not been tested end to end with a new Hostinger account.</p>
 <p><a href="https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml">Deploy on Hostinger</a> creates a Hostinger VPS and starts a node on it from the public Compose file. The node then answers on plain HTTP at the server's IP address. OMI has no arrangement with Hostinger.</p>
 <p>What you still do yourself:</p>
 <ul><li>Choose and pay for a VPS plan on Hostinger's site.</li><li>For your own domain with HTTPS: create the DNS records (<a href="#your-domain-and-https">Your domain and HTTPS</a>) and set <code>OMI_DOMAIN</code>. In Hostinger's Docker Manager, open the project and add the setting as an environment variable. Adding settings in Hostinger's Docker Manager has not been tested. If it does not work, connect over SSH, find the project folder with <code>docker compose ls</code>, add the setting to the <code>.env</code> file there and run <code>docker compose up -d</code>.</li><li>If you turn on the hPanel firewall, allow TCP 22 (SSH), 80 and 443.</li></ul>

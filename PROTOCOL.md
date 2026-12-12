@@ -1,4 +1,4 @@
-# OMI interoperability profile — pilot draft 0.2
+# OMI interoperability profile: pilot draft 0.2
 
 Status: selected for implementation, not a stable public wire standard. This supersedes draft 0.1; earlier research fixtures remain experimental. See SCHEMA.md and OPERATOR-PROFILE.md for the pilot record and node requirements. MUST denotes a pilot conformance requirement.
 
