@@ -1,0 +1,205 @@
+# Release: multi-arch container image on ghcr.io plus a GitHub release with the node tarball.
+#
+# Runs for real only when a tag v* is pushed. workflow_dispatch runs a dry run by default:
+# everything is built and verified (including the reproducibility comparison), but nothing is
+# pushed to the registry and no release is created; the files are kept as workflow artifacts.
+# See node/TESTING.md for which parts have actually run.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run: build and verify only. test-tag: also push the image as ci-test (no release)."
+        type: choice
+        options: [dry-run, test-tag]
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/openmodelindex/omi-node
+  # push: real tag release or explicit test-tag dispatch. release: only a real tag.
+  PUSH: ${{ github.event_name == 'push' || inputs.mode == 'test-tag' }}
+  RELEASE: ${{ github.event_name == 'push' }}
+
+jobs:
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: SOURCE_DATE_EPOCH from the commit time
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build 1 (pushed by digest when publishing, else an OCI archive)
+        run: |
+          if [ "$PUSH" = true ]; then
+            out="type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true,rewrite-timestamp=true"
+          else
+            out="type=oci,dest=$RUNNER_TEMP/build1.tar,name=omi-node:ci,rewrite-timestamp=true"
+          fi
+          start=$(date +%s)
+          docker buildx build -f node/Dockerfile --platform linux/${{ matrix.arch }} \
+            --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" --provenance=false --sbom=false \
+            --output "$out" --metadata-file build1.json .
+          echo "BUILD1_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          echo "DIGEST1=$(python3 -c 'import json;print(json.load(open("build1.json"))["containerimage.digest"])')" >> "$GITHUB_ENV"
+      - name: Build 2 from scratch (no cache) to check reproducibility
+        run: |
+          start=$(date +%s)
+          docker buildx build -f node/Dockerfile --platform linux/${{ matrix.arch }} --no-cache \
+            --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" --provenance=false --sbom=false \
+            --output "type=oci,dest=$RUNNER_TEMP/build2.tar,name=omi-node:ci,rewrite-timestamp=true" --metadata-file build2.json .
+          echo "BUILD2_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          echo "DIGEST2=$(python3 -c 'import json;print(json.load(open("build2.json"))["containerimage.digest"])')" >> "$GITHUB_ENV"
+      - name: Compare (recorded either way; differences are listed, not hidden)
+        run: |
+          if [ "$DIGEST1" = "$DIGEST2" ]; then same=yes; else same=no; fi
+          echo "${{ matrix.arch }} $DIGEST1 reproducible=$same second=$DIGEST2" > digest-${{ matrix.arch }}.txt
+          {
+            echo "### image ${{ matrix.arch }}"
+            echo "- build 1: \`$DIGEST1\` ($BUILD1_SECONDS s)"
+            echo "- build 2, no cache: \`$DIGEST2\` ($BUILD2_SECONDS s)"
+            echo "- identical: **$same** (SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$same" = no ] && [ -f "$RUNNER_TEMP/build1.tar" ]; then
+            # Show which layers differ (layer digests from each archive's manifest).
+            python3 - "$RUNNER_TEMP/build1.tar" "$RUNNER_TEMP/build2.tar" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys, tarfile
+          def layers(p):
+              t = tarfile.open(p)
+              idx = json.load(t.extractfile("index.json"))
+              m = idx["manifests"][0]["digest"].split(":")[1]
+              man = json.load(t.extractfile("blobs/sha256/" + m))
+              return [l["digest"] for l in man["layers"]], man["config"]["digest"]
+          a, ca = layers(sys.argv[1]); b, cb = layers(sys.argv[2])
+          print("\nconfig same: %s" % (ca == cb))
+          for i, (x, y) in enumerate(zip(a, b)):
+              print("- layer %d: %s" % (i, "same" if x == y else "DIFFERENT"))
+          EOF
+          fi
+      - name: Smoke test the image (build 2 archive)
+        run: |
+          docker load -i "$RUNNER_TEMP/build2.tar" | tee load.txt || \
+            { skopeo copy "oci-archive:$RUNNER_TEMP/build2.tar" docker-daemon:omi-node:ci; }
+          ref="$(sed -n 's/^Loaded image[^:]*: //p' load.txt | tail -n 1)"
+          [ -n "$ref" ] || ref=omi-node:ci
+          docker run --rm --entrypoint /opt/omi/bin/omi "$ref" --version
+          docker run --rm --entrypoint /opt/omi/bin/strfry "$ref" --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digest-${{ matrix.arch }}.txt
+          retention-days: 7
+
+  publish:
+    name: manifest, tarball and release
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digests
+      - name: Version
+        run: |
+          if [ "$RELEASE" = true ]; then v="${GITHUB_REF_NAME#v}"; else v="ci-test"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          cat digests/*.txt
+      - uses: docker/setup-buildx-action@v4
+        if: env.PUSH == 'true'
+      - if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Multi-arch manifest (tags <version> and the commit sha)
+        if: env.PUSH == 'true'
+        run: |
+          refs=$(awk -v img="$IMAGE" '{print img "@" $2}' digests/*.txt)
+          tags="-t $IMAGE:$VERSION"
+          [ "$RELEASE" = true ] && tags="$tags -t $IMAGE:$GITHUB_SHA"
+          # shellcheck disable=SC2086
+          docker buildx imagetools create $tags $refs
+          docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' > manifest.json
+          echo "MANIFEST_DIGEST=$(python3 -c 'import json;print(json.load(open("manifest.json"))["digest"])')" >> "$GITHUB_ENV"
+      - name: Release files
+        run: |
+          mkdir -p dist
+          sh node/scripts/package.sh "$PWD/dist"
+          {
+            echo "image: $IMAGE"
+            echo "version: $VERSION"
+            echo "commit: $GITHUB_SHA"
+            echo "manifest: ${MANIFEST_DIGEST:-not pushed (dry run)}"
+            awk '{print "platform linux/" $1 ": " $2 " (rebuilt without cache: " $3 ")"}' digests/*.txt
+          } > dist/IMAGES.txt
+          if [ -f deploy/compose/docker-compose.yml ]; then
+            ref="$IMAGE@${MANIFEST_DIGEST:-sha256:DRY-RUN-NOT-PUSHED}"
+            sed -E "s#^([[:space:]]*image:[[:space:]]*)[^[:space:]]*omi-node[^[:space:]]*#\1$ref#" \
+              deploy/compose/docker-compose.yml > dist/docker-compose.yml
+            grep -n "image:" dist/docker-compose.yml
+            grep -q "$ref" dist/docker-compose.yml || { echo "compose file has no omi-node image line to pin"; exit 1; }
+          else
+            echo "deploy/compose/docker-compose.yml not present at this commit; not attached"
+          fi
+          ( cd dist && sha256sum -- * | grep -v ' SHA256SUMS$' > SHA256SUMS && sha256sum -c SHA256SUMS )
+          ls -l dist
+          { echo "### release files ($VERSION)"; echo '```'; cat dist/IMAGES.txt; echo; cat dist/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build provenance attestation for the image
+        if: env.PUSH == 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.MANIFEST_DIGEST }}
+          push-to-registry: true
+      - name: Build provenance attestation for the release files
+        if: env.RELEASE == 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: "dist/*"
+      - name: GitHub release (tag pushes only)
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "OMI node $VERSION" \
+            --notes "Container image: \`$IMAGE@$MANIFEST_DIGEST\` (tags \`$VERSION\`, \`$GITHUB_SHA\`). Verify downloads with SHA256SUMS. See IMAGES.txt for per-platform digests and whether two independent builds matched."
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: dist/
+          retention-days: 7
