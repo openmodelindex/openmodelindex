@@ -383,6 +383,22 @@ def package_format(files, declared=None):
     return "mixed"
 
 
+def package_title(repo, fmt, quantization=None, converted=False):
+    """Title from the upstream publisher/model id, plus what tells this package apart.
+
+    The archive (6529 AI, OpenFace) is never named in a title: it is a distribution source, recorded in
+    imported_from. Adds the quantization, and for a package converted from the upstream files its
+    format, unless the repository id already says so.
+    """
+    parts = [repo]
+    low = repo.lower()
+    if converted and fmt and fmt not in ("other", "mixed") and fmt.lower() not in low:
+        parts.append({"gguf": "GGUF", "onnx": "ONNX", "mlx": "MLX", "ggml": "GGML"}.get(fmt, fmt))
+    if quantization and quantization.lower() not in low:
+        parts.append(quantization)
+    return " ".join(parts)
+
+
 # ---------------------------------------------------------------- records
 
 class Record:

@@ -71,7 +71,7 @@ Every listing carries `["imported_from", archive, key, source_url]`. The key is
 
 | OMI tag | OpenFace | 6529 AI |
 |---|---|---|
-| title | repo id (plus subset) | manifest name, format, quantization, entry name |
+| title | repo id (plus subset) | upstream repo id, plus quantization (and format for a 6529 conversion) unless the repo id already says it; never the archive name |
 | publisher | Hugging Face namespace | manifest `publisher`, else namespace |
 | r, revision | `https://huggingface.co/<repo>/tree/<rev>`, commit | source repository of the weight files at its revision |
 | license | Hugging Face license at the revision mapped to SPDX (OpenFace's value is compared, a difference sends the record to review) | manifest `license.spdx`, or `LicenseRef-6529-<name>` for a named license |
@@ -83,9 +83,25 @@ Every listing carries `["imported_from", archive, key, source_url]`. The key is
 | manifest | an omi-manifest-0.2 file only when needed (below) | `manifestSha256`, `ipfs://<manifestCid>` (both checked against the manifest bytes) |
 | file | path, size, sha256, role (importer heuristic, see `role_for_path`) | path, bytes, sha256, role from the manifest |
 | i sha256 | each weight file digest | each weight file digest |
-| base_model | none | `hf:<repo>@<rev>` for entries 6529 converted |
+| base_model | `hf:<base repo>` when the Hugging Face API at the pinned revision states it (below) | `hf:<repo>@<rev>` for entries 6529 converted; otherwise `hf:<base repo>` as for OpenFace |
 
 Trackers and web seeds are not copied (SCHEMA.md section 3). Datasets are rejected (OMI lists models).
+
+Titles name the upstream publisher and model (`Qwen/Qwen3-0.6B-GGUF Q8_0`). The archive is a
+distribution source, not a publisher: it is recorded only in `imported_from` and the content.
+Listings signed before this change kept titles such as `Qwen3-0.6B GGUF Q8_0 (6529 AI entry
+qwen3-0.6b)`; `convert --existing` now proposes corrections for them because the fingerprint
+covers the title. Do not publish those corrections just to change a title: the web view handles
+old titles for display, and scheduled ingestion compares `content_identity`, which ignores titles.
+
+Lineage (`base_model`) is recorded only from explicit evidence, never from names or titles:
+a 6529 conversion records the repository and revision it was converted from
+(`hf:<repo>@<rev>`); otherwise the Hugging Face API answer at the pinned revision of the
+package's own repository must carry the relation tag `base_model:quantized:<repo>`, or, for a
+package that is itself quantized (GGUF or a quantization tag) and has no other relation tag, a
+single `cardData.base_model`. That gives `["base_model", "hf:<repo>"]` with no revision,
+because the Hub does not state one. Fine-tunes, adapters and merges are not recorded: they are
+different models. `base_model` is an existing optional tag (SCHEMA.md); no new tag is used.
 
 Listing content is written by the importer. For OpenFace it names the repository, revision, file
 count and where the facts were checked; OpenFace's own text (the `summary` field and any

@@ -59,6 +59,32 @@ def license_of(info):
     return (lic[0], lic[1], raw) if lic else None
 
 
+def quantized_from(info, repo, package_quantized):
+    """Base models this repository revision is a quantization of, as ["hf:<repo>", ...]; [] if not explicit.
+
+    Evidence, in order: the Hub's relation tags "base_model:quantized:<repo>" in the API answer at the
+    pinned revision; else, only for a package that is itself quantized (GGUF or a quantization tag), a
+    single cardData.base_model. Fine-tunes, adapters and merges are not recorded (they are different
+    models). Names and titles are never used.
+    """
+    out = []
+    for t in info.get("tags") or []:
+        if isinstance(t, str) and t.startswith("base_model:quantized:"):
+            b = t[len("base_model:quantized:"):]
+            if HF_REPO.match(b) and b != repo and "hf:" + b not in out:
+                out.append("hf:" + b)
+    if out or not package_quantized:
+        return out
+    if any(isinstance(t, str) and t.startswith("base_model:") for t in info.get("tags") or []):
+        return []  # the Hub states a relation, and it is not "quantized"
+    b = (info.get("cardData") or {}).get("base_model")
+    if isinstance(b, list) and len(b) == 1:
+        b = b[0]
+    if isinstance(b, str) and HF_REPO.match(b) and b != repo:
+        return ["hf:" + b]
+    return []
+
+
 def small_file_hashes(fetcher, repo, rev, files):
     """Fetch non-LFS files <= SMALL_LIMIT; return {path: sha256} for those whose git blob SHA-1 matches.
 

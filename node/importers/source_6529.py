@@ -131,13 +131,6 @@ class Registry:
         return [e for e in self.index.get("models", []) if isinstance(e, dict)]
 
 
-def _title(man, entry):
-    name = man.get("name") or entry
-    fmt = man.get("format") or ""
-    q = man.get("quantization") or ""
-    return " ".join(x for x in (name, fmt, q) if x) + " (6529 AI entry %s)" % entry
-
-
 def convert(reg, entry, use_hf=True):
     """Return a Record for one index entry. Raises ImportError_ with the rejection reason."""
     name = entry.get("name")
@@ -232,7 +225,7 @@ def convert(reg, entry, use_hf=True):
         r.architecture = man["architecture"]
     r.publisher = man.get("publisher") if isinstance(man.get("publisher"), str) and man["publisher"].strip() \
         else repo.split("/")[0]
-    r.title = _title(man, name)
+    r.title = C.package_title(repo, r.format, r.quantization, converted or bool(man.get("conversion")))
     if V.utf8_len(r.title) > V.LIMITS["short"] or V.utf8_len(r.publisher) > V.LIMITS["short"]:
         raise ImportError_("title or publisher longer than 256 bytes")
     r.created_at = reg.commit_time
@@ -291,6 +284,13 @@ def convert(reg, entry, use_hf=True):
                     r.review("6529 license %s differs from Hugging Face %r" % (r.license, hl[2]))
                 if info.get("gated"):
                     r.review("Hugging Face repository is gated (%s); access terms apply upstream" % info.get("gated"))
+                # Lineage of the upstream repository itself, only when its files are the package's weights
+                # (not converted by 6529; a conversion already records hf:<repo>@<rev> as base_model).
+                if not (converted or man.get("conversion")):
+                    for b in HF.quantized_from(info, repo, r.format == "gguf" or bool(r.quantization)):
+                        if b not in r.base_models:
+                            r.base_models.append(b)
+                            r.facts["base_model"] = "Hugging Face API %s" % HF.info_url(srepo, srev)
         if checked["mismatch"]:
             raise ImportError_("6529 manifest disagrees with Hugging Face: %s" % "; ".join(checked["mismatch"][:3]))
         if checked["problems"]:

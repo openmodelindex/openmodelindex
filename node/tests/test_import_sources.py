@@ -21,6 +21,7 @@ sys.path.insert(0, IMP)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import importer_common as C  # noqa: E402
 import source_6529 as K  # noqa: E402
+import source_hf as HF  # noqa: E402
 import source_openface as OF  # noqa: E402
 
 CACHE = os.path.join(IMP, "tests", "fixtures", "cache")
@@ -378,6 +379,74 @@ class OpenFaceContent(unittest.TestCase):
         r = OF.convert(copy.deepcopy(rec), meta, C.Fetcher(CACHE, offline=True), use_hf=False)
         self.assertIn("not checked upstream", r.content)
         self.assertEqual(r.cls, "review")
+
+
+class TitlesAndLineage(unittest.TestCase):
+    def registry(self):
+        f = C.Fetcher(CACHE, offline=True)
+        sha, when = K.resolve_commit(f, COMMIT)
+        return K.Registry(f, sha, when)
+
+    def convert(self, name):
+        reg = self.registry()
+        return K.convert(reg, next(e for e in reg.entries() if e["name"] == name))
+
+    def test_6529_title_has_no_archive_suffix(self):
+        for name, want in (("vibevoice-1.5b", "microsoft/VibeVoice-1.5B"),
+                           ("lfm3-1.7b", "LiquidAI/LFM3-1.7B-GGUF Q8_0")):
+            r = self.convert(name)
+            self.assertEqual(r.title, want)
+            t, _ = C.build_listing(r)
+            title = [x[1] for x in t["tags"] if x[0] == "title"][0]
+            self.assertNotIn("6529", title)
+            self.assertEqual([x[1] for x in t["tags"] if x[0] == "imported_from"], ["6529"])
+
+    def test_package_title(self):
+        self.assertEqual(C.package_title("Qwen/Qwen3-0.6B-GGUF", "gguf", "Q8_0"), "Qwen/Qwen3-0.6B-GGUF Q8_0")
+        self.assertEqual(C.package_title("Qwen/Qwen3-0.6B", "gguf", "Q8_0", converted=True), "Qwen/Qwen3-0.6B GGUF Q8_0")
+        self.assertEqual(C.package_title("org/model-Q4_K_M-GGUF", "gguf", "Q4_K_M"), "org/model-Q4_K_M-GGUF")
+        self.assertEqual(C.package_title("org/model", "safetensors"), "org/model")
+
+    def test_6529_gguf_lineage_from_hub_relation(self):
+        r = self.convert("lfm3-1.7b")
+        # cardData lists LFM3-1.7B and LFM3-1.7B-NVFP4; only the explicit quantized relation counts.
+        self.assertEqual(r.base_models, ["hf:LiquidAI/LFM3-1.7B"])
+        t, _ = C.build_listing(r)
+        self.assertEqual([x for x in t["tags"] if x[0] == "base_model"], [["base_model", "hf:LiquidAI/LFM3-1.7B"]])
+        self.assertEqual(C.V.validate_event(t, template=True), [])
+
+    def test_no_lineage_without_evidence(self):
+        self.assertEqual(self.convert("vibevoice-1.5b").base_models, [])
+
+    def test_openface_finetune_not_recorded(self):
+        data, meta = OF.fetch(C.Fetcher(CACHE, offline=True))
+        cat = {rec["manifest"]["repo_id"]: rec for _, rec, err in OF.parse_catalog(data) if not err}
+        r = OF.convert(cat["unsloth/Llama-3.2-1B"], meta, C.Fetcher(CACHE, offline=True), small_files=True)
+        self.assertEqual(r.base_models, [])  # the Hub says finetune, not quantized
+
+    def test_quantized_from_rules(self):
+        q = HF.quantized_from
+        self.assertEqual(q({"tags": ["base_model:Qwen/Qwen3-0.6B", "base_model:quantized:Qwen/Qwen3-0.6B"]},
+                           "Qwen/Qwen3-0.6B-GGUF", True), ["hf:Qwen/Qwen3-0.6B"])
+        # cardData only: used for a quantized package, ignored otherwise.
+        self.assertEqual(q({"cardData": {"base_model": "org/base"}}, "org/base-GGUF", True), ["hf:org/base"])
+        self.assertEqual(q({"cardData": {"base_model": "org/base"}}, "org/tuned", False), [])
+        self.assertEqual(q({"cardData": {"base_model": ["a/b", "c/d"]}}, "org/x-GGUF", True), [])
+        self.assertEqual(q({"cardData": {"base_model": "org/base"}, "tags": ["base_model:finetune:org/base"]},
+                           "org/x-GGUF", True), [])
+        self.assertEqual(q({"cardData": {"base_model": "org/x"}}, "org/x", True), [])
+        self.assertEqual(q({"cardData": {"base_model": "not a repo id"}}, "org/x-GGUF", True), [])
+        self.assertEqual(q({}, "org/x-GGUF", True), [])
+
+    def test_identity_ignores_title_and_lineage(self):
+        t, _ = C.build_listing(self.convert("lfm3-1.7b"))
+        u = copy.deepcopy(t)
+        u["tags"] = [x for x in u["tags"] if x[0] != "base_model"]
+        for x in u["tags"]:
+            if x[0] == "title":
+                x[1] = "LFM3-1.7B GGUF Q8_0 (6529 AI entry lfm3-1.7b)"
+        u["content"] += " Lineage note."
+        self.assertEqual(C.content_identity(u), C.content_identity(t))
 
 
 if __name__ == "__main__":
