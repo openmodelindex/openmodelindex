@@ -196,6 +196,7 @@ class StrfrySource:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
+            proc.stdout.close()
 
     def count(self):
         r = subprocess.run(self._cmd("scan", "--count", json.dumps({"kinds": sorted(V.KINDS)})),
@@ -1053,7 +1054,6 @@ model files and has not verified them.</p>
         return self.page("Browse", body)
 
     def claim_row(self, l, listing_author):
-        result_cls = {"confirmed": "good", "rejected": "bad"}.get(l["result"], "")
         note = ""
         if l["claim"] == "withdrawn":
             note = (" (by the listing author: the listing is withdrawn)" if l.get("effective")
@@ -1063,9 +1063,9 @@ model files and has not verified them.</p>
             ev += "<br>evidence: %s%s" % (ext_link(e[0]) if e[0].startswith("https://") else "<span>%s</span>" % h(e[0]),
                                           (' sha256 <span class="mono">%s</span>' % h(e[1])) if len(e) > 1 and e[1] else "")
         loc = ('<br>locator tested: <span class="mono">%s</span>' % h(l["locator"])) if l.get("locator") else ""
-        return ('<tr><td>%s%s</td><td class="%s">%s</td><td><a class="mono" href="/search?author=%s" title="%s">%s</a>%s</td>'
+        return ('<tr><td>%s%s</td><td>%s</td><td><a class="mono" href="/search?author=%s" title="%s">%s</a>%s</td>'
                 '<td>%s</td><td>%s<br><span class="muted">signed %s</span></td><td class="pre">%s%s%s</td></tr>') % (
-            h(l["claim"]), h(note), result_cls, h(l["result"]), h(l["author"]), h(l["author"]), h(short(l["author"])),
+            h(l["claim"]), h(note), h(l["result"]), h(l["author"]), h(l["author"]), h(short(l["author"])),
             " (listing author)" if l["author"] == listing_author else "",
             h(l["method"]), h(when(l["observed_at"])), h(when(l["created_at"])), h(l["explanation"]), loc, ev)
 
@@ -1084,7 +1084,7 @@ model files and has not verified them.</p>
             out.append('<div class="alert old" role="alert"><strong>Superseded by its author.</strong> Newer listing: %s</div>' % ", ".join(
                 '<a href="/listing/%s">%s</a> (%s)' % (h(s["id"]), h(s["title"]), h(when(s["created_at"], True))) for s in d["superseded_by"]))
         if d["security_warnings"]:
-            items = "".join('<li>%s, signed by <a class="mono" href="/search?author=%s">%s</a>, method: %s, observed %s</li>' % (
+            items = "".join('<li><span class="pre">%s</span> (signed by <a class="mono" href="/search?author=%s">%s</a>; method: %s; observed %s)</li>' % (
                 h(w["explanation"] or "(no explanation given)"), h(w["author"]), h(short(w["author"])), h(w["method"]),
                 h(when(w["observed_at"]))) for w in d["security_warnings"])
             out.append('<div class="alert bad" role="alert"><strong>Security warning claimed (%d).</strong> '
@@ -1416,8 +1416,8 @@ def make_handler(app):
     page_size = app.cfg.int("page_size", 10, 100)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "omi-web"
-        sys_version = ""
+        def version_string(self):
+            return "omi-web"
         timeout = 15
 
         def log_message(self, fmt, *args):

@@ -1,0 +1,93 @@
+# omi-web: search interface for an OMI node
+
+A read-only web page and JSON API over one node's events. Python 3.8+ standard library only.
+It never writes to the node, never fetches a URL found in an event, and hosts no model files.
+
+```sh
+omi-web --home ~/.omi                                   # http://127.0.0.1:8077/
+omi-web --home ~/.omi --brand node/web/brands/piraitebay.conf --port 8077
+omi-web --home ~/.omi --rebuild                         # rebuild the index once and exit
+```
+
+`node/bin/omi-web` finds `lib/` like `node/bin/omi`. The module exposes `omi_web.main(argv)`.
+Static files are looked up in `$OMI_WEB_DIR`, `<lib>/../web` (checkout) or `<prefix>/share/omi/web` (installed).
+strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
+
+## Pages
+
+| Path | What |
+|---|---|
+| `/` | search box and recently listed |
+| `/search?q=...` | full-text search on title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author or weight digest; 40-hex an infohash; `btmh:1220...` a v2 hash. |
+| `/browse` | facet counts and all listings, newest first, paginated |
+| `/listing/<id>` | detail: fields, locators, files, claims, withdrawal, supersession, related and claimed-interchangeable packages, raw event |
+| `/snapshot` | newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
+| `/about` | node name, public relay URL (if configured), NIP-11 from the local relay, counts, peer count, how to run a node |
+| `/api/search`, `/api/listing/<id>`, `/api/about` | the same data as JSON |
+
+## Display rules
+
+- Every field is shown as a claim. Text is HTML-escaped; control and bidi characters are shown as `\uXXXX`.
+- Links: magnet and `ipfs://` links are built only by `omi_validate.locators()`. HTTPS URLs from events
+  (source, license evidence, download, label evidence) are shown as text and linked only if they pass
+  `omi_validate.check_https`, with `rel="nofollow noopener noreferrer"`. Trackers are never added.
+- Withdrawn: a `withdrawn`/`confirmed` label signed by the listing's own author. Withdrawals by others are
+  listed as claims with "no effect".
+- Superseded: another listing by the same author with `["e", id, "", "supersedes"]`. Cross-author
+  supersession is shown as ignored.
+- Withdrawn and superseded listings are hidden from search and browse by default (the page says how many,
+  with a link to show them). Their detail pages stay reachable with a prominent notice.
+- Security warnings (`security_warning`/`confirmed`, any signer) are a badge in results and a box at the top
+  of the detail page, always attributed to the signer.
+- Related packages share at least one declared weight digest (not transitive). "Matching declared package"
+  means both complete file lists are identical. Neither is called interchangeable. Only a
+  `package_equivalence` label makes that claim, and the page names its signer and whether the signer is in
+  the operator's `trusted_verifiers` list.
+
+## Configuration
+
+Settings come from, in order: built-in defaults, `<home>/omi.conf` (node name, relay port),
+`<home>/web.conf`, the `--brand` file, then command-line flags. Files use a `[web]` section; see
+`brands/default.conf` for the keys (`title`, `tagline`, `footer`, `theme` = plain|pirate|archive,
+`relay_url`, `show_peers`, `trusted_verifiers`, `trust_forwarded`, `log_clients`, `access_log`,
+`search_db`, `snapshot_dir`, `refresh_seconds`, `reconcile_seconds`, `query_timeout`, `page_size`,
+`max_connections`). Branding is optional; the default is the neutral "Open Model Index node".
+`brands/piraitebay.conf` is one example.
+
+## Search index (projection)
+
+`<home>/state/search.db` (SQLite FTS5) is derived data. Delete it at any time; it is rebuilt.
+
+- Every `refresh_seconds` (30): `strfry export --since=<last refresh - 960 s>`, insert unseen ids.
+  Dedup by id makes same-second events safe.
+- Then compare `strfry scan --count` (OMI kinds) with the projection. A difference (old-timestamp events
+  arriving by sync or import, events removed with `omi remove`) triggers a full reconcile.
+- A full reconcile also runs when `deny-ids.txt` changes, when the index is missing or from an older schema,
+  and every `reconcile_seconds` (600) to catch an add and a removal that cancel out in the count.
+- Full reconcile streams the whole export, adds missing events and deletes events that are gone.
+  Ids in `deny-ids.txt` are never shown even if still present in strfry.
+- Every event is re-checked with `omi_validate.validate_event` before indexing; failures are counted but
+  never shown. Signatures are verified by strfry on every admission path and not re-checked here.
+
+## Safety and limits
+
+Binds 127.0.0.1 by default; put Caddy in front for TLS. GET and HEAD only (405 otherwise). Headers: strict
+CSP (`default-src 'none'`, own CSS and JS only), `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`.
+Query text is cut to 256 characters and turned into quoted FTS terms (no FTS syntax from users), at most
+200 pages, SQL work is aborted after `query_timeout` seconds, at most `max_connections` concurrent requests,
+15 s socket timeout. No cookies, no tracking, no third-party assets; the access log has no client addresses
+unless `log_clients = true` (`X-Forwarded-For` is used for that only with `trust_forwarded = true` and a
+loopback peer). Snapshot downloads serve only regular files in the snapshot directory whose names match
+`omi-snapshot-<UTC stamp>.{jsonl,jsonl.gz,manifest.json}`; symlinks are refused.
+
+## Demo and tests
+
+```sh
+OMI_STRFRY=/path/strfry OMI_NAK=/path/nak sh node/web/demo.sh --brand node/web/brands/piraitebay.conf
+python3 -m unittest node/tests/test_web.py                       # no tools needed
+OMI_STRFRY=... OMI_NAK=... python3 -m unittest node/tests/test_web_strfry.py
+```
+
+The demo creates a temporary node, publishes `node/examples`, 48 synthetic listings, a withdrawal, a
+supersession and third-party labels (signed by a second key and imported), exports a snapshot and starts
+the UI on 127.0.0.1:18580. Screenshots from the demo are in `node/tests/web/screenshots/`.
