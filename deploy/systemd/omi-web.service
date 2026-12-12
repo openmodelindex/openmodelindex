@@ -1,0 +1,44 @@
+# System unit: the search page on loopback (${OMI_WEB_PORT}), published by Caddy.
+# omi-web-launch.sh starts whichever entry point the installed release provides
+# (`omi serve` or `omi-web`) and exits quietly if it provides neither.
+[Unit]
+Description=Open Model Index node search page
+After=omi-relay.service
+Wants=omi-relay.service
+
+[Service]
+Type=simple
+User=omi
+Group=omi
+EnvironmentFile=/etc/default/omi
+ExecStart=/opt/omi/current/deploy/omi-web-launch.sh
+Restart=on-failure
+RestartSec=10
+# Hardening. The service can write only below /var/lib/omi.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/omi
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,44 @@
+# System unit: periodic two-way sync with the peers in ${OMI_HOME}/peers.txt.
+# Interval, jitter, timeouts and backoff come from ${OMI_HOME}/omi.conf [sync].
+# Logs: journalctl -u omi-sync and ${OMI_HOME}/logs/sync.log
+[Unit]
+Description=Open Model Index node peer synchronization
+After=omi-relay.service
+Requires=omi-relay.service
+
+[Service]
+Type=simple
+User=omi
+Group=omi
+EnvironmentFile=/etc/default/omi
+ExecStart=/opt/omi/current/bin/omi --home ${OMI_HOME} sync --loop --quiet
+Restart=on-failure
+RestartSec=30
+# Hardening. The service can write only below /var/lib/omi.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/omi
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

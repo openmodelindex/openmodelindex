@@ -1,0 +1,8 @@
+# /etc/default/omi: settings shared by the omi-* systemd units and deploy scripts.
+# Written by deploy/bootstrap.sh. Edit, then: systemctl restart omi-relay omi-sync omi-web
+OMI_HOME=/var/lib/omi/node
+OMI_DOMAIN=@DOMAIN@
+OMI_RELAY_PORT=@RELAY_PORT@
+OMI_WEB_PORT=@WEB_PORT@
+OMI_BACKUP_DIR=/var/lib/omi/backups
+OMI_BACKUP_KEEP_DAYS=14

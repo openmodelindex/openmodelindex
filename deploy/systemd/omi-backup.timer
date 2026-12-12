@@ -1,0 +1,11 @@
+# Daily snapshot of the OMI node. List: systemctl list-timers omi-backup.timer
+[Unit]
+Description=Daily Open Model Index node snapshot
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

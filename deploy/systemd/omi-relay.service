@@ -1,0 +1,46 @@
+# System unit: the OMI node relay (strfry), running as the unprivileged omi user.
+# Installed by deploy/bootstrap.sh into /etc/systemd/system/. Settings: /etc/default/omi.
+# Logs: journalctl -u omi-relay
+[Unit]
+Description=Open Model Index node relay (strfry)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=omi
+Group=omi
+EnvironmentFile=/etc/default/omi
+ExecStart=/opt/omi/current/bin/omi --home ${OMI_HOME} start --foreground
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+LimitNOFILE=65536
+# Hardening. The service can write only below /var/lib/omi.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/omi
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

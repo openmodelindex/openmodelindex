@@ -1,0 +1,58 @@
+# Caddy site block for one public OMI node.
+#
+# This file is a template. deploy/bootstrap.sh replaces the three tokens and writes the
+# result to /etc/caddy/Caddyfile (after an optional global options block):
+#   @DOMAIN@      public DNS name of this node, for example omi1.example.org
+#   @RELAY_PORT@  strfry on loopback (omi.conf [node] port, default 7777)
+#   @WEB_PORT@    search page on loopback (omi-web / `omi serve`, default 8090)
+#
+# Caddy obtains and renews the TLS certificate itself (Let's Encrypt or ZeroSSL), which
+# needs ports 80 and 443 reachable and a DNS A/AAAA record for the domain.
+#
+# Routing on one hostname, no special paths:
+#   WebSocket upgrade (Nostr clients, peers running `omi sync`)  -> strfry
+#   Accept: application/nostr+json (NIP-11 relay information)    -> strfry
+#   everything else (browsers)                                   -> search page
+#
+# No access log is configured, so Caddy keeps no per-request client addresses
+# (OPERATOR-PROFILE.md: minimize logs). strfry sees every client as 127.0.0.1.
+
+@DOMAIN@ {
+	@relay header_regexp Upgrade (?i)^websocket$
+	@nip11 header_regexp Accept (?i)application/nostr\+json
+
+	handle @relay {
+		reverse_proxy 127.0.0.1:@RELAY_PORT@ {
+			# Peers may hold a sync session open for minutes; keep it across Caddy reloads.
+			stream_close_delay 10m
+		}
+	}
+
+	handle @nip11 {
+		header Access-Control-Allow-Origin *
+		reverse_proxy 127.0.0.1:@RELAY_PORT@
+	}
+
+	handle {
+		request_body {
+			max_size 64KB
+		}
+		encode zstd gzip
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			X-Frame-Options DENY
+			# Set only if the search page did not send its own policy.
+			?Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+			-Server
+		}
+		reverse_proxy 127.0.0.1:@WEB_PORT@
+	}
+
+	handle_errors 502 503 504 {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "This OMI node's search page is not available right now. The relay is at wss://{host}/ for Nostr clients and OMI peers." 503
+	}
+
+	header Strict-Transport-Security "max-age=31536000"
+}
