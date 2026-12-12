@@ -41,7 +41,9 @@ machine cannot read it):
 | `logs/rejected.log` | refused records: id, kind, author key, path (`Sync`, `Import`...), reason | no (public ids) |
 | `snapshots/` | exports you made (public data only) | no |
 
-The node stores no search queries, no accounts, no cookies and no analytics.
+The relay and the `omi` command store no search queries, no accounts, no cookies and no
+analytics. The optional web search interface (`omi-web`, next section) is different: by
+default it logs each request line, which includes the search terms.
 
 ## IP addresses and logs
 
@@ -72,8 +74,25 @@ What this means:
 - When run under systemd (`omi start --foreground`), strfry's output goes to the systemd
   journal instead of `relay.log`, with the journal's retention.
 
-A future web search interface (`node/web/`) has its own logging behavior; check its
-documentation before exposing it.
+## The web search interface (`omi-web`)
+
+`omi-web` is an optional read-only web page for searching a node (`node/bin/omi-web`,
+default `http://127.0.0.1:8077/`). It keeps a search index in `state/search.db`, which is
+derived from the relay's records and can be deleted at any time. Checked behavior with the
+default settings, observed by running it:
+
+- every request is written to standard error as its request line, for example
+  `omi-web: "GET /?q=tiny HTTP/1.1" 200 -`. **That includes what people searched for.**
+  Under systemd this goes to the journal;
+- client IP addresses are **not** logged unless `log_clients = true` is set in the
+  `[web]` configuration;
+- `access_log = false` turns request logging off entirely;
+- behind a reverse proxy, `trust_forwarded = true` makes it read the client address from
+  `X-Forwarded-For` (only from a proxy on loopback); leave it off unless you log clients.
+
+For a public node, consider `access_log = false`, and remember that the reverse proxy may
+log too. Configuration details: [../node/web/README.md](../node/web/README.md) (when
+present) and the example brand files in [../node/web/brands/](../node/web/brands/).
 
 ## What your peers learn about you
 
@@ -143,7 +162,7 @@ anything from a record automatically. Whatever happens after a person opens a ma
 | flood your node with junk records | format checks, size limits, `allow_authors`/`block_authors`, `omi remove` | there is no rate limiting in the pilot beyond strfry's defaults; a public node accepting uploads from anyone can grow quickly. Restrict authors on public nodes |
 | delete records from your node remotely | deletion requests (kind 5) and expirations are refused; peers cannot remove anything | an operator can always remove records from their own node |
 | make you download malware | the node never downloads; `security_warning` labels can flag problems | OMI cannot make a model safe. Model files, especially pickle-based formats, can run code when loaded. Treat every download as untrusted |
-| learn who searches for what | search is local; no accounts or analytics | download traffic (BitTorrent, IPFS, HTTPS) is visible to others; a public web search node sees its visitors' IP addresses |
+| learn who searches for what | `omi search` is local; no accounts or analytics; `omi-web` does not log IPs by default | `omi-web` logs search terms unless `access_log = false`; download traffic (BitTorrent, IPFS, HTTPS) is visible to others; a public web search node sees its visitors' IP addresses |
 | disrupt your terminal or a web page with crafted text | control and bidi characters refused and escaped | other output surfaces (web UI) must escape too |
 | take over your machine through the node | Python standard library only, small code, no sudo, pinned dependencies | strfry and nak are third-party code; keep them at the pinned, tested versions |
 | shut the index down | no central server; any node or snapshot can restart it | a network with too few nodes or no published snapshots can still be lost |

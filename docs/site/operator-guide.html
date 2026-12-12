@@ -228,7 +228,13 @@ omi show &lt;event id or a prefix of at least 8 characters&gt;</code></pre>
 <ul><li>a <code>withdrawn</code> label not written by the listing's author as <code>(not by the listing author: no effect)</code>;</li><li>shared weight digests as <strong>related package</strong>, and identical complete file lists as <strong>matching declared package</strong>. Neither means the packages are verified equal; only a <code>package_equivalence</code> label from someone you trust says that;</li><li>a correction (<code>supersedes</code>) by a different author as ignored.</li></ul>
 <p>Note: <code>omi search</code> lists labels but does not apply these rules. A withdrawn or superseded listing still appears in search results; use <code>omi show</code> to see its status.</p>
 <p>Nothing is downloaded or fetched by search or show. All text from other people is printed with control and direction-changing characters escaped, so a record cannot alter your terminal.</p>
-<p>A web search interface is being developed separately in <code>node/web/</code> (<code>omi-web</code>). Check <a href="node-readme.html">../node/README.md</a> for its status in your copy.</p>
+<h3 id="web-search-page-optional">Web search page (optional)</h3>
+<p><code>omi-web</code> serves a read-only search page for a node, using only the Python standard library:</p>
+<pre><code>node/bin/omi-web --home ~/.omi            # http://127.0.0.1:8077/
+node/bin/omi-web --home ~/.omi --port 8080 --brand node/web/brands/archive.conf
+node/bin/omi-web --home ~/.omi --rebuild  # delete and rebuild the search index, then exit</code></pre>
+<p>It reads records from the relay's database, checks each again, and keeps a search index in <code>state/search.db</code> that it refreshes every 30 seconds and can rebuild at any time. It never writes to the node and never fetches URLs from records. It needs strfry: if <code>omi-web</code> runs from a checkout rather than the install prefix, set <code>OMI_STRFRY</code> to the installed strfry (for example <code>~/.local/omi/bin/strfry</code>).</p>
+<p>Like the relay, keep it on loopback and put the reverse proxy in front of it for public access. By default it logs request lines, including search terms, but not client IP addresses: see <a href="privacy-and-security.html#the-web-search-interface-omi-web">privacy-and-security.md</a>. Configuration, branding and the demo: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">../node/web/README.md</a> (when present).</p>
 <h2 id="12-local-policy-and-removing-records">12. Local policy and removing records</h2>
 <p>Every record, from every path (your own publishing, sync in either direction, snapshot import), passes two checks:</p>
 <ol><li>the OMI format check (not configurable; see <a href="metadata-format.html">metadata-format.md</a>);</li><li>your <code>policy.conf</code>:</li></ol>

@@ -463,8 +463,28 @@ Nothing is downloaded or fetched by search or show. All text from other people i
 with control and direction-changing characters escaped, so a record cannot alter your
 terminal.
 
-A web search interface is being developed separately in `node/web/` (`omi-web`). Check
-[../node/README.md](../node/README.md) for its status in your copy.
+### Web search page (optional)
+
+`omi-web` serves a read-only search page for a node, using only the Python standard
+library:
+
+```sh
+node/bin/omi-web --home ~/.omi            # http://127.0.0.1:8077/
+node/bin/omi-web --home ~/.omi --port 8080 --brand node/web/brands/archive.conf
+node/bin/omi-web --home ~/.omi --rebuild  # delete and rebuild the search index, then exit
+```
+
+It reads records from the relay's database, checks each again, and keeps a search index in
+`state/search.db` that it refreshes every 30 seconds and can rebuild at any time. It never
+writes to the node and never fetches URLs from records. It needs strfry: if `omi-web` runs
+from a checkout rather than the install prefix, set `OMI_STRFRY` to the installed strfry
+(for example `~/.local/omi/bin/strfry`).
+
+Like the relay, keep it on loopback and put the reverse proxy in front of it for public
+access. By default it logs request lines, including search terms, but not client IP
+addresses: see [privacy-and-security.md](privacy-and-security.md#the-web-search-interface-omi-web).
+Configuration, branding and the demo: [../node/web/README.md](../node/web/README.md) (when
+present).
 
 ## 12. Local policy and removing records
 

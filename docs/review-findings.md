@@ -25,6 +25,7 @@ behavior), **confusing** (works, but a newcomer is likely to go wrong), **assump
 | error paths: bad template, no key, dead peer, short id for remove, `ws://` non-loopback | messages as documented | |
 | three-node line A to B to C | needs two rounds in some runs (finding 8) | |
 | docs/site in headless Chrome via the shared safe launcher, from `file://` | renders; 0 non-file requests | |
+| `omi-web --rebuild`, `omi-web --port --brand archive.conf`, two searches with curl | ok with `OMI_STRFRY` set; traceback without it (finding 19) | |
 
 Not run: installing build dependencies on a clean macOS or Linux machine, Linux at all
 (covered by Agent 1's CI), TLS between hosts, systemd units.
@@ -173,6 +174,23 @@ If 3.8 is a real promise, CI should run the unit tests on 3.8 (for example
 local time showed `2026-12-12`. Fine, but the operator guide says so implicitly via the
 examples only. Suggested: label the column or use local time consistently with `omi status`,
 which prints local time.
+
+### 19. `omi-web` prints a Python traceback when strfry is not found (confusing, Agent 5)
+
+Run from a checkout without `OMI_STRFRY` set, `node/bin/omi-web --home DIR` ends with a
+traceback and `RuntimeError: cannot find strfry; set OMI_STRFRY` (`StrfrySource.__init__`,
+`node/lib/omi_web.py` line 178, raised through `main`). Suggested: catch it in `main()` and
+print one line, the way `omi` does with `OmiError`. Also consider looking in
+`~/.local/omi/bin` or reading the node's install prefix, so a checkout and an install work
+together.
+
+### 20. `omi-web` logs search terms by default (privacy default, Agent 5)
+
+With default settings, each request line is logged, for example
+`omi-web: "GET /?q=secretterm HTTP/1.1" 200 -` (observed). IP addresses are not logged by
+default, which is good, but the search terms are. OPERATOR-PROFILE.md asks to minimize
+logs. Suggested: by default log the path without the query string (or log nothing), and
+make full request logging an explicit option. Documented in privacy-and-security.md.
 
 ## Documentation changes made because of these findings
 

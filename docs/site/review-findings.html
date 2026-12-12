@@ -30,6 +30,7 @@
 <tr><td>error paths: bad template, no key, dead peer, short id for remove, <code>ws://</code> non-loopback</td><td>messages as documented</td><td></td></tr>
 <tr><td>three-node line A to B to C</td><td>needs two rounds in some runs (finding 8)</td><td></td></tr>
 <tr><td>docs/site in headless Chrome via the shared safe launcher, from <code>file://</code></td><td>renders; 0 non-file requests</td><td></td></tr>
+<tr><td><code>omi-web --rebuild</code>, <code>omi-web --port --brand archive.conf</code>, two searches with curl</td><td>ok with <code>OMI_STRFRY</code> set; traceback without it (finding 19)</td><td></td></tr>
 </table>
 <p>Not run: installing build dependencies on a clean macOS or Linux machine, Linux at all (covered by Agent 1's CI), TLS between hosts, systemd units.</p>
 <h2 id="findings">Findings</h2>
@@ -70,6 +71,10 @@
 <p>macOS ships Python 3.9.6 with the command line tools; that is what ran. Ubuntu 24.04 has 3.12. If 3.8 is a real promise, CI should run the unit tests on 3.8 (for example <code>actions/setup-python</code> with 3.8 on the unit-test job).</p>
 <h3 id="18-event-timestamps-vs-local-dates-note">18. Event timestamps vs local dates (note)</h3>
 <p><code>omi search</code> prints dates in UTC; in the walkthrough a record published on 11 December local time showed <code>2026-12-12</code>. Fine, but the operator guide says so implicitly via the examples only. Suggested: label the column or use local time consistently with <code>omi status</code>, which prints local time.</p>
+<h3 id="19-omi-web-prints-a-python-traceback-when-strfry-is-not-found-confusing-agent-5">19. <code>omi-web</code> prints a Python traceback when strfry is not found (confusing, Agent 5)</h3>
+<p>Run from a checkout without <code>OMI_STRFRY</code> set, <code>node/bin/omi-web --home DIR</code> ends with a traceback and <code>RuntimeError: cannot find strfry; set OMI_STRFRY</code> (<code>StrfrySource.__init__</code>, <code>node/lib/omi_web.py</code> line 178, raised through <code>main</code>). Suggested: catch it in <code>main()</code> and print one line, the way <code>omi</code> does with <code>OmiError</code>. Also consider looking in <code>~/.local/omi/bin</code> or reading the node's install prefix, so a checkout and an install work together.</p>
+<h3 id="20-omi-web-logs-search-terms-by-default-privacy-default-agent-5">20. <code>omi-web</code> logs search terms by default (privacy default, Agent 5)</h3>
+<p>With default settings, each request line is logged, for example <code>omi-web: &quot;GET /?q=secretterm HTTP/1.1&quot; 200 -</code> (observed). IP addresses are not logged by default, which is good, but the search terms are. OPERATOR-PROFILE.md asks to minimize logs. Suggested: by default log the path without the query string (or log nothing), and make full request logging an explicit option. Documented in privacy-and-security.md.</p>
 <h2 id="documentation-changes-made-because-of-these-findings">Documentation changes made because of these findings</h2>
 <ul><li>QUICKSTART.md and the operator guide state measured times honestly and offer the <code>--strfry-binary/--nak-binary</code> path.</li><li><code>omi doctor</code> is shown after <code>omi init</code> everywhere.</li><li>The port-in-use symptom is in troubleshooting.md and the operator guide.</li><li>Multi-hop propagation needing a second round is explained.</li><li>Duplicate publishing and fixed <code>created_at</code> are explained in submitting-records.md.</li><li>Debian dependency instructions now point to <code>node/scripts/deps-debian.sh</code> instead of repeating the package list.</li></ul>
 </main>
