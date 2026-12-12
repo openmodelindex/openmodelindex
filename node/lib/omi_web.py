@@ -58,15 +58,16 @@ SNAPSHOT_NAME = re.compile(r"^omi-snapshot-[0-9]{8}T[0-9]{6}Z(\.jsonl|\.jsonl\.g
 DEFAULTS = {
     "name": "omi-node",
     "title": "Open Model Index node",
-    "tagline": "Search signed metadata about openly distributed AI models.",
+    # {omi} becomes a link to docs_url named "Open Model Index". Without it, the page adds
+    # "Powered by Open Model Index" after the tagline.
+    "tagline": "Search openly redistributable AI models, powered by {omi}.",
     "footer": "Metadata only. Every field is a signed claim by its author, not a verified fact. "
               "This node hosts no model files.",
     "theme": "plain",
     "relay_url": "",
     "docs_url": "https://openmodelindex.org/",
-    "agent_url": "https://openmodelindex.org/agent.md",
+    "guide_url": "https://openmodelindex.org/run-a-node.html",
     "source_url": "https://github.com/openmodelindex/openmodelindex",
-    "compose_url": "https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml",
     "releases_url": "https://github.com/openmodelindex/openmodelindex/releases",
     "donate_enabled": "false",
     "donate_text": "",
@@ -118,9 +119,6 @@ def read_ini(path, cfg):
                 cfg[k] = v.strip()
 
 
-AGENT_PROMPT = ("Set up an Open Model Index node for me by following {url} exactly. Ask me before spending money, "
-                "changing anything already running on a server, opening network ports or changing DNS. When it is "
-                "running, show me how you verified it.")
 DONATE_LABEL = re.compile(r"^[A-Za-z0-9 ._()-]{1,40}$")
 DONATE_ADDR = re.compile(r"^[A-Za-z0-9:._@+/=?&-]{8,200}$")
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -262,7 +260,7 @@ def load_config(home, brand=None, overrides=None):
         cfg[k] = cfg[k][:300]
     if cfg["relay_url"] and not re.match(r"^wss?://[^\s<>\"']+$", cfg["relay_url"]):
         cfg["relay_url"] = ""
-    for k in ("docs_url", "agent_url", "source_url", "compose_url", "releases_url"):
+    for k in ("docs_url", "guide_url", "source_url", "releases_url"):
         if cfg[k] and V.check_https(cfg[k]):
             cfg[k] = DEFAULTS[k] if not V.check_https(DEFAULTS[k]) else ""
     cfg["donations"] = parse_donations(cfg) if cfg.bool("donate_enabled") else []
@@ -1016,7 +1014,7 @@ class Pages:
         self._nip11 = (0, None, None)
 
     # layout
-    def page(self, title, body, q=""):
+    def page(self, title, body, q="", current=None):
         c = self.cfg
         notice = ""
         p = self.projection
@@ -1037,8 +1035,7 @@ class Pages:
 <a class="skip" href="#main">Skip to content</a>
 <header>
 <div class="masthead"><a class="brand" href="/">{site}</a> <span class="tagline">{tagline}</span></div>
-<nav aria-label="Main"><a href="/">Search</a> <a href="/browse">Browse</a> <a href="/snapshot">Snapshot</a> <a href="/about">About</a></nav>
-<nav class="actions" aria-label="Take part"><a class="support" href="/support">Support the Network</a> <a href="/run">Run your own node</a> <a href="/snapshot">Download this index</a> <a href="/connect">Connect to this node</a> <a href="{source}" rel="noopener noreferrer">Source code</a></nav>
+<nav aria-label="Main">{nav}</nav>
 <form class="searchbar" role="search" action="/search" method="get">
 <label for="q">Search listings</label>
 <input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="name, publisher, description, sha256 or infohash">
@@ -1050,16 +1047,36 @@ class Pages:
 </main>
 <footer>
 <p>{footer}</p>
-<p>Node: {name}. <a href="/about">About this node</a>. <a href="/support">Support the Network</a>. <a href="/snapshot">Download a snapshot</a>.{docs} Open Model Index pilot draft 0.2.</p>
+<p>Node: {name}.{support} <a href="{source}" rel="noopener noreferrer">Source code</a>.</p>
 </footer>
 <script src="/static/copy.js"></script>
 </body>
 </html>
-""".format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=h(c["tagline"]), maxq=MAX_QUERY,
-           q=h(q), notice=notice, body=body, footer=h(c["footer"]), name=h(c["name"]),
+""".format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=self.tagline(), maxq=MAX_QUERY,
+           q=h(q), notice=notice, body=body, footer=h(c["footer"]), name=h(c["name"]), nav=self.nav(current),
            source=h(c["source_url"] or DEFAULTS["source_url"]),
-           docs=(' <a href="%s" rel="noopener noreferrer">Open Model Index documentation</a>.' % h(c["docs_url"]))
-           if c["docs_url"] else "")
+           support=' <a href="/support">Support this node</a>.' if c.get("donations") else "")
+
+    NAV = (("/", "Search"), ("/browse", "Browse"), ("/snapshot", "Download"), ("/connect", "Connect"),
+           ("/about", "About"), ("/run", "Run a node"))
+
+    def nav(self, current):
+        return " ".join('<a href="%s"%s>%s</a>' % (href, ' aria-current="page"' if href == current else "", label)
+                        for href, label in self.NAV)
+
+    def omi_link(self):
+        url = self.cfg["docs_url"]
+        if url:
+            return '<a href="%s" rel="noopener noreferrer">Open Model Index</a>' % h(url)
+        return "Open Model Index"
+
+    def tagline(self):
+        """The operator's tagline, always followed by a visible link to Open Model Index."""
+        text = h(self.cfg["tagline"])
+        if "{omi}" in text:
+            return text.replace("{omi}", self.omi_link(), 1).replace("{omi}", "Open Model Index")
+        sep = " " if not text or text[-1] in ".!?" else ". "
+        return (text + sep if text else "") + "Powered by %s." % self.omi_link()
 
     def badges(self, r):
         out = []
@@ -1159,12 +1176,11 @@ class Pages:
         st = stats(db)
         s = Search(sort="recent", page_size=20)
         _, _, rows = s.run(db)
-        body = """<p class="intro">{listings} listings and {labels} labels on this node. Search above, or
-<a href="/browse">browse everything</a>. Listings are signed claims by their authors; this node does not host
-model files and has not verified them.</p>
+        body = """<p class="intro">{listings} listing{s} on this node. Search above, or
+<a href="/browse">browse them all</a>.</p>
 <h1>Recently listed</h1>{table}<p><a href="/browse">More listings</a></p>""".format(
-            listings=st["listings"], labels=st["labels"], table=self.results_table(rows))
-        return self.page("Search", body)
+            listings=st["listings"], s="" if st["listings"] == 1 else "s", table=self.results_table(rows))
+        return self.page("Search", body, current="/")
 
     def browse(self, db, s):
         s.sort = s.sort or "recent"
@@ -1183,7 +1199,7 @@ model files and has not verified them.</p>
             "".join(blocks), mech_links, total,
             (' %d withdrawn or superseded hidden: <a href="/browse?%s">show them</a>.' % (hidden, h(s.params(show="all", page="1")))) if hidden else "",
             h(s.params()), self.results_table(rows), self.pager(s, total, "/browse"))
-        return self.page("Browse", body)
+        return self.page("Browse", body, current="/browse")
 
     def claim_row(self, l, listing_author):
         note = ""
@@ -1385,14 +1401,13 @@ model files and has not verified them.</p>
     def snapshot(self):
         s = self.latest_snapshot()
         if not s:
-            body = ("<h1>Snapshot</h1><p>This node has not published a snapshot yet. The operator can create one with "
-                    "<code>omi export --gzip</code>.</p>")
-            return self.page("Snapshot", body)
+            body = ("<h1>Download this index</h1><p>This node has not published a snapshot yet. The operator can "
+                    "create one with <code>omi export --gzip</code>.</p>")
+            return self.page("Download this index", body, current="/snapshot")
         gz = s["gzip"]
-        body = """<h1>Snapshot</h1>
-<p>A snapshot is every signed event this node holds, as JSON lines, plus a manifest with the event count, the
-uncompressed byte length and the SHA-256 of the uncompressed bytes. It contains metadata only: no model files,
-no keys, no logs and no search index.</p>
+        body = """<h1>Download this index</h1>
+<p>A snapshot is every signed event this node holds, one per line, plus a manifest with the event count, size and
+SHA-256. It contains metadata only: no model files, keys or logs. Keep a copy, share it, or start a node from it.</p>
 <table class="facts"><tbody>
 <tr><th scope="row">Created</th><td>{created}</td></tr>
 <tr><th scope="row">Events</th><td>{events}</td></tr>
@@ -1414,7 +1429,7 @@ policy) and reports anything it rejected. Repeating an import is harmless.</p>
            manifest=h(s["manifest"]), sha=h(s["sha256"]), copy=copy_button(str(s["sha256"])), bytes=h(s["bytes"]),
            verify=h(("gunzip -c %s | shasum -a 256" if gz else "shasum -a 256 %s") % s["data"] +
                     "\n# compare with \"sha256\" in %s (sha256sum works too)" % s["manifest"]))
-        return self.page("Snapshot", body)
+        return self.page("Download this index", body, current="/snapshot")
 
     # take part
     def relay_display(self):
@@ -1423,58 +1438,28 @@ policy) and reports anything it rejected. Repeating an import is harmless.</p>
             return '<code class="copytext">%s</code>%s' % (h(r), copy_button(r))
         return "this operator has not published a relay address (set <code>relay_url</code>)"
 
-    def agent_prompt(self):
-        return AGENT_PROMPT.format(url=self.cfg["agent_url"] or DEFAULTS["agent_url"])
-
-    def ways_to_run(self, heading="h2"):
-        """The three easiest ways to run a node, easiest first. Shared by /run and /support."""
-        c = self.cfg
-        prompt = self.agent_prompt()
-        hostinger = "https://www.hostinger.com/docker-hosting?compose_url=" + c["compose_url"] if c["compose_url"] else ""
-        out = ["""<{h} id="agent">Easiest: ask your AI agent</{h}>
-<p>If you use Claude Code, Codex or another agent that can work on a server, give it this prompt. It follows
-the published deployment guide, asks before spending money, changing existing services or opening ports, and
-checks the node at the end.</p>
-<pre class="prompt"><code class="copytext">{prompt}</code></pre>{copy}
-<p>Guide the agent follows: {guide}</p>""".format(h=heading, prompt=h(prompt), copy=copy_button(prompt),
-                                                   guide=ext_link(c["agent_url"] or DEFAULTS["agent_url"]))]
-        if hostinger:
-            out.append("""<{h} id="hostinger">One click on a Hostinger VPS</{h}>
-<p>{link} creates the node from the public Compose file. You still choose and pay for the VPS (Hostinger's
-prices), and afterwards set your domain so the node gets HTTPS. Until then it answers on plain HTTP at the
-server's address. This site has no arrangement with Hostinger.</p>""".format(
-                h=heading, link='<a href="%s" rel="noopener noreferrer">Deploy on Hostinger</a>' % h(hostinger)))
-        out.append("""<{h} id="docker">Two commands on any server with Docker</{h}>
-<pre>curl -fsSLO {compose}
-docker compose up -d</pre>
-<p>Your node starts, copies the index from its first peer and serves this search page on port 80. For HTTPS on
-your own domain, point the domain at the server and run <code>OMI_DOMAIN=your.domain docker compose up -d</code>.</p>""".format(
-            h=heading, compose=h(c["compose_url"])))
-        return "\n".join(out)
+    def guide_link(self, text):
+        url = self.cfg["guide_url"] or self.cfg["docs_url"]
+        return '<a href="%s" rel="noopener noreferrer">%s</a>' % (h(url), text) if url else text
 
     def run(self):
         c = self.cfg
-        peer = c["relay_url"] or "wss://peer.example.org"
-        body = """<h1>Run your own node</h1>
-<p>The index survives because many independent people keep copies of it. Running a node is the most useful
-way to help: it keeps the index alive if this node disappears, and you decide what your node lists. A node
-stores signed metadata only, never model files, and needs about 1 GB of memory and a few GB of disk.</p>
-{ways}
-<details><summary>Manual installation without Docker (Linux or macOS)</summary>
-<pre>git clone {source}
-sh openmodelindex/node/install.sh --link-dir ~/.local/bin
-omi init --peer {peer}
-omi start
-omi sync</pre>
-<p>Or start from a copy: download this node's <a href="/snapshot">index snapshot</a> and run
-<code>omi import FILE --manifest MANIFEST</code>. Every event is checked again on import.</p>
-</details>
-<h2>Peers</h2>
-<p>Any OMI node can be your peer, not just this one. This node's address is {relay}. You can add or remove
-peers at any time with <code>omi peer add URL</code> and <code>omi peer remove URL</code>.</p>
-{docs}""".format(ways=self.ways_to_run(), source=h(c["source_url"]), peer=h(peer), relay=self.relay_display(),
-                 docs=('<p>Full documentation: %s</p>' % ext_link(c["docs_url"])) if c["docs_url"] else "")
-        return self.page("Run your own node", body)
+        support = ""
+        if c.get("donations"):
+            support = ('<h2>Support this node</h2><p>If you cannot run a node, you can help pay for this one: '
+                       '<a href="/support">donation addresses</a> of this node\'s operator.</p>')
+        body = """<h1>Run a node</h1>
+<p class="lead">Open Model Index has no central server. The index lasts only as long as independent nodes keep
+copies of it, so running a node of your own is the most useful way to help. A node stores signed metadata only,
+never model files, and you decide what it lists.</p>
+<p>{guide}: with a hosting provider, with your AI agent, or by hand.</p>
+<h2>Start from this node</h2>
+<p>Any node can be your peer, and none is privileged. {relay} You can also start from a copy:
+<a href="/snapshot">download this index</a>.</p>
+{support}""".format(guide=self.guide_link("How to run a node"), support=support,
+                    relay=("This node's relay address is %s." % self.relay_display()) if c["relay_url"]
+                    else "This operator has not published a relay address.")
+        return self.page("Run a node", body, current="/run")
 
     def connect(self):
         r = self.cfg["relay_url"]
@@ -1486,26 +1471,24 @@ omi sync</pre>
 <p>Syncing is two-way and each side checks every event itself. Adding this node as a peer gives it no control
 over your node.</p>
 <h2>From other Nostr software</h2>
-<p>This address is a standard Nostr relay (NIP-01, NIP-11, NIP-77). Listings use kind 2003 (NIP-35 torrents)
+<p>The relay is a standard Nostr relay (NIP-01, NIP-11, NIP-77). Listings use kind 2003 (NIP-35 torrents)
 and the provisional kind 7864; labels use kind 1985 (NIP-32).</p>
-<h2>Other ways to get the data</h2>
-<ul><li><a href="/snapshot">Download this index</a> as one file.</li>
-<li><a href="/api/search?q=">/api/search?q=...</a> and <code>/api/listing/&lt;event id&gt;</code> return JSON.</li>
-<li>Release snapshots: {releases}</li></ul>""".format(relay=self.relay_display(), peer=h(r or "wss://this-node.example.org"),
-                                                         releases=ext_link(self.cfg["releases_url"]) if self.cfg["releases_url"] else "none listed")
-        return self.page("Connect to this node", body)
+<h2>JSON API</h2>
+<p><a href="/api/search?q=">/api/search?q=...</a>, <code>/api/listing/&lt;event id&gt;</code>,
+<code>/api/about</code> and <code>/api/snapshot</code> return plain JSON. The whole index is also a
+<a href="/snapshot">single download</a>.</p>""".format(relay=self.relay_display(), peer=h(r or "wss://this-node.example.org"))
+        return self.page("Connect to this node", body, current="/connect")
 
     def support(self):
+        """Donation addresses of this node's operator. Only called when donations are enabled and valid."""
         c = self.cfg
-        donations = ""
-        if c.get("donations"):
-            items = []
-            for d in c["donations"]:
-                try:
-                    qr = QR.svg(d["address"], label="QR code for the %s address on %s" % (d["asset"], d["network"]))
-                except QR.QRError:
-                    qr = ""
-                items.append("""<li class="donation">
+        items = []
+        for d in c["donations"]:
+            try:
+                qr = QR.svg(d["address"], label="QR code for the %s address on %s" % (d["asset"], d["network"]))
+            except QR.QRError:
+                qr = ""
+            items.append("""<li class="donation">
 <h3>{asset} <span class="network">on {network}</span></h3>
 <p class="network-warning">Network: <strong>{network}</strong>. Send only {asset} on the {network} network to this
 address; anything sent on another network may be lost.</p>
@@ -1513,24 +1496,17 @@ address; anything sent on another network may be lost.</p>
 {qr}
 </li>""".format(asset=h(d["asset"]), network=h(d["network"]), addr=h(d["address"]), copy=copy_button(d["address"]),
                 qr=qr))
-            donations = """<h2 id="donate">Donate to this node's operator</h2>
+        body = """<h1>Support this node</h1>
+<p class="lead">The most useful way to help Open Model Index is to run a node of your own: {guide}.</p>
+<h2 id="donate">Donate to this node's operator</h2>
 {text}
-<p>These addresses are set by the operator of this node and go to them, not to Open Model Index as a whole or to
-other nodes. Check an address through another channel you trust before sending anything: this page cannot
-prove who controls it. Running a node, above, helps the network more than money.</p>
-<ul class="donations">{items}</ul>""".format(text=("<p>%s</p>" % h(c["donate_text"])) if c["donate_text"] else "",
+<p>These addresses were set by the operator of this node. Money sent here goes to them only, not to Open Model
+Index as a whole (it has no central account) or to other nodes. This page cannot prove who controls an address:
+check it through another channel you trust before sending anything.</p>
+<ul class="donations">{items}</ul>""".format(guide=self.guide_link("how to run a node"),
+                                             text=("<p>%s</p>" % h(c["donate_text"])) if c["donate_text"] else "",
                                              items="".join(items))
-        body = """<h1>Support the Network</h1>
-<p class="lead">The best way to support Open Model Index is to <strong>run an independent node</strong>. Every
-node keeps a full copy of the index and serves it to others, so the network survives even if this node, or any
-other, disappears. It takes a few minutes and no special knowledge.</p>
-{ways}
-<p>More detail and manual installation: <a href="/run">Run your own node</a>.</p>
-<h2 id="copy">Keep a copy of the index</h2>
-<p>Even without a node, you can <a href="/snapshot">download this index</a> and keep it, or share it. Every record
-inside is signed by its author and is checked again when anyone imports it.</p>
-{donations}""".format(ways=self.ways_to_run(heading="h3"), donations=donations)
-        return self.page("Support the Network", body)
+        return self.page("Support this node", body)
 
     # about
     def nip11(self):
@@ -1592,11 +1568,10 @@ inside is signed by its author and is checked again when anyone imports it.</p>
         peer_list = ""
         if "peer_urls" in d and d["peer_urls"]:
             peer_list = "<ul>%s</ul>" % "".join("<li><code>%s</code></li>" % h(u) for u in d["peer_urls"])
-        docs = ('<p>Documentation: %s</p>' % ext_link(self.cfg["docs_url"])) if self.cfg["docs_url"] else ""
         body = """<h1>About this node</h1>
-<p>This is an Open Model Index node: a Nostr relay (strfry) that stores signed listings and labels about openly
-distributed AI models, plus this search page. It holds metadata only. It never downloads, seeds or hosts model
-files, and it never fetches the links inside listings.</p>
+<p>This is an {omi} node: a Nostr relay that stores signed listings and labels about openly redistributable
+AI models, plus this search page. It holds metadata only. It never downloads, seeds or hosts model files, and it
+never fetches the links inside listings. Any node can sync with any other; none is privileged.</p>
 <table class="facts"><tbody>
 <tr><th scope="row">Node name</th><td>{name}</td></tr>
 <tr><th scope="row">Public relay URL</th><td>{relay}</td></tr>
@@ -1615,16 +1590,11 @@ files, and it never fetches the links inside listings.</p>
 <li>Related packages share at least one declared weight digest. Only a signed package equivalence label claims two packages are interchangeable, and this page says who signed it.</li>
 <li>Labels from different signers can disagree. Nothing here is a global safety rating.</li>
 </ul>
-<h2>Run your own node</h2>
-<p>Any node can sync with any other; none is privileged. See <a href="/run">Run your own node</a> and
-<a href="/connect">Connect to this node</a>.</p>
-{docs}
-<p>Scripts can use <a href="/api/search?q=">/api/search?q=...</a> and <code>/api/listing/&lt;event id&gt;</code>, which return plain JSON.</p>
-""".format(name=h(d["name"]), relay=relay, nip_rows=nip_rows, listings=st["listings"], withdrawn=st["withdrawn"],
+""".format(omi=self.omi_link(), name=h(d["name"]), relay=relay, nip_rows=nip_rows, listings=st["listings"], withdrawn=st["withdrawn"],
            superseded=st["superseded"], labels=st["labels"], bad=st["not_indexed"], peers=d["peers"], peer_list=peer_list,
            refreshed=h(when(st["last_refresh"])), software=h(d["software"]),
-           peer_example=h(d["relay_url"] or "wss://peer.example.org"), docs=docs)
-        return self.page("About", body)
+           )
+        return self.page("About", body, current="/about")
 
 
 # ---------------------------------------------------------------- HTTP
@@ -1794,6 +1764,8 @@ def make_handler(app):
             if path == "/connect":
                 return self.send(200, app.pages.connect())
             if path == "/support":
+                if not app.cfg.get("donations"):
+                    return self.send(302, b"", extra={"Location": "/run"})
                 return self.send(200, app.pages.support())
             if path == "/api/about":
                 return self.json(200, app.pages.about_data(db))

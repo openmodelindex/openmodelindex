@@ -17,12 +17,9 @@ header { border-bottom: 1px solid var(--line); padding: .75rem 0; }
 .brand { font-size: 1.5rem; font-weight: bold; color: var(--fg); text-decoration: none; }
 .brand:visited { color: var(--fg); }
 .tagline { color: var(--muted); }
-nav a { margin-right: .75rem; }
-nav.actions { margin-top: .35rem; padding: .3rem .4rem; background: var(--head); border: 1px solid var(--line); }
-nav.actions a { font-weight: bold; }
-nav.actions a.support { padding: .1rem .45rem; border: 2px solid currentColor; }
+nav { display: flex; flex-wrap: wrap; gap: .15rem 1rem; }
+nav a[aria-current="page"] { font-weight: bold; text-decoration: none; color: var(--fg); }
 p.lead { font-size: 1.08rem; }
-pre.prompt { white-space: pre-wrap; overflow-wrap: break-word; }
 ul.donations { list-style: none; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 li.donation { border: 1px solid var(--line); padding: .5rem .75rem; }
 li.donation h3 { margin: .2rem 0 .4rem; font-size: 1.05rem; }
@@ -76,6 +73,7 @@ code.copytext { overflow-wrap: anywhere; word-break: break-all; }
 footer { margin-top: 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9em; }
 @media (max-width: 40rem) {
   body { font-size: 14px; padding: 0 .5rem 1rem; }
+  .tagline { display: block; }
   .facts th { width: auto; }
   .facts th, .facts td { display: block; border: 0; }
   .facts td { border-bottom: 1px solid var(--line); }

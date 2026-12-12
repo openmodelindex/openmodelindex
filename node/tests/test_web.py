@@ -8,6 +8,7 @@ profile, so these tests exercise indexing, rendering and escaping. The strfry
 integration lives in test_web_strfry.py. HTTP ports: 18581-18589.
 """
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -431,7 +432,7 @@ class HttpBehaviour(Base):
         self.assertIn("local relay not reachable", body)
         self.assertIn("<td>2</td>", body)
         self.assertNotIn("peer-one", body)
-        self.assertIn("Run your own node", body)
+        self.assertIn('<a href="/run">Run a node</a>', body)
         self.assertNotIn("peer-one", self.get("/api/about")[2])
 
     def test_about_shows_peers_when_configured(self):
@@ -461,7 +462,7 @@ class Branding(Base):
         _, _, body = self.get("/")
         self.assertIn("<title>Search - The pirAItebay</title>", body)
         self.assertIn('class="theme-pirate"', body)
-        self.assertIn("hosted by no one", body)
+        self.assertIn('An independent search engine powered by <a href="https://openmodelindex.org/"', body)
 
     def test_default_brand_is_neutral(self):
         self.brand = None
@@ -494,22 +495,37 @@ class TakePart(Base):
 
     def test_links_on_every_page(self):
         self.start([listing("One")])
-        for path in ("/", "/browse", "/about", "/snapshot", "/run", "/connect", "/support"):
+        for path in ("/", "/browse", "/about", "/snapshot", "/run", "/connect"):
             st, _, body = self.get(path)
             self.assertEqual(st, 200, path)
-            for text in ("Support the Network", "Run your own node", "Download this index", "Connect to this node",
-                         "Source code", "https://openmodelindex.org/"):
+            for text in ('href="/browse"', 'href="/snapshot"', 'href="/connect"', 'href="/about"', 'href="/run"',
+                         "Source code", '<a href="https://openmodelindex.org/" rel="noopener noreferrer">Open Model Index</a>'):
                 self.assertIn(text, body, path)
+            self.assertNotIn('href="/support"', body, path)  # donations are off
 
-    def test_support_page_puts_running_a_node_first(self):
-        self.start([listing("One")])
-        _, _, body = self.get("/support")
-        self.assertIn("run an independent node", body)
-        self.assertIn("https://openmodelindex.org/agent.md", body)
-        self.assertIn("hostinger.com/docker-hosting?compose_url=", body)
-        self.assertLess(body.index("ask your AI agent"), body.index("Deploy on Hostinger"))
+    def test_powered_by_link_is_always_shown_and_escaped(self):
+        self.start([listing("One")], tagline="<i>My</i> index", docs_url="https://docs.example.org/")
+        _, _, body = self.get("/")
+        self.assertIn('&lt;i&gt;My&lt;/i&gt; index. Powered by <a href="https://docs.example.org/"', body)
+        self.assertNotIn("<i>My</i>", body)
+
+    def test_run_page_links_to_the_guide_instead_of_repeating_it(self):
+        self.start([listing("One")], guide_url="https://guide.example.org/run")
         _, _, run = self.get("/run")
-        self.assertLess(run.index("ask your AI agent"), run.index("Manual installation"))
+        self.assertIn('href="https://guide.example.org/run"', run)
+        self.assertNotIn("docker compose", run)
+        self.assertNotIn("hostinger", run.lower())
+        self.assertNotIn("donation", run)
+
+    def test_support_without_donations_points_to_run(self):
+        self.start([listing("One")])
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", "/support")
+        resp = conn.getresponse()
+        self.assertEqual((resp.status, resp.getheader("Location")), (302, "/run"))
+        conn.close()
+        _, _, body = self.get("/support")
+        self.assertIn("<h1>Run a node</h1>", body)
 
     def test_donations_off_by_default_and_never_preset(self):
         self.start([listing("One")])
@@ -542,7 +558,11 @@ class TakePart(Base):
         self.assertNotIn("<script>", body)
         self.assertNotIn("<img", body)
         self.assertIn("&lt;b&gt;thanks&lt;/b&gt;", body)
-        self.assertLess(body.index("run an independent node"), body.index("Donate to this node"))
+        self.assertLess(body.index("run a node of your own"), body.index("Donate to this node"))
+        self.assertLess(body.index('href="https://openmodelindex.org/run-a-node.html"'), body.index("Donate to this node"))
+        self.assertIn('href="/support">Support this node</a>', body)
+        _, _, run = self.get("/run")
+        self.assertLess(run.index("most useful way to help"), run.index('href="/support"'))
 
 
     def test_environment_configuration(self):
