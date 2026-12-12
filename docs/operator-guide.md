@@ -456,6 +456,10 @@ Without Docker, run `omi ingest run` from cron or a systemd timer; it reads the 
 settings from the environment, and a second run started while one is still going exits
 with status 3 and does nothing.
 
+Each run makes at most 600 requests per source (`OMI_INGEST_MAX_REQUESTS`), at least one
+second apart per site. A first run over a large catalog therefore stops early and defers the
+rest; later runs continue from the local cache, so after a few hours every package has been checked.
+
 To let 6529 packages publish automatically once you have looked at a few review runs:
 
 ```sh

@@ -610,7 +610,9 @@ class Failures(Base):
     def test_request_budget(self):
         code, sm = self.run_ingest(mode="review", max_requests=3)
         self.assertTrue(sm["fetch"]["budget_reached"])
-        self.assertLessEqual(sm["fetch"]["requests"], 3)
+        self.assertLessEqual(sm["fetch"]["requests"], 3 * 2)     # per source: 6529 and openface
+        # The first source using up its share does not starve the second one.
+        self.assertTrue(any("openface.co" in u for u in self.web.log), self.web.log)
 
     def test_stale_lock_is_recovered(self):
         lock = os.path.join(self.home, "ingest", "lock")

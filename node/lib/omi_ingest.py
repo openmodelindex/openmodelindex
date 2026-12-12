@@ -328,7 +328,7 @@ class Settings:
         kw = dict(mode=(env.get("OMI_INGEST") or "off").strip().lower(),
                   sources=_words(env.get("OMI_INGEST_SOURCES")) or list(DEFAULT_SOURCES),
                   auto_publish=_words(env.get("OMI_INGEST_AUTO_PUBLISH")),
-                  max_requests=num("OMI_INGEST_MAX_REQUESTS", 600),
+                  max_requests=num("OMI_INGEST_MAX_REQUESTS", 600),   # per source and run
                   timeout=num("OMI_INGEST_TIMEOUT", 30),
                   cache_max_bytes=num("OMI_INGEST_CACHE_MB", 256) << 20,
                   keep_runs=max(1, num("OMI_INGEST_KEEP_RUNS", 100)),
@@ -821,6 +821,10 @@ class Ingest:
     def _process_source(self, src):
         I = imp()
         f = self.fetcher
+        # The request budget applies to each source separately, so a large catalog cannot starve the
+        # others; what does not fit is deferred to the next run (the cache keeps what was fetched).
+        if self.s.max_requests is not None:
+            f.max_requests = f.requests + self.s.max_requests
         E = I["C"].ImportError_
         prev = self.state["sources"].get(src) or {}
         spec = SOURCE_SPECS[src]

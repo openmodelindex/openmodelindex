@@ -221,6 +221,7 @@ omi ingest reject KEY --note &quot;why&quot;     # never queue this item again</
 <p>Without <code>--publish-now</code>, an approved item is published by the next run in publish mode.</p>
 <p><code>status</code> and <code>review</code> take <code>--json</code>. The queue, the run summaries and the fetch cache live in <code>ingest/</code> inside the node directory. They are not shown on the search page.</p>
 <p>With Docker Compose, set <code>OMI_INGEST=review</code> in <code>.env</code> and the container runs an import every <code>OMI_INGEST_HOURS</code> (default 1, with a little random spread), first about 15 minutes after it starts. Run the same commands with <code>docker compose exec omi omi ingest status</code>. Without Docker, run <code>omi ingest run</code> from cron or a systemd timer; it reads the same settings from the environment, and a second run started while one is still going exits with status 3 and does nothing.</p>
+<p>Each run makes at most 600 requests per source (<code>OMI_INGEST_MAX_REQUESTS</code>), at least one second apart per site. A first run over a large catalog therefore stops early and defers the rest; later runs continue from the local cache, so after a few hours every package has been checked.</p>
 <p>To let 6529 packages publish automatically once you have looked at a few review runs:</p>
 <pre><code>OMI_INGEST=publish
 OMI_INGEST_AUTO_PUBLISH=6529</code></pre>
