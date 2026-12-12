@@ -1192,7 +1192,8 @@ def model_group(db, gkey, trusted=frozenset()):
     by_files = {}
     for i, m in enumerate(visible):
         if m["files"]:
-            by_files.setdefault(m["files"], []).append(i)
+            # identical file lists merge only within one signer; across signers only a trusted label merges
+            by_files.setdefault((m["row"]["pubkey"], m["files"]), []).append(i)
     for idxs in by_files.values():
         for i in idxs[1:]:
             parent[find(i)] = find(idxs[0])
@@ -1213,7 +1214,8 @@ def model_group(db, gkey, trusted=frozenset()):
             for loc in m["locators"]:
                 if loc not in [x[0] for x in locs]:
                     locs.append((loc, m))
-        same_files = ms[0]["files"] is not None and all(m["files"] == ms[0]["files"] for m in ms)
+        same_files = ms[0]["files"] is not None and all(m["files"] == ms[0]["files"] and
+                                                         m["row"]["pubkey"] == ms[0]["row"]["pubkey"] for m in ms)
         packages.append({"members": ms, "locators": locs, "basis": None if len(ms) == 1 else
                          "identical complete declared file lists" if same_files else
                          "package equivalence label by a verifier this operator trusts"})
@@ -1489,9 +1491,18 @@ class Pages:
         packages, otherwise a link to the download section of the model page. Never a hidden listing."""
         out = []
         multi = len(g["packages"]) > 1
+        # Direct one-click links only when every visible package of the model comes from one signer: another
+        # signer naming the same repository must not be able to put its locator in this row.
+        one_signer = len(set(loc_m["row"]["pubkey"] for p in g["packages"] for loc_m in p["members"])) <= 1
         for key, label in (("torrent", "Torrent"), ("ipfs", "IPFS"), ("https", "HTTPS")):
             opts = g["get"][key]
             if not opts:
+                continue
+            if not one_signer:
+                out.append('<a href="/model/%s#downloads" title="options signed by different keys: choose on the model '
+                           'page, which shows who signed each">%s</a> <span class="muted small">%d option%s; model has %d signers</span>' % (
+                               h(g["id"]), label, len(opts), "" if len(opts) == 1 else "s",
+                               len(set(m["row"]["pubkey"] for p in g["packages"] for m in p["members"]))))
                 continue
             if len(opts) > 1:
                 out.append('<a href="/model/%s#downloads" title="%d %s options from different listings: choose on the '
@@ -1542,7 +1553,8 @@ class Pages:
                            h(g["id"]), h(g["name"]), self.group_badges(g), sub, h(g["owner"]),
                            h(", ".join(g["formats"]) or "-"), h(", ".join(g["quantizations"]) or "-"), size,
                            h(", ".join(g["licenses"]) or "-"), self.get_via(g),
-                           h(", ".join(s["label"] for s in g["sources"]) or "-"),
+                           h(", ".join(s["label"] for s in g["sources"]) or "-") if len(signers) <= 1 else
+                           '<a href="/model/%s">varies by signer</a>' % h(g["id"]),
                            h(when(g["created_at"], True)), signed))
         out.append("</tbody></table></div>")
         return "".join(out)
@@ -1860,6 +1872,10 @@ class Pages:
             intro.append("publisher names claimed in the listings: %s" % h(", ".join(claimed)))
         out.append('<p class="lead">%s.</p>' % "; ".join(intro))
         n_pk = len(g["packages"])
+        if len(g["signers"]) > 1:
+            out.append('<div class="alert old" role="note"><strong>Listings from %d different signers.</strong> Each '
+                       'signer\'s claims are its own: every package and download option below names the key that signed it. '
+                       'This node groups them by the repository they name and does not vouch for any of them.</div>' % len(g["signers"]))
         out.append('<p class="muted">This page groups %d signed listing%s that name the same model. The grouping is '
                    'derived by this node from tags in the listings; it is not a signed statement. Each listing stays '
                    'available as its own signed record.</p>' % (g["listing_count"], "" if g["listing_count"] == 1 else "s"))
@@ -1900,6 +1916,8 @@ class Pages:
             ev = m0["event"]
             tv = lambda n: V.tag_value(ev, n) or ""  # noqa: E731
             head = "Package %d: %s" % (p["n"], package_label(m0)) if n_pk > 1 else "Package: %s" % package_label(m0)
+            pkeys = sorted(set(m["row"]["pubkey"] for m in p["members"]))
+            head += ", signed by " + ", ".join(short(k) for k in pkeys)
             out.append('<section class="package" id="package-%d"><h3>%s %s</h3>' % (p["n"], h(head), self.badges(r)))
             if len(p["members"]) > 1:
                 out.append('<p>%d listings, interchangeable on the basis of %s (claims by their signers, not verified '

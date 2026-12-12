@@ -4,7 +4,7 @@
 
 Real regression cases come from catalog/initial/listings.jsonl (the 27 seed records, given test ids and
 fake signatures like test_web.py). Synthetic cases cover identical packages, same name from different
-publishers, ambiguous variants, malicious locators and withdrawn packages. HTTP ports: 18591-18593.
+publishers, ambiguous variants, malicious locators and withdrawn packages. HTTP ports: 18591-18594.
 """
 import json
 import os
@@ -327,6 +327,60 @@ class Synthetic(Base):
         p = self.api("/api/model/hf/lab/tiny")["packages"]
         self.assertEqual(len(p), 1)
         self.assertEqual(p[0]["interchangeable_basis"], "package equivalence label by a verifier this operator trusts")
+
+
+class HostileSigner(Base):
+    port = 18594
+
+    def test_other_signer_cannot_join_package_or_get_a_one_click_link(self):
+        good = hf("lab/popular", "popular", kind=2003, x="5" * 40)
+        # same repository and an identical complete file list, but a different signer and its own locators
+        evil_ipfs = hf("lab/popular", "popular", pubkey=B, extra=[["i", "ipfs:" + CID2]], created_at=T0 + 9)
+        evil_tor = hf("lab/popular", "popular", kind=2003, pubkey=B, x="6" * 40, created_at=T0 + 9)
+        self.start([good, evil_ipfs, evil_tor])
+        m = self.api("/api/model/hf/lab/popular")
+        self.assertEqual(m["listing_count"], 3)
+        packs = [sorted(l["pubkey"] for l in p["listings"]) for p in m["packages"]]
+        self.assertIn([A], packs)  # A's package is never merged with B's
+        self.assertNotIn(sorted([A, B]), [sorted(set(x)) for x in packs])
+        _, _, search = self.get("/search")
+        row = row_for(search, "hf/lab/popular")
+        self.assertNotIn("magnet:", row)
+        self.assertNotIn("ipfs://", row)
+        self.assertNotIn(CID2, row)
+        self.assertIn('href="/model/hf/lab/popular#downloads"', row)
+        self.assertIn("model has 2 signers", row)
+        self.assertIn("varies by signer", row)
+        _, _, page = self.get("/model/hf/lab/popular")
+        self.assertIn("Listings from 2 different signers", page)
+        self.assertIn("signed by " + B[:12], page)
+        self.assertIn("signed by " + A[:12], page)
+        self.assertLess(page.index("Listings from 2 different signers"), page.index('id="downloads"'))
+
+    def test_only_one_option_from_other_signer_still_not_one_click(self):
+        good = hf("lab/popular", "popular", kind=2003, x="5" * 40)
+        evil = hf("lab/popular", "popular", pubkey=B, extra=[["i", "ipfs:" + CID2]],
+                  files=[["file", "w.bin", "9", W2, "weights"]])
+        self.start([good, evil])
+        row = row_for(self.get("/search")[2], "hf/lab/popular")
+        self.assertNotIn("ipfs://", row)
+        self.assertNotIn("magnet:", row)
+        self.assertIn("1 option; model has 2 signers", row)
+
+    def test_trusted_label_merges_across_signers(self):
+        a = hf("lab/popular", "a", kind=2003, x="5" * 40)
+        b = hf("lab/popular", "b", pubkey=B, extra=[["i", "ipfs:" + CID2]])
+        eq = label("package_equivalence", [a["id"], b["id"]], pubkey=VER)
+        self.start([a, b, eq])
+        self.assertEqual(len(self.api("/api/model/hf/lab/popular")["packages"]), 2)
+        self.server.shutdown()
+        self.server.server_close()
+        self.server = None
+        self.start([a, b, eq], trusted_verifiers=VER)
+        p = self.api("/api/model/hf/lab/popular")["packages"]
+        self.assertEqual(len(p), 1)
+        self.assertEqual(p[0]["interchangeable_basis"], "package equivalence label by a verifier this operator trusts")
+        self.assertNotIn("ipfs://", row_for(self.get("/search")[2], "hf/lab/popular"))
 
 
 class SyntheticPaging(Base):
