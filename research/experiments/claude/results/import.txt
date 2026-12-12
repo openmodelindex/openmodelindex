@@ -1,0 +1,10 @@
+template sizes: openface=    1796 bytes, 6529=    2250 bytes
+A accepted 4bdc9ee45c1d kind 2003
+B accepted 9e8fa95662c8 kind 7864
+A    count=2     idset=a01f532409e500cc
+B    count=2     idset=a01f532409e500cc
+-- association on node B (local data only):
+listings sharing weight files: 2; identical weight sets: True
+  4bdc9ee45c1d kind=2003 by=a659176f microsoft/VibeVoice-1.5B@c00898d257e6 -> btih:d249997f65893f7c021b4b4f922f03901599df73, btmh:1220a1433b25f213...
+  9e8fa95662c8 kind=7864 by=50c65981 VibeVoice-1.5B [vibevoice-1.5b] -> ipfs:bafybeidmhdaoh23qj4q...
+groups: 1

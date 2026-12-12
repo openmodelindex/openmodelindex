@@ -1,0 +1,20 @@
+== L1 default strfry age limit
+  2015 event stored with upstream default config: no
+failed to publish to any of the relays
+== L2 Khatru negentropy cap (limit=5 -> cap 100) with 150 events
+  D holds (paged REQ): 150
+  A after strfry sync --dir down from D: 100 (complete would be 150)
+2026-12-11 17:05:58.936 (   0.031s) [main thread     ]INFO| Set reconcile complete. Have 0 need 100
+  A after a second sync: 100
+  created_at range kept [min,max,count]: [1790000051,1790000150,100] (published 1790000001..1790000150)
+== L3 strfry maxSyncEvents=50 with 150 events (full-DB sync, then filtered sync)
+  filtered sync exit=1
+  B after filtered sync: 0
+2026-12-11 17:06:28.948 (   0.032s) [main thread     ] ERR| Got NEG-ERR response from relay: ["NEG-ERR","N","blocked: too many query results",50]
+  full-DB sync exit=0
+  B after full-DB sync: 150 (full-DB sync uses the precomputed tree, limit not applied)
+== L5 strfry import bypasses the write policy plugin
+  Committed 1. Processed 1 lines. 1 added, 0 rejected, 0 dups
+  Done. Processed 1 lines. 1 added, 0 rejected, 0 dups
+== L4 rejection memory
+  B rejections of the same event over 3 sync sessions: 6

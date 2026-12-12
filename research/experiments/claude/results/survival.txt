@@ -1,0 +1,49 @@
+== S0 start A, B, C (strfry). C blocks one author by local policy.
+== S1 unique listings on each node, then converge
+A    count=13    idset=3a35da7d0d477fde
+B    count=13    idset=3a35da7d0d477fde
+C    count=13    idset=3a35da7d0d477fde
+  PASS A=B after sync (yes)
+  PASS B=C after sync (yes)
+  PASS 13 events on C (13)
+== S2 partition C; same-second, old and out-of-order events; reconnect
+  PASS C lacks A's partition events (no)
+  PASS A lacks C's old event (no)
+A    count=21    idset=438e741a5cb84aac
+B    count=21    idset=438e741a5cb84aac
+C    count=21    idset=438e741a5cb84aac
+  PASS union A=C after reconnect (yes)
+  PASS old (2015) event reached A (yes)
+  PASS withdrawal before target: both present on A (yesyes)
+  PASS correction present on B (yes)
+  PASS 21 events after partition (21)
+== S3 invalid input and independent policy
+  PASS tampered event rejected (no)
+  PASS malformed infohash rejected (no)
+  PASS oversized event rejected (no)
+  PASS NIP-09 deletion rejected, target kept (noyes)
+  PASS re-sending all events to B adds nothing (21)
+  PASS blocked author present on A and B (yesyes)
+  PASS blocked author absent on C (local policy via sync) (no)
+  PASS C's rejection did not delete from A/B (yesyes)
+  C policy rejections logged: 4
+== S4 remove A permanently
+  PASS B and C continue without A (B-only event on C) (yes)
+== S5 clean D (Khatru, different implementation) joins knowing only C
+C    count=22    idset=73be71d5cdbbc44e
+D    count=22    idset=73be71d5cdbbc44e
+  PASS D obtained C's full admitted set (nak sync) (yes)
+  PASS D's new record reached B via C (yes)
+  PASS NIP-50 search on D finds its record (fdcd2be9b5557436f76f8c940feb44f3de9b1782fb0c50f770e4d65d83148c2e)
+  PASS strfry -> Khatru NIP-77 sync (yes)
+== S6 portable snapshot: export from C, restore E offline, reconnect
+  PASS every snapshot event verifies independently (nak verify) (0)
+  PASS E restored offline with snapshot count (24)
+  PASS E recovers post-snapshot record from C (yes)
+  PASS E = C (yes)
+== Resources
+  B rss_kb=23088 disk=692K
+  C rss_kb=23648 disk=692K
+  D rss_kb=40608 disk=1.5M
+  E rss_kb=20288 disk=532K
+== RESULT pass=27 fail=0

@@ -1,0 +1,4 @@
+work/
+*.tmp
+khatru-node/khatru-node
+gen-events/gen-events

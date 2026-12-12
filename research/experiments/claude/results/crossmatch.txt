@@ -1,0 +1,37 @@
+OpenFace records: 406 (366 models), distinct non-empty files: 14048
+OpenFace with v1+v2: 406, v2 only: 0, with >=1 embedded witness signature: 403
+6529 model folders: 232, distinct files: 2204, registry entries: 297
+Files present in both (same SHA-256): 298
+Shared files >= 1 MiB: 95
+
+Artifact-level overlap (pairs sharing at least one weight file; shared/OF weight files/6529 weight files):
+  OF BreezeBlue/Breeze-TTS-2@3e28c5151381 <-> 6529 qwen3-tts-1.7b-customvoice: shared=1 of OF=3/6529=2 identical_file_set=False identical_weights=False
+  OF BreezeBlue/Breeze-TTS-2@3e28c5151381 <-> 6529 qwen3-tts-1.7b-voicedesign: shared=1 of OF=3/6529=2 identical_file_set=False identical_weights=False
+  OF FacebookAI/roberta-base@e2da8e2f811d <-> 6529 roberta-base: shared=1 of OF=2/6529=1 identical_file_set=False identical_weights=False
+  OF HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive@0a41c68809d3 <-> 6529 qwen3.5-9b-uncensored-aggressive: shared=3 of OF=5/6529=3 identical_file_set=False identical_weights=False
+  OF HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive@f12a584fecbe <-> 6529 qwen3.6-35b-a3b-uncensored-aggressive: shared=3 of OF=12/6529=3 identical_file_set=False identical_weights=False
+  OF HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF@993a5971fda8 <-> 6529 qwen3.8-27b-uncensored-aggressive: shared=4 of OF=12/6529=4 identical_file_set=False identical_weights=False
+  OF OBLITERATUS/Qwen3.8-27B-OBLITERATED@46c3c40faf9d <-> 6529 huihui-qwen3.8-27b-abliterated: shared=5 of OF=32/6529=21 identical_file_set=False identical_weights=False
+  OF Qwen/Qwen3-Reranker-8B@77d193c791ed <-> 6529 qwen3-reranker-8b: shared=5 of OF=5/6529=7 identical_file_set=False identical_weights=False
+  OF Qwen/Qwen3-TTS-12Hz-1.7B-Base@fd4b25438912 <-> 6529 qwen3-tts-1.7b-customvoice: shared=1 of OF=2/6529=2 identical_file_set=False identical_weights=False
+  OF Qwen/Qwen3-TTS-12Hz-1.7B-Base@fd4b25438912 <-> 6529 qwen3-tts-1.7b-voicedesign: shared=1 of OF=2/6529=2 identical_file_set=False identical_weights=False
+  OF Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice@0c0e3051f131 <-> 6529 qwen3-tts-1.7b-customvoice: shared=2 of OF=2/6529=2 identical_file_set=False identical_weights=True
+  OF Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice@0c0e3051f131 <-> 6529 qwen3-tts-1.7b-voicedesign: shared=1 of OF=2/6529=2 identical_file_set=False identical_weights=False
+  OF baidu/Unlimited-OCR@17613a82366d <-> 6529 unlimited-ocr: shared=1 of OF=1/6529=4 identical_file_set=False identical_weights=False
+  OF black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91d <-> 6529 flux2-klein-4b: shared=1 of OF=5/6529=3 identical_file_set=False identical_weights=False
+  OF circlestone-labs/Anima@1bb9a04f4399 <-> 6529 qwen-image-2512: shared=1 of OF=13/6529=3 identical_file_set=False identical_weights=False
+  OF deepseek-ai/DeepSeek-V4.1-Flash-1017@08c8657f0229 <-> 6529 deepseek-v4.1-flash-uncensored: shared=21 of OF=48/6529=48 identical_file_set=False identical_weights=False
+  OF facebook/dinov2-small@ed25f3a31f01 <-> 6529 dinov2-small: shared=1 of OF=2/6529=1 identical_file_set=False identical_weights=False
+  OF facebook/grog3d@f53f8f13ed96 <-> 6529 trellis.2-4b: shared=3 of OF=9/6529=9 identical_file_set=False identical_weights=False
+  OF google/magenta-realtime-3@d432ee581d83 <-> 6529 magenta-realtime-2: shared=3 of OF=6/6529=7 identical_file_set=False identical_weights=False
+  OF google/vit-base-patch16-224@3f49326eb077 <-> 6529 vit-base-patch16-224: shared=1 of OF=2/6529=1 identical_file_set=False identical_weights=False
+  OF inclusionAI/Ming-3.0-tts-0.5b@8d66b70a00f0 <-> 6529 ming-3.0-tts-0.5b: shared=1 of OF=2/6529=1 identical_file_set=False identical_weights=False
+  OF microsoft/VibeVoice-1.5B@c00898d257e6 <-> 6529 vibevoice-1.5b: shared=3 of OF=3/6529=3 identical_file_set=False identical_weights=True
+  OF openai/whisper-large-v3@06f233fe06e7 <-> 6529 whisper-large-v3: shared=1 of OF=6/6529=2 identical_file_set=False identical_weights=False
+  OF openai/whisper-tiny@169d4a4341b3 <-> 6529 whisper-tiny: shared=1 of OF=2/6529=2 identical_file_set=False identical_weights=False
+  OF sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4 <-> 6529 all-minilm-l6-v2: shared=1 of OF=11/6529=3 identical_file_set=False identical_weights=False
+  OF stabilityai/stable-diffusion-xl-base-1.0@462165984030 <-> 6529 sdxl-base-1.0: shared=1 of OF=22/6529=1 identical_file_set=False identical_weights=False
+  OF unsloth/Qwen3.5-4B-GGUF@e87f176479d0 <-> 6529 qwen3.5-4b: shared=2 of OF=25/6529=2 identical_file_set=False identical_weights=False
+  OF unsloth/Qwen3.5-9B-GGUF@3885219b6810 <-> 6529 moss-image-sft: shared=1 of OF=25/6529=3 identical_file_set=False identical_weights=False
+  OF unsloth/Qwen3.5-9B-GGUF@3885219b6810 <-> 6529 qwen3.5-9b: shared=2 of OF=25/6529=2 identical_file_set=False identical_weights=False
+pairs: 29, identical file sets: 0, identical weight files: 2

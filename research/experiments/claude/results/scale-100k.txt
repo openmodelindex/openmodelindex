@@ -1,0 +1,17 @@
+N=100000 D=500 jsonl_bytes=78177780
+import A (note: import bypasses the plugin): 8.30s
+import B: 8.35s
+2026-12-11 17:07:47.028 (   8.226s) [Writer          ]INFO| Writer: added: 500 dups: 0 replaced: 0 deleted: 0
+2026-12-11 17:07:47.028 (   8.226s) [main thread     ]INFO| Done. Processed 100500 lines. 100500 added, 0 rejected, 0 dups
+A=100500 B=100500
+sync both (B initiates): 0.50s
+2026-12-11 17:07:58.124 (   0.043s) [main thread     ]INFO| Set reconcile complete. Have 500 need 500
+2026-12-11 17:07:58.480 (   0.398s) [main thread     ]INFO| Sync transfer stats  UP: 423.08K (40.8% compressed)  DN: 462.67K (34.5% compressed)
+after: A=101000 B=101000 equal=yes
+no-op resync: 0.10s
+2026-12-11 17:08:02.826 (   0.032s) [main thread     ]INFO| Sync transfer stats  UP: 713b (44.5% compressed)  DN: 20b (-5.0% compressed)
+empty C bootstrap from A: 50.90s C=101000
+2026-12-11 17:08:53.924 (  50.740s) [main thread     ]INFO| Sync transfer stats  UP: 6.49M (42.6% compressed)  DN: 82.74M (40.5% compressed)
+  A rss_kb=190032 db=208M
+  B rss_kb=20320 db=208M
+  C rss_kb=39648 db=224M
