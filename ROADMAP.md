@@ -6,6 +6,10 @@ See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the CLAUDE repor
 
 ## 1. Next deliverable: installable private pilot
 
+**Status 2026-12-12: complete.** `node/` holds the package (installer, `omi` CLI, policy plugin,
+snapshots, fixtures, systemd units). Hardened in the sprint: bounded memory, locks, disk-full
+handling, log retention, TLS certificate checks before sync. See node/PILOT-NOTES.md.
+
 Reuse experimental scripts and upstream tools. Keep implementation separate from research.
 
 - Pinned strfry build/install and minimal configuration; document upstream license and source obligations.
@@ -20,15 +24,33 @@ Test the actual packaged node. Use isolated temporary paths and safe cleanup. Wo
 
 ## 2. Conformance and survival — release gate
 
+**Status 2026-12-12: passing locally and in Linux CI; multi-host part open.** The conformance suite
+(70 checks), the end-to-end integration test (30) and the three-host TLS topology test (43) pass on
+macOS. GitHub Actions runs install, conformance, 10k/100k scale, systemd and constrained-memory tests on
+Linux amd64 and arm64 (see node/TESTING.md for runs). Open: separately administered internet hosts,
+a real Raspberry Pi, interoperability with a second relay implementation (khatru still truncates;
+see standards/STATUS.md).
+
 Use separate data/config/key directories for A/B/C with topology A–B–C. Verify exact ID-set convergence, partition/reconnect, old and same-second events, out-of-order corrections/labels, malformed IDs/signatures and locators, expiration and NIP-09 rejection, size limits, independent policies and idempotence. Destroy A; B/C continue. D joins knowing only C, recovers the index and contributes back. E restores a validated snapshot offline and reconciles later events. Test import policy bypass, corrupted snapshots, unsafe URLs, complete-set-or-error reconciliation, scheduler recovery, IPFS-only/v2-only listings, shared weights versus complete package equality and conflicting labels.
 
 Run locally first, then on separately administered Linux hosts over TLS. Measure 10k/100k records and ARM64/Pi-class resources when available. Report exact versions, commands, outcomes and untested cases. Test independent implementation interoperability; Khatru is not certified until silent truncation is resolved. A new relay implementation is unnecessary for the private pilot.
 
 ## 3. Interoperability and metadata imports
 
+**Status 2026-12-12: research and prototypes done; upstream coordination open.** standards/ holds
+the findings and unsubmitted drafts (kind 7864 registration, NIP-35 and NIP-73 amendments, khatru
+issue). Kind 7864 is unclaimed; registering it blocks public interoperability. node/importers
+converts OpenFace and 6529 AI metadata; catalog/initial has 27 permissive listings, catalog/review 6
+conditional ones. OpenFace catalog data has no stated license; confirm terms before bulk import.
+
 Resolve provisional kind 7864 and identifier conventions with upstream maintainers before public interoperability. Test NIP-35 client compatibility and pure-v2 behavior. Do not publish provisional events to unrelated relays. Confirm OpenFace/6529 data terms before bulk import. Prototype a small permitted metadata import with pinned provenance, license evidence and complete versus partial manifests. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.
 
 ## 4. Public discovery and deployment
+
+**Status 2026-12-12: built, not deployed.** The read-only search interface (`omi serve`, optional
+pirAItebay brand), the deployment kit (DEPLOYMENT.md, deploy/) and documentation with a static site
+(docs/) exist. Listing policy is a proposal awaiting a decision (docs/listing-policy.md). No public
+deployment yet.
 
 After applicable gates: minimal read-only search UI, magnet/IPFS links, source/version/format/license evidence and separate verification indicators. No compulsory accounts or analytics. Publish installation docs, release checksums, optional peer addresses and snapshots. Review public listing policy, security, legal obligations and submission controls. Documentation at openmodelindex.org; independently branded node at piraitebay.com. Neither is required. Public deployment and spending require operator coordination.
 

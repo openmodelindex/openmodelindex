@@ -31,14 +31,39 @@ The index should outlive the original developers, domains and organization. This
 
 ## Status
 
-December 2026: **implementation pilot, draft 0.2**. Independent research reports 27/27 local survival checks using existing relay software, including partition recovery, loss of the founding node, a new node joining and offline restoration. These tests were on one machine and exercised the earlier experimental schema. Public interoperability, safe packaging, the revised profile and distributed deployments are not yet validated. No production service is announced.
+December 2026: **implementation pilot, draft 0.2**. A reference node package exists and has been
+tested, but no public node is deployed yet and no production service is announced.
 
-- [PROTOCOL.md](PROTOCOL.md) — interoperability, replication and recovery
-- [SCHEMA.md](SCHEMA.md) — pilot event and metadata profile
-- [OPERATOR-PROFILE.md](OPERATOR-PROFILE.md) — mandatory relay behavior and safety requirements
-- [ROADMAP.md](ROADMAP.md) — implementation phases and release gates
-- [Research](research/) — assessments, reproducible experiments and limitations
-- [LICENSE](LICENSE) — MIT for OMI's own code; upstream software retains its own licenses
+What exists and is tested (see [node/TESTING.md](node/TESTING.md) and [MORNING-HANDOFF.md](MORNING-HANDOFF.md)):
+
+- An installable node (`node/`): pinned strfry relay, OMI 0.2 validation and local policy, scheduled
+  two-way sync with verification, snapshots with verified offline restore, and the `omi` command.
+- A read-only search interface (`omi serve`) built on a rebuildable local index.
+- Automated tests on macOS and in GitHub Actions on Linux amd64 and arm64: unit and security tests,
+  the conformance suite, 10,000 and 100,000 record scale tests, systemd services and an
+  end-to-end integration test (clean install, replication, loss of the original node, recovery).
+- Importers for OpenFace and 6529 AI metadata and a small initial catalog of permissively licensed models.
+- A deployment kit for three independently operated nodes ([DEPLOYMENT.md](DEPLOYMENT.md)).
+
+Not yet done: deployment on separately administered internet hosts, registration of the provisional
+listing kind 7864 before public interoperability, a real Raspberry Pi test, and a decision on public
+listing policy.
+
+### Get started
+
+- [QUICKSTART.md](QUICKSTART.md): two local nodes in a few minutes
+- [docs/](docs/): plain-language overview, operator guide, record format, privacy and security
+- [DEPLOYMENT.md](DEPLOYMENT.md): running public nodes
+- [standards/](standards/): interoperability status and draft upstream proposals
+
+### Specifications
+
+- [PROTOCOL.md](PROTOCOL.md): interoperability, replication and recovery
+- [SCHEMA.md](SCHEMA.md): pilot event and metadata profile
+- [OPERATOR-PROFILE.md](OPERATOR-PROFILE.md): mandatory relay behavior and safety requirements
+- [ROADMAP.md](ROADMAP.md): implementation phases and release gates
+- [Research](research/): assessments, reproducible experiments and limitations
+- [LICENSE](LICENSE): MIT for OMI's own code; upstream software retains its own licenses
 
 Documentation: [openmodelindex.org](https://openmodelindex.org) (planned).
 Independent public node: [piraitebay.com](https://piraitebay.com) (planned).
