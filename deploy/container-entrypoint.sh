@@ -18,6 +18,18 @@
 #   OMI_BACKUP_HOURS  hours between snapshots (default 24; 0 disables)
 #   OMI_BACKUP_KEEP   snapshots kept (default 14)
 #   OMI_BACKUP_FIRST_DELAY  seconds before the first snapshot (default 600)
+#   OMI_INGEST        automatic catalog import (`omi ingest run` on a schedule): off (default),
+#                     review (find and check new packages, queue them for the operator; never
+#                     publishes) or publish (as review, and also publishes items that pass every
+#                     automatic check, only for sources in OMI_INGEST_AUTO_PUBLISH). Any other
+#                     value is reported and treated as off.
+#   OMI_INGEST_SOURCES       space-separated sources to check (default "6529 openface")
+#   OMI_INGEST_AUTO_PUBLISH  space-separated sources allowed to publish automatically in publish
+#                     mode (default empty; openface is always review-only)
+#   OMI_INGEST_HOURS  hours between import runs (default 1; 0 disables); each wait gets a random
+#                     extra of up to 10% so nodes do not all ask the sources at the same moment
+#   OMI_INGEST_FIRST_DELAY  seconds before the first run (default 900, plus the random extra)
+#   OMI_INGEST_TEST_INTERVAL  seconds between runs, overriding OMI_INGEST_HOURS (tests only)
 #
 # The relay listens on 0.0.0.0:7777 inside the container. Do not publish that port
 # directly; put Caddy in front (the Compose file does). Any arguments are run as an omi
@@ -105,8 +117,50 @@ backups() {
 backups &
 BACKUP=$!
 
+# Automatic catalog import: off unless OMI_INGEST is review or publish. Each run is one
+# `omi ingest run`, which reads its mode and sources from the OMI_INGEST* variables. A failed
+# run is logged and retried at the next interval; it never stops the container.
+rand_upto() {  # random whole number from 0 to $1
+  [ "$1" -gt 0 ] || { echo 0; return; }
+  r="$(od -An -N2 -tu2 /dev/urandom 2>/dev/null | tr -d ' ')"
+  case "$r" in ''|*[!0-9]*) r=0 ;; esac
+  echo $(( r % ($1 + 1) ))
+}
+ingest() {
+  mode="${OMI_INGEST:-off}"
+  case "$mode" in
+    off|"") return 0 ;;
+    review|publish) ;;
+    *) echo "omi: WARNING: OMI_INGEST='$mode' is not off, review or publish; automatic catalog import stays off" >&2
+       return 0 ;;
+  esac
+  hours="${OMI_INGEST_HOURS:-1}"
+  case "$hours" in ''|*[!0-9]*) echo "omi: OMI_INGEST_HOURS='$hours' is not a whole number; using 1" >&2; hours=1 ;; esac
+  if [ "$hours" -eq 0 ]; then
+    echo "omi: OMI_INGEST_HOURS=0: automatic catalog import is off" >&2; return 0
+  fi
+  interval="${OMI_INGEST_TEST_INTERVAL:-$((hours * 3600))}"
+  case "$interval" in ''|*[!0-9]*|0) interval=$((hours * 3600)) ;; esac
+  first="${OMI_INGEST_FIRST_DELAY:-900}"
+  case "$first" in ''|*[!0-9]*) first=900 ;; esac
+  echo "omi: automatic catalog import on ($mode mode), every ${interval}s, sources: ${OMI_INGEST_SOURCES:-6529 openface}" >&2
+  sleep $((first + $(rand_upto $((interval / 10)))))
+  while :; do
+    rc=0
+    $OMI ingest run || rc=$?
+    case "$rc" in
+      0) ;;
+      3) echo "omi: catalog import skipped: another run is in progress" >&2 ;;
+      *) echo "omi: catalog import failed (exit $rc); will retry next interval (details: omi ingest status)" >&2 ;;
+    esac
+    sleep $((interval + $(rand_upto $((interval / 10)))))
+  done
+}
+ingest &
+INGEST=$!
+
 stop() {
-  kill "$SYNC" "$WEB" "$BACKUP" 2>/dev/null || true
+  kill "$SYNC" "$WEB" "$BACKUP" "$INGEST" 2>/dev/null || true
   $OMI stop || true
   kill "$TAIL" 2>/dev/null || true
   exit "${1:-0}"

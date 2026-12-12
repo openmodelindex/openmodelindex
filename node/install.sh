@@ -180,6 +180,17 @@ chmod 755 "$PREFIX/bin/omi"
 if [ -f "$SRC/lib/omi_web.py" ]; then cp "$SRC/lib/omi_web.py" "$PREFIX/lib/omi/"; fi
 if [ -f "$SRC/lib/omi_snapshot.py" ]; then cp "$SRC/lib/omi_snapshot.py" "$PREFIX/lib/omi/"; fi
 if [ -f "$SRC/lib/omi_qr.py" ]; then cp "$SRC/lib/omi_qr.py" "$PREFIX/lib/omi/"; fi
+# Scheduled catalog import (`omi ingest`): the engine and the archive importers it runs.
+# The importers find omi_validate through ../lib, so share/omi/lib points at lib/omi.
+if [ -f "$SRC/lib/omi_ingest.py" ]; then cp "$SRC/lib/omi_ingest.py" "$PREFIX/lib/omi/"; fi
+if [ -d "$SRC/importers" ]; then
+  rm -rf "$PREFIX/share/omi/importers"
+  mkdir -p "$PREFIX/share/omi/importers"
+  for f in "$SRC"/importers/*.py; do [ -f "$f" ] && cp "$f" "$PREFIX/share/omi/importers/"; done
+  [ -f "$SRC/importers/README.md" ] && cp "$SRC/importers/README.md" "$PREFIX/share/omi/importers/"
+  rm -rf "$PREFIX/share/omi/lib"
+  ln -s ../../lib/omi "$PREFIX/share/omi/lib"
+fi
 if [ -f "$SRC/bin/omi-web" ]; then cp "$SRC/bin/omi-web" "$PREFIX/bin/omi-web"; chmod 755 "$PREFIX/bin/omi-web"; fi
 if [ -d "$SRC/web" ]; then rm -rf "$PREFIX/share/omi/web"; cp -R "$SRC/web" "$PREFIX/share/omi/web"; fi
 cp "$SRC/VERSIONS" "$SRC/README.md" "$PREFIX/share/omi/"

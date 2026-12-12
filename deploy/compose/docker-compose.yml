@@ -30,6 +30,13 @@
 #   OMI_WEB_BRAND    bundled look for the search page: default, archive or piraitebay
 #   OMI_HTTP_PORT / OMI_HTTPS_PORT   host ports (default 80 / 443)
 #   OMI_BACKUP_HOURS hours between snapshots (default 24); OMI_BACKUP_KEEP snapshots kept (default 14)
+#   OMI_INGEST       automatic catalog import: off (default), review (check sources and queue new
+#                    packages for you to approve; never publishes) or publish (also publishes items
+#                    that pass every check, only for sources in OMI_INGEST_AUTO_PUBLISH). Start with review.
+#   OMI_INGEST_SOURCES  sources to check (default "6529 openface")
+#   OMI_INGEST_AUTO_PUBLISH  sources allowed to publish automatically (default none; openface is
+#                    always review-only)
+#   OMI_INGEST_HOURS hours between import runs (default 1; 0 disables)
 #   OMI_WEB_DONATE_ENABLED=true, OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | bc1...; Monero | Monero | 4..." and
 #   OMI_WEB_DONATE_TEXT show an optional support page (off by default)
 #   OMI_IMAGE        node image (default: the 0.2 release line on ghcr.io)
@@ -38,6 +45,7 @@
 #   docker compose exec omi omi status
 #   docker compose exec omi omi export --gzip        # snapshot now (also on the search page)
 #   docker compose exec omi omi peer add wss://another-node.example.org
+#   docker compose exec omi omi ingest status        # automatic catalog import: last runs, queue
 #   docker compose pull && docker compose up -d       # upgrade
 #   docker compose logs -f
 
@@ -58,6 +66,10 @@ services:
       OMI_ALLOW_AUTHORS: ${OMI_ALLOW_AUTHORS:-}
       OMI_BACKUP_HOURS: ${OMI_BACKUP_HOURS:-24}
       OMI_BACKUP_KEEP: ${OMI_BACKUP_KEEP:-14}
+      OMI_INGEST: ${OMI_INGEST:-off}
+      OMI_INGEST_SOURCES: ${OMI_INGEST_SOURCES:-6529 openface}
+      OMI_INGEST_AUTO_PUBLISH: ${OMI_INGEST_AUTO_PUBLISH:-}
+      OMI_INGEST_HOURS: ${OMI_INGEST_HOURS:-1}
     volumes:
       - omi-data:/data
     # Relay (7777) and search page (8090) are reachable only by Caddy on the internal network.
