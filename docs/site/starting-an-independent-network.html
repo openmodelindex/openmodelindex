@@ -9,7 +9,7 @@
 <body>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <strong>Starting a network</strong> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <strong>Starting a network</strong> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
 </header>
 <main>
 <h1 id="starting-an-independent-omi-network">Starting an independent OMI network</h1>
@@ -51,7 +51,7 @@ rm -rf ~/omi-net</code></pre>
 <h2 id="3-put-reachable-nodes-behind-tls">3. Put reachable nodes behind TLS</h2>
 <p>On each node that others will connect to:</p>
 <ol><li>keep <code>bind = 127.0.0.1</code> in <code>omi.conf</code>;</li><li>run Caddy (or nginx) with a certificate for the node's domain, proxying to <code>127.0.0.1:&lt;port&gt;</code>;</li><li>give the other operators <code>wss://&lt;domain&gt;</code>.</li></ol>
-<p>See <a href="operator-guide.html#9-accepting-connections-from-other-hosts">operator-guide.md section 9</a> and <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">../DEPLOYMENT.md</a>. Nodes behind home routers or NAT do not need to be reachable: they can sync outward with reachable nodes and still send their own records.</p>
+<p>See <a href="operator-guide.html#9-accepting-connections-from-other-hosts">operator-guide.md section 9</a> and <a href="deployment.html">../DEPLOYMENT.md</a>. Nodes behind home routers or NAT do not need to be reachable: they can sync outward with reachable nodes and still send their own records.</p>
 <p>Use <code>ws://</code> and <code>--insecure</code> only on a private network you fully control.</p>
 <h2 id="4-agree-on-a-policy">4. Agree on a policy</h2>
 <p>Write down, even briefly:</p>

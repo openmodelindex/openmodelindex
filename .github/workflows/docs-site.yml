@@ -1,0 +1,33 @@
+name: docs site
+
+# Fails when docs/site/ (what Cloudflare Pages serves) is out of date with the Markdown.
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "*.md", "node/*.md", "node/web/README.md", ".github/workflows/docs-site.yml"]
+  pull_request:
+    paths: ["docs/**", "*.md", "node/*.md", "node/web/README.md", ".github/workflows/docs-site.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  up-to-date:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Rebuild and compare
+        run: |
+          python3 docs/build-site.py
+          git add -A docs/site
+          if ! git diff --cached --quiet -- docs/site; then
+            git diff --cached --stat -- docs/site
+            echo "::error::docs/site is out of date. Run: python3 docs/build-site.py and commit docs/site."
+            exit 1
+          fi
+      - name: No scripts or third-party resources
+        run: |
+          ! grep -rlE '<script|src="https?:|href="https?://[^"]*\.(css|js)"' docs/site --include='*.html'

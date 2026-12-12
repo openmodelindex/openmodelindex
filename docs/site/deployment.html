@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deploying three independent OMI nodes - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <strong>Deployment</strong> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="deploying-three-independent-omi-nodes">Deploying three independent OMI nodes</h1>
+<p>This is the runbook for putting the pilot on three public servers, each run by a different operator on a different provider. No node is privileged: every node peers with the other two (full mesh). All files referenced here are in <code>deploy/</code> (and <code>node/Dockerfile</code>).</p>
+<h2 id="what-is-tested-and-what-is-not">What is tested and what is not</h2>
+<table>
+<tr><th>Part</th><th>Status</th></tr>
+<tr><td>Caddyfile routing (WebSocket and NIP-11 to strfry, everything else to the search page, 503 fallback, HTTP to HTTPS redirect)</td><td>Tested locally (macOS, Caddy 2.11.9, <code>tls internal</code>)</td></tr>
+<tr><td>nginx alternative (<code>deploy/nginx/omi.conf</code>)</td><td>Tested locally (nginx 1.31, <code>nginx -t</code>, NIP-11, wss sync)</td></tr>
+<tr><td>Peering over <code>wss://</code> through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning</td><td>Tested locally by <code>deploy/test-local-topology.sh</code> with 20,000 synthetic events (42 of 42 checks passed at commits 5ec6dcb, a60f891, c1fd564 and e480e12; the search page check used the release's own omi-web from a60f891 on)</td></tr>
+<tr><td><code>deploy/backup.sh</code>, restore into a fresh node, <code>deploy/healthcheck.sh</code></td><td>Tested locally</td></tr>
+<tr><td>Release layout, <code>deploy/upgrade.sh</code> upgrade, <code>--rollback</code>, no-op re-upgrade</td><td>Tested locally without systemd (<code>--no-systemd</code>)</td></tr>
+<tr><td><code>deploy/bootstrap.sh</code> (apt, omi user, hardened system units, Caddy apt repo, ufw, swap)</td><td><strong>Not run yet.</strong> Needs Linux with systemd. A CI job that runs it as root on Ubuntu 24.04 runners is drafted for Agent 1</td></tr>
+<tr><td>systemd hardening options in <code>deploy/systemd/*.service</code></td><td><strong>Not run yet</strong> (same CI job)</td></tr>
+<tr><td>Root never follows links planted by the omi user (<code>deploy/test-root-safety.sh</code>)</td><td><strong>Not run yet</strong> (needs root on Linux; in the drafted CI job)</td></tr>
+<tr><td><code>node/Dockerfile</code> and <code>deploy/container-entrypoint.sh</code></td><td><strong>Not run yet</strong> (no Docker locally; CI job drafted)</td></tr>
+<tr><td>Search page behind Caddy (<code>omi serve</code> on loopback, route <code>/</code>, search query)</td><td>Tested locally with the release's own installed <code>omi-web</code> (installed by <code>node/install.sh</code>)</td></tr>
+<tr><td>Hosting price comparison</td><td>Read from public pricing pages on 2026-12-12; nothing purchased</td></tr>
+</table>
+<h2 id="security-finding-strfry-does-not-verify-peer-tls-certificates">Security finding: strfry does not verify peer TLS certificates</h2>
+<p>strfry's sync client (uWebSockets in golpe) creates its TLS context without certificate verification: a peer presenting a self-signed certificate for the wrong hostname was accepted. Event integrity is unaffected (every event is signature-checked and policy-checked on arrival), but an attacker on the network path could impersonate a peer, withhold events or observe traffic.</p>
+<p>**Mitigated in <code>omi</code> (commit 6c199ff):** before each <code>wss://</code> sync, <code>omi</code> makes its own TLS connection to the peer with Python's <code>ssl</code> module, verifying the certificate chain and hostname, and refuses the sync if that fails. Public peers with normal (for example Let's Encrypt) certificates need no configuration. For a private CA, list it in <code>[sync] ca_file</code> in <code>omi.conf</code>. <code>deploy/test-local-topology.sh</code> checks that a wrong-hostname certificate and an untrusted CA are both refused.</p>
+<p>Remaining gap: the check and strfry's own connection are separate connections, so an attacker who can switch certificates between the two could still pass the check. The full fix is certificate verification in strfry upstream (to be proposed). <code>deploy/healthcheck.sh</code> also verifies certificates fully.</p>
+<h2 id="server-requirements">Server requirements</h2>
+<ul><li>64-bit Linux: Debian 13 (recommended), Debian 12, Ubuntu 24.04 or 26.04. amd64 or arm64.</li><li>2 vCPU, 2 GB RAM, 40 GB disk is enough for the pilot. bootstrap.sh adds 2 GB swap on servers with less than 3 GB RAM, because compiling strfry needs about 1 GB per compiler process (measured: peak 995 MB for one process, 162 s single-threaded on an Apple M-series machine; expect 5 to 15 minutes on a small VPS). 4 GB RAM avoids swapping during the build.</li><li>Disk growth (measured with synthetic listings): about 2.7 KB of database per event (272 MB per 100,000 events; 60 MB per 20,000). A gzip snapshot is about 0.26 KB per event (5.1 MB per 20,000). With 14 days of daily snapshots, 100,000 events need well under 1 GB.</li><li>Ports 80 and 443 reachable from the internet; a DNS name per node.</li></ul>
+<p>Building on the server (the default) keeps every node independently verifiable. To skip the build, copy a <code>strfry</code> built at the pinned commit for the same OS and architecture and pass <code>--strfry-binary</code>.</p>
+<h2 id="decisions-and-credentials-needed-from-sean">Decisions and credentials needed from Sean</h2>
+<ol><li>Three operators (people) and a contact address for each (goes in your records, and optionally <code>--email</code> for certificate expiry notices).</li><li>Three providers (one per node) and an account at each, owned by its operator.</li><li>Three DNS names, for example <code>omi1.example.org</code>, <code>omi2.example.org</code>, <code>omi3.example.org</code> (different domains per operator is fine and more independent). Each needs an A record (and AAAA if the server has IPv6) pointing at its server.</li><li>SSH keys: each operator's public key installed when creating the server.</li><li>The release to deploy: a git tag (create it on the commit that passed CI) or a full commit hash.</li></ol>
+<p>No other secrets are needed. Node author keys are optional and only for publishing.</p>
+<h2 id="commands-per-node">Commands, per node</h2>
+<p>On each server, as an admin user with sudo (replace names):</p>
+<pre><code>sudo apt-get update &amp;&amp; sudo apt-get install -y git
+git clone https://github.com/openmodelindex/openmodelindex.git ~/omi-deploy
+cd ~/omi-deploy &amp;&amp; git checkout &lt;TAG&gt;
+sudo sh deploy/bootstrap.sh --domain omi1.example.org --ref &lt;TAG&gt; \
+  --peer wss://omi2.example.org --peer wss://omi3.example.org --email ops1@example.org</code></pre>
+<p>Node 2 uses <code>--domain omi2...</code> with peers 1 and 3; node 3 uses <code>--domain omi3...</code> with peers 1 and 2. Run the same command again at any time to repair; it does not touch existing node data. <code>--proxy none</code> skips Caddy (then use <code>deploy/nginx/omi.conf</code>).</p>
+<p>Then check, on each node:</p>
+<pre><code>sudo sh /opt/omi/current/deploy/healthcheck.sh       # exit 0 OK, 1 warnings, 2 failures
+sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node status
+curl -H &#x27;Accept: application/nostr+json&#x27; https://omi1.example.org/</code></pre>
+<p>Peers show <code>failed</code> until the other nodes exist; they are retried with backoff automatically.</p>
+<h3 id="layout-on-the-server">Layout on the server</h3>
+<table>
+<tr><th>Path</th><th>Contents</th></tr>
+<tr><td><code>/opt/omi/releases/&lt;commit&gt;</code></td><td>one installed release: owned by root, modes 755/644, no links. Built by <code>omi</code> in <code>/opt/omi/build</code> (staging), then copied in by root; a release that fails this check is rebuilt. The strfry build tree is not kept</td></tr>
+<tr><td><code>/opt/omi/current</code>, <code>/opt/omi/previous</code></td><td>symlinks used by services and rollback</td></tr>
+<tr><td><code>/var/lib/omi/node</code></td><td>node home: <code>omi.conf</code>, <code>policy.conf</code>, <code>peers.txt</code>, <code>db/</code>, <code>keys/</code>, <code>logs/</code></td></tr>
+<tr><td><code>/var/lib/omi/backups</code></td><td>daily snapshots</td></tr>
+<tr><td><code>/etc/default/omi</code></td><td>settings for units and scripts</td></tr>
+<tr><td><code>/etc/systemd/system/omi-{relay,sync,web,backup}.service</code>, <code>omi-backup.timer</code></td><td>system units running as <code>omi</code>, writable paths limited to <code>/var/lib/omi</code></td></tr>
+</table>
+<h2 id="peers">Peers</h2>
+<pre><code>sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node peer add wss://omi4.example.org
+sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node peer remove wss://omi4.example.org</code></pre>
+<p>The sync service rereads <code>peers.txt</code> each round. Each operator alone controls: their peer list, <code>policy.conf</code> (allowed or blocked authors), removals (<code>omi remove</code>), sync interval, backups, software release and server. No operator can push events past another node's checks.</p>
+<h2 id="backups-off-host-copies-and-restore">Backups, off-host copies and restore</h2>
+<p><code>omi-backup.timer</code> writes one gzip snapshot plus manifest daily into <code>/var/lib/omi/backups</code> and keeps 14 days (<code>OMI_BACKUP_KEEP_DAYS</code>, always at least 3). Run one now: <code>sudo systemctl start omi-backup</code>. Snapshots contain only public signed events, never keys.</p>
+<p>Off-host copy, from the operator's own machine (add the admin user to the <code>omi</code> group first: <code>sudo usermod -aG omi &lt;admin&gt;</code>):</p>
+<pre><code>rsync -av admin@omi1.example.org:/var/lib/omi/backups/ ./omi1-backups/</code></pre>
+<p>Back up <code>/var/lib/omi/node/keys/author.key</code> separately and privately if the node publishes.</p>
+<p>Restore (same or new server, after bootstrap.sh):</p>
+<pre><code>sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node import \
+  /path/omi-snapshot-&lt;time&gt;.jsonl.gz --manifest /path/omi-snapshot-&lt;time&gt;.manifest.json</code></pre>
+<p>Syncing with peers also restores everything they have; a snapshot is needed only for events no peer holds.</p>
+<h2 id="logs-and-retention">Logs and retention</h2>
+<p>OPERATOR-PROFILE.md asks operators to minimize logs. What a deployed node keeps:</p>
+<table>
+<tr><th>Log</th><th>Where</th><th>Client IP addresses</th><th>Retention</th></tr>
+<tr><td>strfry relay log</td><td>journal (<code>journalctl -u omi-relay</code>); under systemd <code>omi start --foreground</code> writes to stdout, not <code>logs/relay.log</code></td><td>only 127.0.0.1, because every client arrives through Caddy and <code>realIpHeader</code> is empty</td><td>journal: 14 days (bootstrap.sh writes <code>/etc/systemd/journald.conf.d/omi-retention.conf</code>)</td></tr>
+<tr><td>sync results</td><td><code>/var/lib/omi/node/logs/sync.log</code> (peer URLs, counts)</td><td>none</td><td>rotated by omi at 10 MiB, one old copy</td></tr>
+<tr><td>refused events</td><td><code>/var/lib/omi/node/logs/rejected.log</code></td><td>none</td><td>rotated at 1 MiB</td></tr>
+<tr><td>search page</td><td>journal (<code>journalctl -u omi-web</code>)</td><td>off by default (<code>log_clients</code>)</td><td>bootstrap.sh writes <code>web.conf</code> with <code>access_log = false</code>, because request lines contain search terms</td></tr>
+<tr><td>Caddy</td><td>journal (<code>journalctl -u caddy</code>): errors and certificate events only</td><td>no access log is configured</td><td>14 days</td></tr>
+<tr><td>SSH</td><td>journal / auth log</td><td>yes (unavoidable for SSH)</td><td>14 days</td></tr>
+</table>
+<p>When running the relay without systemd (<code>omi start</code>), strfry writes <code>logs/relay.log</code>, which rotates only at start. A logrotate rule for that case, <code>/etc/logrotate.d/omi</code>:</p>
+<pre><code>/var/lib/omi/node/logs/relay.log /var/lib/omi/node/logs/sync.log {
+    daily
+    rotate 7
+    maxage 14
+    missingok
+    notifempty
+    compress
+    copytruncate
+    su omi omi
+}</code></pre>
+<p>If you add a Caddy access log for debugging, give it a short life and remove it afterwards:</p>
+<pre><code>log {
+    output file /var/log/caddy/omi-access.log {
+        roll_keep 3
+        roll_keep_for 72h
+    }
+}</code></pre>
+<h2 id="upgrade-and-rollback">Upgrade and rollback</h2>
+<pre><code>cd ~/omi-deploy &amp;&amp; git fetch &amp;&amp; git checkout &lt;NEW_TAG&gt;
+sudo sh deploy/upgrade.sh --ref &lt;NEW_TAG&gt;     # snapshot, install, switch, restart, verify
+sudo sh deploy/upgrade.sh --rollback          # back to the previous release
+sudo sh deploy/upgrade.sh --list</code></pre>
+<p>If the relay does not answer within 30 s after an upgrade, the previous release is restored automatically. strfry is rebuilt only when <code>node/VERSIONS</code> changes. If the strfry commit changes, an older strfry may not open the newer database; then roll back by stopping the relay, moving <code>db/</code> aside, and restoring the pre-upgrade snapshot.</p>
+<h2 id="optional-container">Optional: container</h2>
+<p><code>node/Dockerfile</code> (untested; see the header for <code>docker build</code> and <code>docker run</code>). Publish ports only on loopback and keep Caddy on the host.</p>
+<h2 id="local-rehearsal">Local rehearsal</h2>
+<pre><code>brew install caddy nginx      # or apt
+STRFRY_BINARY=... NAK_BINARY=... sh deploy/test-local-topology.sh</code></pre>
+<h2 id="hosting-options-and-cost">Hosting options and cost</h2>
+<p>Prices read from the providers' public pages on 2026-12-12 (excluding VAT; not verified by purchase; check again before ordering). Pick three different providers, one per operator.</p>
+<table>
+<tr><th>Provider</th><th>Plan</th><th>vCPU / RAM / disk</th><th>Traffic</th><th>Price per month</th><th>Notes</th></tr>
+<tr><td>OVHcloud</td><td>VPS-1</td><td>2 / 4 GB / 40 GB NVMe</td><td>unlimited, 500 Mbps</td><td>from $4.54</td><td>cheapest fit found. <a href="https://www.ovhcloud.com/en/vps/">source</a></td></tr>
+<tr><td>Hetzner</td><td>CPX22 (AMD)</td><td>2 / 4 GB / 80 GB</td><td>20 TB (EU)</td><td>EUR 16.99 (Helsinki), 19.99 (Nuremberg)</td><td><a href="https://www.hetzner.com/cloud/regular-performance/">source</a></td></tr>
+<tr><td>Hetzner</td><td>CX23 (x86) / CAX11 (ARM)</td><td>2 / 4 GB / 40 GB</td><td>20 TB</td><td>EUR 5.99 / 6.49</td><td>listed "currently unavailable" on 2026-12-12. <a href="https://www.hetzner.com/cloud/cost-optimized/">source</a></td></tr>
+<tr><td>DigitalOcean</td><td>Basic</td><td>2 / 2 GB / 60 GB, or 2 / 4 GB / 80 GB</td><td>3 TB / 4 TB</td><td>$18 / $24</td><td><a href="https://www.digitalocean.com/pricing/droplets">source</a></td></tr>
+<tr><td>Akamai (Linode)</td><td>Shared</td><td>1 / 2 GB / 50 GB, or 2 / 4 GB / 80 GB</td><td>2 TB / 4 TB</td><td>$12 / $24</td><td><a href="https://www.akamai.com/cloud/pricing/cpu">source</a></td></tr>
+<tr><td>Vultr</td><td>Regular</td><td>1 / 2 GB / 55 GB, or 2 / 4 GB / 80 GB</td><td>2 TB / 3 TB</td><td>$10 / $20</td><td>official page refused automated reading; figures from search results quoting it, unverified. <a href="https://www.vultr.com/pricing/">source</a></td></tr>
+<tr><td>BuyVM</td><td>KVM Slice 2048</td><td>1 / 2 GB / 40 GB</td><td>unmetered</td><td>$7</td><td>page shows an out-of-stock banner. <a href="https://buyvm.net/kvm-dedicated-server-slices/">source</a></td></tr>
+<tr><td>Oracle Cloud</td><td>Always Free Ampere A1</td><td>up to 2 OCPU / 12 GB, 200 GB block</td><td>10 TB out</td><td>$0</td><td>not recommended: instances idle below 20% CPU, network and memory for 7 days may be reclaimed, and an OMI node is mostly idle. <a href="https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm">source</a></td></tr>
+<tr><td>Scaleway</td><td></td><td></td><td></td><td></td><td>pricing page refused automated reading; not compared</td></tr>
+</table>
+<p>Every listed plan is enough for the pilot (bandwidth needs are tiny: a full bootstrap of 100,000 events is a few hundred MB). 1 vCPU plans work but the strfry build takes longer.</p>
+<p>Example: OVHcloud VPS-1 ($4.54) + Hetzner CPX22 (about $19) + DigitalOcean 2 GB ($18) is about $42 per month for three nodes, plus a domain per operator (typically $10 to $20 per year). A cheaper mix (OVHcloud, Akamai 2 GB, Vultr 2 GB) is about $27 per month.</p>
+<h2 id="checklist">Checklist</h2>
+<ul><li>[ ] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)</li><li>[ ] release tag created on a commit with green CI</li><li>[ ] three operators, providers, DNS names, SSH keys decided</li><li>[ ] DNS A/AAAA records point at each server</li><li>[ ] bootstrap.sh run on each node with the other two as peers</li><li>[ ] healthcheck.sh exits 0 on all three (after the first sync round)</li><li>[ ] each operator copies a snapshot off-host</li><li>[ ] provider firewall (if any) allows 22, 80, 443 only</li></ul>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">DEPLOYMENT.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

@@ -9,7 +9,7 @@
 <body>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <strong>Operator guide</strong> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <strong>Operator guide</strong> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
 </header>
 <main>
 <h1 id="omi-node-operator-guide">OMI node operator guide</h1>
@@ -184,7 +184,7 @@ systemctl --user enable --now omi-relay omi-sync
 loginctl enable-linger &quot;$USER&quot;     # keep running after you log out</code></pre>
 <p>The units assume the default prefix (<code>~/.local/omi</code>) and home (<code>~/.omi</code>). If you used others, edit both <code>ExecStart</code> lines before <code>daemon-reload</code>. <code>omi-relay</code> runs <code>omi start --foreground</code>; <code>omi-sync</code> runs <code>omi sync --loop --quiet</code> and requires the relay unit.</p>
 <p>Check them with <code>systemctl --user status omi-relay omi-sync</code> and <code>journalctl --user -u omi-sync</code>.</p>
-<p>For a server deployment with a reverse proxy and TLS, see <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">../DEPLOYMENT.md</a> and <a href="https://github.com/openmodelindex/openmodelindex/tree/main/deploy">../deploy/</a> (maintained separately; check that they exist in your copy).</p>
+<p>For a server deployment with a reverse proxy and TLS, see <a href="deployment.html">../DEPLOYMENT.md</a> and <a href="https://github.com/openmodelindex/openmodelindex/tree/main/deploy">../deploy/</a> (maintained separately; check that they exist in your copy).</p>
 <h3 id="macos-or-without-systemd">macOS or without systemd</h3>
 <p>Run the relay in the background with <code>omi start</code> and the sync loop in a terminal multiplexer or with your system's scheduler:</p>
 <pre><code>omi start
@@ -195,7 +195,7 @@ nohup omi sync --loop --quiet &gt;/dev/null 2&gt;&amp;1 &amp;</code></pre>
 <pre><code>omi.example.org {
     reverse_proxy 127.0.0.1:7777
 }</code></pre>
-<p>Caddy obtains a certificate automatically and proxies WebSocket connections without extra configuration. You need a domain name pointing at the machine and ports 80 and 443 open. <a href="https://github.com/openmodelindex/openmodelindex/blob/main/DEPLOYMENT.md">../DEPLOYMENT.md</a> covers this in detail.</p>
+<p>Caddy obtains a certificate automatically and proxies WebSocket connections without extra configuration. You need a domain name pointing at the machine and ports 80 and 443 open. <a href="deployment.html">../DEPLOYMENT.md</a> covers this in detail.</p>
 <p>What this exposes: anyone who can reach the address can read every record on your node and can try to upload records. Uploads still pass the OMI format check and your <code>policy.conf</code>. If you want to accept records only from yourself and chosen authors, set <code>allow_authors</code> (section 12). Read <a href="privacy-and-security.html">privacy-and-security.md</a> before you do this.</p>
 <p>Do not set <code>bind = 0.0.0.0</code> to skip the proxy. Peers on other hosts must use <code>wss://</code>, and <code>omi doctor</code> reports a non-loopback bind as a failure.</p>
 <h2 id="10-publishing-records">10. Publishing records</h2>

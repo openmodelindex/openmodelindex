@@ -9,7 +9,7 @@
 <body>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <strong>Testing</strong> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <strong>Testing</strong> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
 </header>
 <main>
 <h1 id="testing-the-omi-node">Testing the OMI node</h1>
@@ -23,17 +23,17 @@ omi --version &amp;&amp; omi doctor</code></pre>
 <pre><code>ca-certificates curl git g++ make perl python3
 libssl-dev zlib1g-dev liblmdb-dev libflatbuffers-dev libsecp256k1-dev libzstd-dev</code></pre>
 <p>This list is checked by CI on clean <code>ubuntu:24.04</code>, <code>ubuntu:22.04</code>, <code>debian:12</code> and <code>debian:13</code> containers on both amd64 and arm64 (job <code>clean-image</code>, see section 4). Compared with the list in strfry's own README it adds <code>perl</code> (golpe's code generators need it; it is not part of a minimal image), <code>ca-certificates</code> (the https clone), <code>python3</code> and <code>curl</code> (for <code>omi</code> and the nak download).</p>
-<p>Building strfry is the slow, memory-hungry step. <code>install.sh</code> picks the number of parallel compile jobs as the smaller of the CPUs available and the free memory divided by 1 GiB, reading the cgroup limits on Linux (so a container or systemd slice limit is respected). Override with <code>--jobs N</code> or <code>OMI_BUILD_JOBS=N</code>. On a small machine use <code>--jobs 1</code>.</p>
+<p>Building strfry is the slow, memory-hungry step. <code>install.sh</code> picks the number of parallel compile jobs as the smaller of the CPUs available and the free memory divided by 1.5 GiB, reading the cgroup limits on Linux (so a container or systemd slice limit is respected). Override with <code>--jobs N</code> or <code>OMI_BUILD_JOBS=N</code>. It warns when less than 1.5 GiB is available: one compile job needs more than 1 GiB (measured, section 5). On such a machine add swap, or build strfry elsewhere on the same distribution release and install with <code>--strfry-binary</code> (the binary links against the system's shared libraries, so it must come from the same distribution release; a binary built on Ubuntu 24.04 does not load on Debian 13).</p>
 <p>The node needs a 64-bit system: strfry maps its LMDB database with a 64 GiB address range, which a 32-bit process cannot reserve. <code>install.sh</code> refuses <code>armv7l</code>/<code>armv6l</code>/<code>i686</code> with that explanation.</p>
 <h2 id="2-install-on-macos">2. Install on macOS</h2>
-<pre><code>brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl
+<pre><code>sh node/scripts/deps-macos.sh --install     # brew install of strfry&#x27;s documented list
 sh node/install.sh --link-dir ~/.local/bin</code></pre>
 <h2 id="3-run-the-tests">3. Run the tests</h2>
 <p>All tests run on loopback only and stop every relay they start.</p>
 <table>
 <tr><th>What</th><th>Command</th><th>Needs</th></tr>
 <tr><td>Unit tests</td><td><code>cd node &amp;&amp; python3 -m unittest discover -s tests -p &#x27;test_*.py&#x27;</code></td><td>Python 3.8+</td></tr>
-<tr><td>Conformance (60 checks)</td><td><code>bash node/tests/conformance.sh</code></td><td>build deps; add <code>STRFRY_BINARY=PATH</code> to reuse a pinned strfry build, <code>NAK_BINARY=PATH</code> to skip the download</td></tr>
+<tr><td>Conformance (70 checks)</td><td><code>bash node/tests/conformance.sh</code></td><td>build deps; add <code>STRFRY_BINARY=PATH</code> to reuse a pinned strfry build, <code>NAK_BINARY=PATH</code> to skip the download</td></tr>
 <tr><td>Scale</td><td><code>bash node/tests/scale.sh PREFIX EVENTS.jsonl [BASE_PORT]</code></td><td>an installed prefix and valid 0.2 events</td></tr>
 <tr><td>systemd user units</td><td><code>OMI_SYSTEMD_TEST=1 bash node/tests/ci/systemd-test.sh</code></td><td>Linux, <code>systemctl --user</code>; writes <code>~/.omi</code>, so only on a throwaway account or CI</td></tr>
 </table>
@@ -52,12 +52,72 @@ bash node/tests/scale.sh ~/.local/omi /tmp/events.jsonl 17800</code></pre>
 <tr><td><code>scale</code></td><td><code>scale.sh</code> with 10,000 and 100,000 generated events on both architectures.</td></tr>
 <tr><td><code>systemd</code></td><td>The shipped user units under a lingering user manager: start, sync from a peer, SIGKILL of the relay and of the sync process (both restart), data intact after kill, <code>systemctl restart</code> and stop/start.</td></tr>
 <tr><td><code>clean-image</code></td><td>In clean containers (<code>ubuntu:24.04</code>, <code>ubuntu:22.04</code>, <code>debian:12</code>, <code>debian:13</code>, both architectures): only <code>deps-debian.sh</code>, then <code>install.sh</code> from source, then full conformance.</td></tr>
-<tr><td><code>constrained</code></td><td>Docker <code>--memory</code> (swap disabled) and <code>--cpus</code> limits: install from source at 1, 2 and 4 GiB, and operation (conformance plus a 10k scale test) at 256 and 512 MiB.</td></tr>
+<tr><td><code>constrained</code></td><td>Docker <code>--memory</code> (swap disabled) and <code>--cpus</code> limits: install from source at 1 GiB (expected to be OOM-killed; the job checks that it is), 2 GiB and 4 GiB, and operation (conformance plus a 10k scale test) at 256 and 512 MiB.</td></tr>
+<tr><td><code>integration</code></td><td>Unit tests again with <code>OMI_STRFRY</code>/<code>OMI_NAK</code> set, so tests that need the real tools (web projection, importers) run instead of skipping, plus <code>node/tests/security</code> (relay failure and resource tests, bulk tests with generated events).</td></tr>
+<tr><td><code>macos</code></td><td><code>macos-latest</code> runner: Homebrew list from <code>deps-macos.sh</code>, <code>install.sh</code> from source on a cache miss (cached like the Linux build), then full conformance.</td></tr>
 </table>
+<p>To keep runs short, the clean-image jobs and the 1 GiB, arm64 2 GiB and 4 GiB limit builds run only when a build input changed (<code>install.sh</code>, <code>VERSIONS</code>, <code>deps-debian.sh</code>, <code>in-container.sh</code> or the workflow), weekly and on demand. Every run still has the cached-or-fresh <code>install</code> build per architecture, the 2 GiB / 1 CPU from-source build and the 256/512 MiB operation runs.</p>
 <h2 id="5-measured-results">5. Measured results</h2>
-<p>RESULTS_PLACEHOLDER</p>
-<h2 id="6-raspberry-pi">6. Raspberry Pi</h2>
-<p>RPI_PLACEHOLDER</p>
+<p>All numbers below come from GitHub Actions runs (4 vCPU runners, amd64 = <code>ubuntu-24.04</code>, arm64 = <code>ubuntu-24.04-arm</code>) or from the project owner's Mac, as labelled. Times are wall-clock seconds.</p>
+<h3 id="clean-containers-documented-dependencies-install-from-source-conformance">Clean containers: documented dependencies, install from source, conformance</h3>
+<p>Run 48936957738 (commit d80947e). Every image installed with only <code>deps-debian.sh</code>, built strfry with 4 jobs and passed the full conformance suite.</p>
+<table>
+<tr><th>Image</th><th>arch</th><th>g++</th><th>Python</th><th>install from source</th><th>conformance</th></tr>
+<tr><td>ubuntu:24.04</td><td>amd64, arm64</td><td>13.3</td><td>3.12</td><td>145 s (amd64, earlier run), 94 s (arm64)</td><td>62/62</td></tr>
+<tr><td>ubuntu:22.04</td><td>amd64, arm64</td><td>11.4</td><td>3.10</td><td>163 s, 139 s (earlier run)</td><td>62/62</td></tr>
+<tr><td>debian:12</td><td>amd64, arm64</td><td>12.2</td><td>3.11</td><td>179 s (amd64)</td><td>62/62</td></tr>
+<tr><td>debian:13</td><td>amd64, arm64</td><td>14.2</td><td>3.13</td><td>151 s (amd64, earlier run)</td><td>62/62</td></tr>
+</table>
+<p>The first run (48936193678) found two Linux-only problems, both fixed: the conformance suite's foreign test relay used strfry's default open-files limit (1000000), which exceeds the container's hard limit, and strfry refuses to start on Linux in that case (macOS clamps it), so two foreign-relay checks were comparing empty sets. The suite now sets <code>nofiles = 4096</code> there and also checks that the foreign relay holds fixtures and is running (62 checks instead of 60).</p>
+<h3 id="memory-and-cpu-limits-docker-swap-disabled">Memory and CPU limits (Docker, swap disabled)</h3>
+<table>
+<tr><th>Test</th><th>Limit</th><th>Result</th></tr>
+<tr><td>install from source, ubuntu:24.04 amd64</td><td>1 GiB, 1 CPU, 1 job</td><td>OOM-killed compiling <code>build/main.cpp</code> (162 s and 174 s in two runs)</td></tr>
+<tr><td>install from source, debian:13 arm64</td><td>1 GiB, 1 CPU, 1 job</td><td>no result: still running at the 120 min job timeout (likely thrashing; no OOM kill recorded)</td></tr>
+<tr><td>install from source, debian:13 arm64</td><td>2 GiB, 2 CPU</td><td>ok, 1 job (chosen automatically), 477 s; conformance 62/62</td></tr>
+<tr><td>install from source, debian:13 arm64</td><td>4 GiB, 4 CPU</td><td>ok, 2 jobs (chosen automatically), 166 s; conformance 62/62</td></tr>
+<tr><td>install from source, no limit</td><td>runner (16 GiB)</td><td>4 jobs; container memory peak 4.6 to 5.1 GiB (includes page cache)</td></tr>
+<tr><td>install from source, ubuntu:24.04 amd64</td><td>2 GiB, 1 CPU</td><td>ok, 1 job (chosen automatically), 417 s; conformance 62/62 (run 48994328493)</td></tr>
+<tr><td>operation, ubuntu:24.04 amd64, prebuilt strfry</td><td>512 MiB, 1 CPU</td><td>conformance 62/62 (62 s); 10k scale passed (import 10.9 s, bootstrap sync 6.1 s, snapshot restore 11.1 s)</td></tr>
+<tr><td>operation, ubuntu:24.04 arm64, prebuilt strfry</td><td>512 MiB, 1 CPU</td><td>conformance 62/62 (72 s); 10k scale passed (import 12.9 s, bootstrap 7.5 s, restore 13.1 s)</td></tr>
+<tr><td>operation, ubuntu:24.04 arm64, prebuilt strfry</td><td>256 MiB, 1 CPU</td><td>conformance 62/62 (61 s); 10k scale passed (import 8.9 s, bootstrap 5.0 s, restore 9.1 s)</td></tr>
+</table>
+<p>The cgroup memory peak counts page cache, so it reaches the limit in every limited run and is not a measure of what the build strictly needs; the OOM kill at 1 GiB and success at 2 GiB are.</p>
+<p>Recommended minimums (from the runs above):</p>
+<ul><li>to build strfry: 2 GiB of memory available (or 1 GiB plus swap, not measured), 1 CPU; about 8 minutes on 2 arm64 cores, under 3 minutes on 4 cores;</li><li>to run a pilot node at up to 10,000 listings: 256 MiB and 1 CPU is measured to work (conformance and the 10k scale test both pass); 512 MiB leaves headroom. Larger indexes were not measured under limits;</li><li>disk: about 2.7 KiB per listing in LMDB (272 MB for 100,000 on macOS).</li></ul>
+<h3 id="macos-owners-mac-local">macOS (owner's Mac, local)</h3>
+<p>Conformance 62/62 in 49 s with the prebuilt pinned strfry and nak, after the changes in this sprint. 1,000-event scale test passed.</p>
+<h3 id="latest-full-run">Latest full run</h3>
+<p>Run 48994328493 (commit bc4c028): every job passed on both architectures except one <code>limits</code> job still running when this was written.</p>
+<table>
+<tr><th>Job</th><th>amd64</th><th>arm64</th></tr>
+<tr><td>conformance (62 checks at that commit)</td><td>62/62</td><td>62/62</td></tr>
+<tr><td>systemd user units</td><td>21 pass, 0 fail, 1 known issue</td><td>same</td></tr>
+<tr><td>scale 10,000</td><td>pass</td><td>pass (import 13.0 s, bootstrap 6.4 s, restore 12.0 s, 36 MB)</td></tr>
+<tr><td>scale 100,000</td><td>pass: import 138 s, bootstrap sync 63 s, 1% divergence sync 1.4 s, no-change 0.1 s, restore 141 s, 338 MB</td><td>pass: 127 s, 62 s, 1.4 s, 0.1 s, 129 s, 338 MB</td></tr>
+<tr><td>unit, Python 3.8 / 3.10 / 3.13 / 3.14 / system</td><td>pass</td><td>system Python: pass</td></tr>
+<tr><td>clean images (8)</td><td>pass</td><td>pass</td></tr>
+<tr><td>macOS (Homebrew, strfry from source)</td><td>62/62 on <code>macos-latest</code></td><td></td></tr>
+</table>
+<p>The systemd known issue was a stale <code>relay.pid</code> naming an unrelated live process (as after a reboot): <code>omi start --foreground</code> reported "already running" and exited 0, so systemd never started the relay. Agent 2 fixed this in commit 679f71c (the pid is now checked against the process command line), and the check is now a normal pass/fail check. The <code>known</code> mechanism remains available in the script.</p>
+<p>Since that run the suite gained 8 checks (S10: sync lock, deterministic gzip snapshots, port already in use; W: <code>omi serve</code> answers, <code>/search</code> and <code>/api/search</code> find a published listing), for 70 in total.</p>
+<p>Run 48996588151 (commit 2b40240), the first with those checks, passed every job:</p>
+<table>
+<tr><th>Job</th><th>amd64</th><th>arm64</th></tr>
+<tr><td>conformance</td><td>70/70</td><td>70/70</td></tr>
+<tr><td>macOS conformance</td><td>70/70</td><td></td></tr>
+<tr><td>systemd user units, stale pid now a pass/fail check</td><td>22/22</td><td>22/22</td></tr>
+<tr><td>tool-backed unit tests</td><td>98 tests OK (38 s)</td><td>98 tests OK (38 s)</td></tr>
+<tr><td><code>node/tests/security</code></td><td>7 tests OK, 1 skipped (macOS-only disk-full test), 66 s</td><td>same, 59 s</td></tr>
+</table>
+<h2 id="6-deployment-script-tests-githubworkflowsdeploy-scripts-testyml">6. Deployment script tests (<code>.github/workflows/deploy-scripts-test.yml</code>)</h2>
+<p>This workflow, "test deploy scripts (throwaway runners)", deploys nothing: it runs the deployment scripts on GitHub's ephemeral runners, which are discarded after each job (see <code>DEPLOYMENT.md</code>). The check step reads <code>/var/lib/omi</code> and Caddy's CA with <code>sudo</code>, because those directories are correctly private to the <code>omi</code> and <code>caddy</code> users; the first run failed only because the check ran <code>ls</code> as the unprivileged runner user. The <code>bootstrap</code> job passes the strfry binary cached by the Linux <code>install</code> job (<code>--strfry-binary</code>) when the cache has it, so it does not rebuild strfry; <code>bootstrap.sh</code> still installs all packages.</p>
+<ul><li><code>bootstrap</code>: <code>deploy/bootstrap.sh</code> run twice as root on the runner (idempotency), service, user and hardening checks with <code>systemd-analyze security</code>, import and backup under the hardened units, <code>deploy/test-root-safety.sh</code>, <code>upgrade.sh</code> to an older commit and <code>--rollback</code>, and <code>deploy/test-local-topology.sh</code> with 10,000 generated events.</li><li><code>docker</code>: builds <code>node/Dockerfile</code>, runs a node as a non-root user, checks NIP-11, imports fixtures and checks persistence across a container restart.</li></ul>
+<p><code>deploy/test-local-topology.sh</code> also runs locally on macOS or Linux without root (needs caddy; nginx optional).</p>
+<h2 id="7-raspberry-pi">7. Raspberry Pi</h2>
+<p>Measured: nothing on real Raspberry Pi hardware. The arm64 results above come from GitHub's <code>ubuntu-24.04-arm</code> runners (Arm Neoverse cores), which run the same arm64 Debian/Ubuntu userland as 64-bit Raspberry Pi OS (Debian 12 "bookworm" and Debian 13 "trixie" based). The <code>debian:12</code> and <code>debian:13</code> arm64 container jobs are the closest available stand-in.</p>
+<p>Assumptions, not tested:</p>
+<ul><li>Raspberry Pi 4 or 5 with 4 GiB or more running 64-bit Raspberry Pi OS should install and run like the <code>debian:12</code>/<code>debian:13</code> arm64 jobs, only slower (Cortex-A72/A76 cores are slower than the runners).</li><li>A 2 GiB Pi should build with <code>--jobs 1</code> (matches the 2 GiB limited job); a 1 GiB Pi will likely fail or thrash during the strfry build unless swap is added, but should run a node once built.</li><li>32-bit Raspberry Pi OS (armv7l, armhf) is not supported: strfry maps a 64 GiB LMDB region, which does not fit in a 32-bit address space, and nak has no 32-bit ARM release pinned in <code>VERSIONS</code>. <code>install.sh</code> refuses these systems with that message. This is reasoning from the configuration, not an emulated test; no armv7 QEMU build was attempted.</li><li>Pi Zero 2 W and Pi 3 (512 MiB to 1 GiB) can run 64-bit Raspberry Pi OS but are below the build minimum; building elsewhere on the same OS release and using <code>--strfry-binary</code> is the expected path.</li></ul>
 </main>
 <footer>
 <p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/TESTING.md">node/TESTING.md</a> by docs/build-site.py. Pilot draft 0.2.

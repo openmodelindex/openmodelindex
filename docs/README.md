@@ -7,7 +7,8 @@ download site. Status: private pilot, schema draft 0.2.
 ## Start here
 
 - [What is OMI?](what-is-omi.md) A plain-language explanation for non-specialists.
-- [Quickstart](../QUICKSTART.md) Two nodes on your own computer in about five minutes.
+- [Run a node](run-a-node.md) Your own node with Docker in two commands.
+- [Quickstart](../QUICKSTART.md) Without Docker: two nodes on your own computer in about five minutes.
 
 ## Running a node
 
@@ -16,6 +17,8 @@ download site. Status: private pilot, schema draft 0.2.
 - [Joining a network](joining-a-network.md) Connect your node to existing nodes.
 - [Starting an independent network](starting-an-independent-network.md) Set up a group of nodes from scratch.
 - [Privacy and security](privacy-and-security.md) What a node stores, logs and exposes; keys; threat model.
+- [Hostinger VPS walkthrough](hostinger.md) The first public node, step by step.
+- [Publishing this site](cloudflare-pages.md) Cloudflare Pages (or any static host) from GitHub.
 - Server deployment with TLS: [../DEPLOYMENT.md](../DEPLOYMENT.md) (when present).
 - Testing: [../node/TESTING.md](../node/TESTING.md) Linux and macOS install, test suites, CI and Raspberry Pi notes.
 - Web search page: [../node/web/README.md](../node/web/README.md) `omi-web` configuration, branding and demo.

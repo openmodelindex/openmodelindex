@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running a node on a Hostinger VPS - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="running-a-node-on-a-hostinger-vps">Running a node on a Hostinger VPS</h1>
+<p>This walks through the first public node, <code>piraitebay.com</code>, on a Hostinger VPS. The same steps work for any domain. Nothing here is specific to Hostinger except the first section; from then on it is the ordinary Compose file from <a href="run-a-node.html">run-a-node.md</a>.</p>
+<p>Status: the "Deploy on Hostinger" link follows Hostinger's documented format (<code>https://www.hostinger.com/docker-hosting?compose_url=...</code>) and the Compose file is tested on plain Docker hosts (amd64 and arm64) in CI. The Hostinger screens themselves have not been tried yet; step 2 says what to check.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul><li>A Hostinger VPS (KVM 1 is enough to start: 1 vCPU, 4 GB RAM, 50 GB disk).</li><li>The domain, with access to its DNS records.</li><li>15 minutes.</li></ul>
+<h2 id="1-create-the-vps-with-docker">1. Create the VPS with Docker</h2>
+<p>In hPanel: <strong>VPS</strong> → your server → <strong>OS &amp; Panel</strong> → <strong>Operating System</strong> → choose the <strong>Docker</strong> application template (Ubuntu with Docker and Docker Manager). If the VPS already runs plain Ubuntu, that works too: install Docker with <code>curl -fsSL https://get.docker.com | sh</code> over SSH, then use path B in step 3.</p>
+<p>Note the server's IPv4 address (and IPv6, if shown) from the VPS overview.</p>
+<h2 id="2-point-the-domain-at-the-server">2. Point the domain at the server</h2>
+<p>Do this first, so the certificate can be fetched as soon as the node starts.</p>
+<p>At the DNS provider for the domain:</p>
+<table>
+<tr><th>Type</th><th>Name</th><th>Value</th></tr>
+<tr><td>A</td><td><code>@</code></td><td>the VPS IPv4 address</td></tr>
+<tr><td>AAAA</td><td><code>@</code></td><td>the VPS IPv6 address (only if it has one)</td></tr>
+</table>
+<p>Remove any other <code>A</code>/<code>AAAA</code> records for <code>@</code> (for example a registrar parking page). If the DNS is on Cloudflare, set these records to <strong>DNS only</strong> (grey cloud): the node needs a direct connection for its WebSocket relay and its own certificate.</p>
+<p>Check from your own computer that it has taken effect (can take a few minutes):</p>
+<pre><code>dig +short piraitebay.com</code></pre>
+<h2 id="3-start-the-node">3. Start the node</h2>
+<h3 id="path-a-the-deploy-on-hostinger-link">Path A: the Deploy on Hostinger link</h3>
+<p>Open:</p>
+<p>https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml</p>
+<p>Choose the VPS and confirm. Before or after deploying, open the project in <strong>Docker Manager</strong> and set these environment variables (or edit them into the YAML it shows):</p>
+<pre><code>OMI_DOMAIN=piraitebay.com
+OMI_NAME=piraitebay
+OMI_WEB_BRAND=piraitebay
+OMI_PEERS=
+OMI_ACME_EMAIL=&lt;an address that should get certificate notices&gt;</code></pre>
+<p><code>OMI_PEERS=</code> is empty because this is the first node: it has nobody to copy from yet.</p>
+<p>Things to check the first time, since this path is untested: that Docker Manager accepts the variables (if it does not, use path B, which needs no Hostinger features), and that nothing else on the VPS already uses ports 80 or 443.</p>
+<h3 id="path-b-over-ssh-works-on-any-vps">Path B: over SSH (works on any VPS)</h3>
+<pre><code>ssh root@&lt;VPS address&gt;
+mkdir -p /opt/omi &amp;&amp; cd /opt/omi
+curl -fsSLO https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml
+cat &gt; .env &lt;&lt;&#x27;EOF&#x27;
+OMI_DOMAIN=piraitebay.com
+OMI_NAME=piraitebay
+OMI_WEB_BRAND=piraitebay
+OMI_PEERS=
+OMI_ACME_EMAIL=&lt;an address that should get certificate notices&gt;
+EOF
+docker compose up -d</code></pre>
+<p>To run exactly a published release instead of the newest image of the 0.2 line, download the <code>docker-compose.yml</code> attached to that GitHub release instead; it pins the image by digest.</p>
+<h2 id="4-check-it">4. Check it</h2>
+<pre><code>docker compose ps                         # both services &quot;running&quot;, omi &quot;healthy&quot;
+docker compose logs caddy | grep -i certificate
+docker compose exec omi omi status</code></pre>
+<p>From your own computer:</p>
+<pre><code>curl -sI https://piraitebay.com/ | head -1
+curl -s -H &#x27;Accept: application/nostr+json&#x27; https://piraitebay.com/ | head -c 300</code></pre>
+<p>The first should print <code>HTTP/2 200</code>, the second the relay's information document. Open https://piraitebay.com/ in a browser: the search page, with <strong>Run your own node</strong>, <strong>Download this index</strong>, <strong>Connect to this node</strong> and <strong>Source code</strong> at the top.</p>
+<h2 id="5-load-the-initial-catalog-first-node-only">5. Load the initial catalog (first node only)</h2>
+<p>The first node starts empty. To load the reviewed initial listings, sign them with the operator's key on the server:</p>
+<pre><code>cd /opt/omi
+curl -fsSLO https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/catalog/initial/listings.jsonl
+docker compose cp listings.jsonl omi:/tmp/listings.jsonl
+docker compose exec omi omi key new
+docker compose exec omi omi publish /tmp/listings.jsonl</code></pre>
+<p>Keep a copy of the operator key outside the server, for example on an encrypted USB stick: <code>docker compose cp omi:/data/node/keys/author.key ./author.key</code>, move it off the server, then delete the local copy. Anyone holding it can publish as this node's operator.</p>
+<p>Before doing this publicly, see "Before public launch" in <a href="https://github.com/openmodelindex/openmodelindex/blob/main/MORNING-HANDOFF.md">../MORNING-HANDOFF.md</a>: the listing kind is still provisional.</p>
+<h2 id="6-firewall">6. Firewall</h2>
+<p>Hostinger VPS firewalls are open by default. If you enable the hPanel firewall, allow TCP 22 (SSH), 80 and 443, plus UDP 443 (HTTP/3, optional). Nothing else is needed: the relay and search page are reachable only through Caddy.</p>
+<h2 id="7-keep-it-running">7. Keep it running</h2>
+<ul><li>Upgrades: <code>cd /opt/omi &amp;&amp; docker compose pull &amp;&amp; docker compose up -d</code>.</li><li>Backups: the node snapshots itself daily into its volume. For a copy off the server, download the newest one from <code>https://piraitebay.com/snapshot</code> on any other machine, or make a full release directory and copy it out: <code>docker compose exec omi omi publish-snapshot --torrent</code> then <code>docker compose cp omi:/data/node/snapshots/release ./release</code>.</li><li>Hostinger's own VPS snapshots are a good extra, but the node never depends on them: any other node holds the same signed records.</li></ul>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/hostinger.md">docs/hostinger.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

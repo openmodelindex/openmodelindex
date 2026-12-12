@@ -51,7 +51,17 @@ listing policy.
 
 ### Get started
 
-- [QUICKSTART.md](QUICKSTART.md): two local nodes in a few minutes
+Run a node on any machine with Docker:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml
+docker compose up -d
+```
+
+Details, HTTPS and settings: [docs/run-a-node.md](docs/run-a-node.md).
+On a Hostinger VPS: [![Deploy on Hostinger](https://assets.hostinger.com/vps/deploy.svg)](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml) ([walkthrough](docs/hostinger.md)).
+
+- [QUICKSTART.md](QUICKSTART.md): without Docker, two local nodes in a few minutes
 - [docs/](docs/): plain-language overview, operator guide, record format, privacy and security
 - [DEPLOYMENT.md](DEPLOYMENT.md): running public nodes
 - [standards/](standards/): interoperability status and draft upstream proposals

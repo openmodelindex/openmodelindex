@@ -25,6 +25,7 @@ TREE_URL = "https://github.com/openmodelindex/openmodelindex/tree/main/"
 PAGES = [
     ("docs/README.md", "index.html", "Home"),
     ("docs/what-is-omi.md", "what-is-omi.html", "What is OMI?"),
+    ("docs/run-a-node.md", "run-a-node.html", "Run a node"),
     ("QUICKSTART.md", "quickstart.html", "Quickstart"),
     ("docs/operator-guide.md", "operator-guide.html", "Operator guide"),
     ("docs/troubleshooting.md", "troubleshooting.html", "Troubleshooting"),
@@ -35,6 +36,8 @@ PAGES = [
     ("docs/privacy-and-security.md", "privacy-and-security.html", "Privacy and security"),
     ("docs/listing-policy.md", "listing-policy.html", "Listing policy (proposal)"),
     ("DEPLOYMENT.md", "deployment.html", "Deployment"),
+    ("docs/hostinger.md", "hostinger.html", None),
+    ("docs/cloudflare-pages.md", "cloudflare-pages.html", None),
     ("node/TESTING.md", "testing.html", "Testing"),
     ("node/README.md", "node-readme.html", None),
     ("README.md", "project-readme.html", None),
@@ -89,6 +92,8 @@ def inline(text, src, link):
             continue
         p = html.escape(p, quote=False)
         p = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", p)
+        # Images (badges) become their alt text: the site loads no third-party resources.
+        p = re.sub(r"!\[([^\]]*)\]\([^)\s]+\)", r"\1", p)
         p = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)",
                    lambda m: '<a href="%s">%s</a>' % (html.escape(link(src, html.unescape(m.group(2)))), m.group(1)), p)
         out.append(p)
@@ -215,6 +220,16 @@ OMI code is MIT licensed. This site uses no scripts, cookies or third-party reso
 """
 
 
+HEADERS = """/*
+  Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: interest-cohort=(), browsing-topics=()
+  Strict-Transport-Security: max-age=31536000
+"""
+
+
 def nav_html(pages, current, prefix=""):
     items = []
     for _, out, label in pages:
@@ -259,6 +274,10 @@ def main():
         with open(os.path.join(OUT, out), "w", encoding="utf-8") as fh:
             fh.write(page)
     build_examples(pages)
+    # Served as-is by Cloudflare Pages (and ignored by other hosts): strict headers for a
+    # site with no scripts, cookies or third-party resources.
+    with open(os.path.join(OUT, "_headers"), "w", encoding="utf-8") as fh:
+        fh.write(HEADERS)
     print("wrote %d pages and examples to %s" % (len(pages), os.path.relpath(OUT, ROOT)))
 
 

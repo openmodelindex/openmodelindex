@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publishing the docs site with Cloudflare Pages - Open Model Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1 id="publishing-the-docs-site-with-cloudflare-pages">Publishing the docs site with Cloudflare Pages</h1>
+<p><code>openmodelindex.org</code> is the documentation site in <code>docs/site/</code>: plain HTML and one CSS file, no scripts, no build step on the host. It is generated from the Markdown files by <code>python3 docs/build-site.py</code> and committed, so any static host (or a browser opening the files from disk) shows the same site. Cloudflare Pages is one such host; GitHub Pages, Codeberg Pages or any web server would work the same.</p>
+<p>A CI check (<code>.github/workflows/docs-site.yml</code>) fails if <code>docs/site/</code> is out of date with the Markdown, so what is committed is what is published.</p>
+<h2 id="one-time-setup-cloudflare-dashboard">One-time setup (Cloudflare dashboard)</h2>
+<ol><li><strong>Workers &amp; Pages</strong> → <strong>Create</strong> → <strong>Pages</strong> → <strong>Connect to Git</strong>.</li><li>Authorize GitHub for the <code>openmodelindex</code> organization (only the <code>openmodelindex</code> repository is needed) and pick <code>openmodelindex/openmodelindex</code>.</li><li>Build settings:</li></ol>
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>Project name</td><td><code>openmodelindex</code></td></tr>
+<tr><td>Production branch</td><td><code>main</code></td></tr>
+<tr><td>Framework preset</td><td>None</td></tr>
+<tr><td>Build command</td><td>*(leave empty)*</td></tr>
+<tr><td>Build output directory</td><td><code>docs/site</code></td></tr>
+<tr><td>Root directory</td><td>*(leave empty)*</td></tr>
+</table>
+<ol><li><strong>Save and Deploy</strong>. The site appears at <code>https://openmodelindex.pages.dev</code>.</li><li><strong>Custom domains</strong> → <strong>Set up a custom domain</strong> → <code>openmodelindex.org</code>, then again for <code>www.openmodelindex.org</code> if wanted. If the domain's DNS is on Cloudflare, it adds the records itself; otherwise it shows the <code>CNAME</code> to create at the DNS provider.</li><li>Optional: <strong>Settings</strong> → <strong>Builds</strong> → turn off preview deployments for pull requests, if you do not want unreviewed branches to get public preview URLs.</li></ol>
+<p>From then on, every push to <code>main</code> that changes <code>docs/site/</code> is live within a minute. Headers come from <code>docs/site/_headers</code> (strict content security policy, no referrer).</p>
+<h2 id="updating-the-site">Updating the site</h2>
+<pre><code>python3 docs/build-site.py
+git add docs/site &amp;&amp; git commit -m &quot;Rebuild docs site&quot; &amp;&amp; git push</code></pre>
+</main>
+<footer>
+<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/cloudflare-pages.md">docs/cloudflare-pages.md</a> by docs/build-site.py. Pilot draft 0.2.
+OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.</p>
+</footer>
+</body>
+</html>

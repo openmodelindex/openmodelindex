@@ -9,7 +9,7 @@
 <body>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <strong>Operator profile</strong> | <a href="roadmap.html">Roadmap</a></nav>
+<nav><a href="index.html">Home</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <strong>Operator profile</strong> | <a href="roadmap.html">Roadmap</a></nav>
 </header>
 <main>
 <h1 id="omi-operator-profile--pilot-draft-02">OMI operator profile — pilot draft 0.2</h1>
@@ -25,7 +25,7 @@
 <tr><td>Independent policies</td><td>Local author allow/blocklists and listing decisions; no remote deletion or mandatory trust authority.</td></tr>
 <tr><td>Safe network configuration</td><td>Explicit peers; WSS/TLS for external peers; loopback by default; no automatic untrusted URL fetching.</td></tr>
 <tr><td>Portable state</td><td>Export original JSONL events with manifest; restore offline and reconcile; no private keys or logs in exports.</td></tr>
-<tr><td>Privacy</td><td>No required search identity, analytics or third-party assets. Minimize logs and protect secrets.</td></tr>
+<tr><td>Privacy</td><td>No required search identity, analytics or third-party assets. Minimize logs and protect secrets. Clarification: relay logs that record client IP addresses need a documented, enforced retention period (reference node: <code>[logs] retention_days</code>, default 7, 0 disables the relay log).</td></tr>
 </table>
 <h2 id="packaging">Packaging</h2>
 <p>Start with the smallest practical reproducible package: strfry + its configuration, OMI validator/policy, sync scheduler, CLI and snapshot tools. Use upstream binaries or reproducible pinned builds; preserve upstream licensing and source obligations (strfry GPL-3.0, OMI MIT). Prefer existing tools and OS scheduling over new services. Docker is optional, not a requirement. Use separate directories for data/configuration, secure permissions and documented upgrade/backup procedures. No default shared signing keys. Do not publish test private keys as production credentials.</p>
