@@ -1,0 +1,69 @@
+{
+ "files": [
+  {
+   "path": "MiniMax-H3-fl2va-pruned-comfy-fp8.safetensors",
+   "sha256": "c9a085fcba0d4db274c2286d92807908aed580bef26851dbf996555c2fecb8b2"
+  },
+  {
+   "path": "MiniMax-H3-fl2va-pruned-comfy-int8.safetensors",
+   "sha256": "50a683f79bb2a3f420fd99e5cd6168b90f72ea924b1999efe60006b96d9c6fac"
+  },
+  {
+   "path": "MiniMax-H3-fl2va-pruned-comfy-mxfp8.safetensors",
+   "sha256": "9faf4f897809dd481064ce64c9be7bb9508db729d95c6b6b104590253c62403b"
+  },
+  {
+   "path": "MiniMax-H3-fl2va-pruned-comfy-nvfp4.safetensors",
+   "sha256": "f01ea8faeb11bd04fcb80981bd7e9f9b6789610685e8dd97e13b39424619b97c"
+  },
+  {
+   "path": "MiniMax-H3-fl2va-pruned-comfy-w4a8.safetensors",
+   "sha256": "18ce05a9e588618db5ae6dca380f242bf8041d9d47f3ffb5cd80d9dec9f9b1ec"
+  },
+  {
+   "path": "README.md",
+   "sha256": "ac1696d9b03d2359257a5c8e48289c2dbae457435b80c398dd2d65f8547da31b"
+  }
+ ],
+ "hf": true,
+ "infohash": "dd860c6f9c32c3c6ee8da1f24757747f304df140",
+ "magnet": "magnet:?xt=urn:btih:dd860c6f9c32c3c6ee8da1f24757747f304df140&tr=udp%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&ws=https%3A%2F%2Fpirateface.co%2Fapi%2Fws%2Fjoeygambino%2FMiniMax-H3-comfy-native-fl2va%2Fd24400b69702a0e242351a945bb23f22f702b36b%2F",
+ "quant": "d00b09f659d859308f461ca8319aa703",
+ "quants": [
+  {
+   "files": [
+    {
+     "path": "MiniMax-H3-fl2va-pruned-comfy-fp8.safetensors",
+     "sha256": "c9a085fcba0d4db274c2286d92807908aed580bef26851dbf996555c2fecb8b2"
+    },
+    {
+     "path": "MiniMax-H3-fl2va-pruned-comfy-int8.safetensors",
+     "sha256": "50a683f79bb2a3f420fd99e5cd6168b90f72ea924b1999efe60006b96d9c6fac"
+    },
+    {
+     "path": "MiniMax-H3-fl2va-pruned-comfy-mxfp8.safetensors",
+     "sha256": "9faf4f897809dd481064ce64c9be7bb9508db729d95c6b6b104590253c62403b"
+    },
+    {
+     "path": "MiniMax-H3-fl2va-pruned-comfy-nvfp4.safetensors",
+     "sha256": "f01ea8faeb11bd04fcb80981bd7e9f9b6789610685e8dd97e13b39424619b97c"
+    },
+    {
+     "path": "MiniMax-H3-fl2va-pruned-comfy-w4a8.safetensors",
+     "sha256": "18ce05a9e588618db5ae6dca380f242bf8041d9d47f3ffb5cd80d9dec9f9b1ec"
+    },
+    {
+     "path": "README.md",
+     "sha256": "ac1696d9b03d2359257a5c8e48289c2dbae457435b80c398dd2d65f8547da31b"
+    }
+   ],
+   "quant": "d00b09f659d859308f461ca8319aa703",
+   "revision": "d24400b69702a0e242351a945bb23f22f702b36b"
+  }
+ ],
+ "repoId": "joeygambino/MiniMax-H3-comfy-native-fl2va",
+ "revision": "d24400b69702a0e242351a945bb23f22f702b36b",
+ "source": "community",
+ "status": "approved",
+ "torrent": null
+}

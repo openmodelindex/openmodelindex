@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Import public model-archive metadata into unsigned OMI 0.2 templates.
 
-    omi_import_archive.py fetch    --source openface|6529 [--hf] [--selection F | --only X ...]
+    omi_import_archive.py fetch    --source openface|6529|pirateface [--hf] [--selection F | --only X ...]
     omi_import_archive.py convert  --source openface --source 6529 --out DIR [--existing EVENTS --author PK]
     omi_import_archive.py validate FILE.jsonl ...
     omi_import_archive.py diff     --templates FILE.jsonl --existing EVENTS [--author PK]
@@ -22,10 +22,11 @@ import importer_common as C  # noqa: E402
 import source_6529 as K  # noqa: E402
 import source_hf as HF  # noqa: E402
 import source_openface as OF  # noqa: E402
+import source_pirateface as PF  # noqa: E402
 from importer_common import ImportError_, V  # noqa: E402
 
 DEFAULT_CACHE = os.environ.get("OMI_IMPORT_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "omi-import")
-SOURCES = ("openface", "6529")
+SOURCES = ("openface", "6529", "pirateface")
 
 
 def die(msg, code=1):
@@ -94,6 +95,16 @@ def cmd_fetch(a):
                             print("  %s: %s" % (m["repo_id"], p))
                 except ImportError_ as e:
                     print("  hf: %s" % e)
+    elif src == "pirateface":
+        data, meta, changed = PF.fetch_fresh(f)
+        print("pirateface robots.txt and search pages: %d bytes, sha256 %s (%s)" % (
+            len(data), meta.get("sha256"), "changed" if changed else "unchanged"))
+        n = 0
+        for kind, item in PF.gather(f, small_files=a.hf_small_files):
+            n += 1
+            if kind == "reject":
+                print("  %s: %s" % (item["id"], item["reason"][:200]))
+        print("pirateface items: %d" % n)
     elif src == "6529":
         only = sel.get("6529") if sel else None
         sha, when = K.fetch(f, a.commit, only)
@@ -163,6 +174,13 @@ def gather(a, fetcher, sel):
                     yield "ok", K.convert(reg, e, use_hf=not a.no_hf)
                 except ImportError_ as ex:
                     yield "reject", {"source": "6529", "id": str(e.get("name")), "reason": str(ex)}
+        elif src == "pirateface":
+            # Bounded discovery (leads, OMI_PIRATEFACE_REPOS, OMI_PIRATEFACE_QUERIES); honors robots.txt.
+            # Upstream facts at the pinned revision are always needed (Pirate Face gives no sizes), so
+            # --no-hf does not apply; those answers are immutable and cached.
+            only = sel.get("pirateface") if sel is not None else None
+            for item in PF.gather(fetcher, small_files=getattr(a, "hf_small_files", False), selection=only):
+                yield item
 
 
 def created_at_for(a, rec, prev_created=None):

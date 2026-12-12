@@ -13,6 +13,7 @@ Supported sources:
 |---|---|---|
 | OpenFace (`openface`) | `https://openface.co/api/v1/snapshot/catalog.jsonl` | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
 | 6529 AI (`6529`) | GitHub `6529-Collections/6529-ai` at a pinned commit: `pins/registry/index.json`, `pins/registry/manifests/<entry>.json`, `pins/ipfs.tsv` | IPFS folder CID (`i ipfs:`, kind 7864) |
+| Pirate Face (`pirateface`, review-only) | `https://pirateface.co/robots.txt`, `/s/<query>`, and `/api/torrents?repo=<repo>[&quant=<id>]` only while robots.txt allows /api (it does not on 2026-12-12) | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
 | Hugging Face (cross-check only) | `https://huggingface.co/api/models/<repo>/revision/<rev>?blobs=true`, and optionally non-LFS files up to 10 MiB | none (no single package URL) |
 
 Licensing of each source's metadata: see `catalog/LICENSING.md`.
@@ -189,6 +190,22 @@ Hugging Face, 6529 license class `permissive`, an ungated upstream repository, f
 by the archive, and a complete upstream comparison. Anything else goes to `review` with reasons.
 A permissive license string is never taken as permission to redistribute; it only selects records.
 
+## Pirate Face (review-only)
+
+`source_pirateface.py`. Pirate Face has no supported bulk enumeration, so discovery is bounded and
+set by the operator: the 11 issue #3 leads (`LEADS`), exact repository ids in
+`OMI_PIRATEFACE_REPOS` and search terms in `OMI_PIRATEFACE_QUERIES` (both space-separated; the
+default queries are the lead model names). Every lead infohash is looked up in Pirate Face's public
+metadata; a hash that is not there, or that sits behind accept-first terms (`magnet: null` plus a
+`terms` object), is held for review and never used. The importer honors robots.txt with RFC 9309
+longest-match rules; while /api is disallowed it only checks the search page and holds everything
+for review. When /api is allowed, files and hashes come from `/api/torrents`, sizes, LFS SHA-256,
+license and base-model relations from Hugging Face at the revision Pirate Face names, and locators
+are the btih/btmh of the public magnet (trackers and web seeds are not copied). Every record is
+`review` (no stated reuse license for the metadata); holds come back as rejects with
+`"hold": True` and a reason starting with "held for review:". `lead_report()` gives the per-lead
+outcome, `duplicates(tmpl, node)` the node listings sharing a locator. Findings: catalog/LICENSING.md.
+
 ## Functions for scheduled ingestion
 
 `omi ingest` (node/lib/omi_ingest.py) calls these directly; all raise `ImportError_` on failure.
@@ -199,6 +216,7 @@ A permissive license string is never taken as permission to redistribute; it onl
 | `Fetcher.get(url)` / `get_json(url)` | body / parsed JSON | cache first (immutable URLs only) |
 | `Fetcher.get_fresh(url)` / `get_json_fresh(url)` | `(body, meta, changed)` / `(obj, meta, changed)` | conditional GET with the cached ETag / Last-Modified; 304 returns the cached body with `changed=False`; offline returns the cache with `changed=False` |
 | `source_openface.fetch_fresh(fetcher)` | `(data, meta, changed)` for catalog.jsonl | one request; `meta` has `sha256`, `fetched_at`, `checked_at`, `etag` |
+| `source_pirateface.fetch_fresh(fetcher)` | `(body, meta, changed)`: robots.txt plus the configured search pages | one conditional GET each |
 | `source_6529.latest_commit(fetcher, ref="main")` | `(sha, committer_time_unix)` | one GitHub API request (revalidated, not trusted from cache); also caches the answer under the full sha |
 | `source_6529.resolve_commit(fetcher, ref)` | `(sha, time)` | none for a cached full sha; a branch name goes through `latest_commit` |
 | `content_identity(tmpl)` | hex SHA-256 | none |

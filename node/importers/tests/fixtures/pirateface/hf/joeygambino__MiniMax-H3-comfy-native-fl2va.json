@@ -1,0 +1,81 @@
+{
+ "cardData": {
+  "base_model": "MiniMaxAI/MiniMax-H3",
+  "license": "apache-2.0"
+ },
+ "gated": false,
+ "id": "joeygambino/MiniMax-H3-comfy-native-fl2va",
+ "lastModified": "2026-08-15T19:32:13.000Z",
+ "private": false,
+ "sha": "d24400b69702a0e242351a945bb23f22f702b36b",
+ "siblings": [
+  {
+   "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+   "rfilename": ".gitattributes",
+   "size": 1519
+  },
+  {
+   "blobId": "0b2cda8f2e51be2da0b1f2fca2b3bcbba8f23857",
+   "lfs": {
+    "sha256": "c9a085fcba0d4db274c2286d92807908aed580bef26851dbf996555c2fecb8b2",
+    "size": 20958187816
+   },
+   "rfilename": "MiniMax-H3-fl2va-pruned-comfy-fp8.safetensors",
+   "size": 20958187816
+  },
+  {
+   "blobId": "bc50effdcee7775d63cef48f9a7cf8479cb7b12d",
+   "lfs": {
+    "sha256": "50a683f79bb2a3f420fd99e5cd6168b90f72ea924b1999efe60006b96d9c6fac",
+    "size": 20970381920
+   },
+   "rfilename": "MiniMax-H3-fl2va-pruned-comfy-int8.safetensors",
+   "size": 20970381920
+  },
+  {
+   "blobId": "5ec5c27284f156144a37635490f7a637534e453e",
+   "lfs": {
+    "sha256": "9faf4f897809dd481064ce64c9be7bb9508db729d95c6b6b104590253c62403b",
+    "size": 21560298928
+   },
+   "rfilename": "MiniMax-H3-fl2va-pruned-comfy-mxfp8.safetensors",
+   "size": 21560298928
+  },
+  {
+   "blobId": "89036e7c0be2e6449458e23eff07e624ca6c8d1c",
+   "lfs": {
+    "sha256": "f01ea8faeb11bd04fcb80981bd7e9f9b6789610685e8dd97e13b39424619b97c",
+    "size": 12528639616
+   },
+   "rfilename": "MiniMax-H3-fl2va-pruned-comfy-nvfp4.safetensors",
+   "size": 12528639616
+  },
+  {
+   "blobId": "25ab75ee56dbe1b3b55cf6f427d58520f02fa560",
+   "lfs": {
+    "sha256": "18ce05a9e588618db5ae6dca380f242bf8041d9d47f3ffb5cd80d9dec9f9b1ec",
+    "size": 12540870488
+   },
+   "rfilename": "MiniMax-H3-fl2va-pruned-comfy-w4a8.safetensors",
+   "size": 12540870488
+  },
+  {
+   "blobId": "556f4eb39a980c39533d441188d2483c06e72e45",
+   "rfilename": "README.md",
+   "size": 8887
+  }
+ ],
+ "tags": [
+  "diffusion-single-file",
+  "minimax-h3",
+  "comfyui",
+  "quantized",
+  "video",
+  "fl2va",
+  "text-to-video",
+  "base_model:MiniMaxAI/MiniMax-H3",
+  "base_model:quantized:MiniMaxAI/MiniMax-H3",
+  "license:apache-2.0",
+  "region:us"
+ ]
+}

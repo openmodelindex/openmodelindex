@@ -1,0 +1,169 @@
+{
+ "cardData": {
+  "base_model": "Qwen/Qwen4-35B-A3B",
+  "license": "apache-2.0"
+ },
+ "gated": false,
+ "id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+ "lastModified": "2026-12-04T02:10:38.000Z",
+ "private": false,
+ "sha": "1818a053e7a73515b84be7661dd628c4db7e375f",
+ "siblings": [
+  {
+   "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+   "rfilename": ".gitattributes",
+   "size": 1519
+  },
+  {
+   "blobId": "cfb432c07b24f71aa6a6c6b20ff932daeb13aac8",
+   "rfilename": "README.md",
+   "size": 3079
+  },
+  {
+   "blobId": "a18e8c3a9c24493e53a6780e736f7fad62dc999c",
+   "rfilename": "config.json",
+   "size": 220062
+  },
+  {
+   "blobId": "ab094b2bfaa3c499007664ae8722eeaac3740ed6",
+   "rfilename": "encoding_qwen4.py",
+   "size": 32745
+  },
+  {
+   "blobId": "8fd7f7dbbded6006f8dd45e83fca0bafe48f4a04",
+   "rfilename": "generation_config.json",
+   "size": 201
+  },
+  {
+   "blobId": "61468498cf068b90c2e24c1a3f978b3559b3a87b",
+   "lfs": {
+    "sha256": "d749c002f404a445dbd02fcdd0de66b3511291c625665106d76769b2c1ed881a",
+    "size": 5000135784
+   },
+   "rfilename": "model-00001-of-00007.safetensors",
+   "size": 5000135784
+  },
+  {
+   "blobId": "5498397b407c9fc656a5e9712082de4e915fbf53",
+   "lfs": {
+    "sha256": "9c2b2d23c48f885b2bb222a4fffdb5ccd239e52582b7fd2ec815a3d6c2d545ec",
+    "size": 5000135846
+   },
+   "rfilename": "model-00002-of-00007.safetensors",
+   "size": 5000135846
+  },
+  {
+   "blobId": "5c672a31f4c2f4988d1e4620d02d3772a6997246",
+   "lfs": {
+    "sha256": "f2421bff8b51bc3534f3bc0a86c598c66e9b809143d585ee43f5e416841ad8e5",
+    "size": 5014005763
+   },
+   "rfilename": "model-00003-of-00007.safetensors",
+   "size": 5014005763
+  },
+  {
+   "blobId": "ea359cdcd6c52c3829e9ce9a2f574e19230e07a7",
+   "lfs": {
+    "sha256": "ecd5c9677b60256c2ca8b433c11c3f09fbc57a0a640b8ca438d70a52e5a62729",
+    "size": 5101663561
+   },
+   "rfilename": "model-00004-of-00007.safetensors",
+   "size": 5101663561
+  },
+  {
+   "blobId": "479a519bd1a493442548927399a420261bb15e02",
+   "lfs": {
+    "sha256": "398b835c63e2382fc350f63aa31cfd74da78064909a8f0e9187ea293cffae585",
+    "size": 5133842457
+   },
+   "rfilename": "model-00005-of-00007.safetensors",
+   "size": 5133842457
+  },
+  {
+   "blobId": "f19a8d85a1b9130928c19505a681690c798e4d0a",
+   "lfs": {
+    "sha256": "cb1198bca2c9e9448fcef45f9d5b4efd3fc17fad81783276f65d007679830ed2",
+    "size": 5133842480
+   },
+   "rfilename": "model-00006-of-00007.safetensors",
+   "size": 5133842480
+  },
+  {
+   "blobId": "ea052d997240ebd9b1f6fa001fcde08912ac8db4",
+   "lfs": {
+    "sha256": "112b8e4fa5933072b0fcf25ca287dfa83dac9af55f1905628c37a6da30bf64e8",
+    "size": 4831851600
+   },
+   "rfilename": "model-00007-of-00007.safetensors",
+   "size": 4831851600
+  },
+  {
+   "blobId": "44dc49fe55b3d802aa2d12f9a8b104d17f2347a5",
+   "rfilename": "model.safetensors.index.json",
+   "size": 351614
+  },
+  {
+   "blobId": "def53dd242bc35e7e5efbc196777b6922e4dce43",
+   "rfilename": "oq_imatrix_report.json",
+   "size": 57825
+  },
+  {
+   "blobId": "5193406987c561d139035b002868f738fa857545",
+   "rfilename": "preprocessor_config.json",
+   "size": 476
+  },
+  {
+   "blobId": "19d817396734e30033ec18022359490cedc1b7bb",
+   "rfilename": "processing_qwen4.py",
+   "size": 31336
+  },
+  {
+   "blobId": "dc4d03544015ebe91c93fe9c47d093045e9e6fa5",
+   "rfilename": "processor_config.json",
+   "size": 132
+  },
+  {
+   "blobId": "d8513248d12ac2913c5acd0a9f47e6dd1de9b3fe",
+   "rfilename": "qwen4_detector.py",
+   "size": 7781
+  },
+  {
+   "blobId": "6a395406223c9ce71ea8c1866f5af005cc1da53c",
+   "lfs": {
+    "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+    "size": 4827458
+   },
+   "rfilename": "tiktoken.model",
+   "size": 4827458
+  },
+  {
+   "blobId": "b2dbd06411f0e0de33f78b4f2e3bd649dc60f638",
+   "rfilename": "tokenization_qwen4.py",
+   "size": 14766
+  },
+  {
+   "blobId": "2b41c8b4e2d42db09607c728785cb5e2bb47b60a",
+   "rfilename": "tokenizer_config.json",
+   "size": 7334
+  },
+  {
+   "blobId": "99c30fc9460d75518770fbbb0f3804d77f671896",
+   "rfilename": "video_preprocessor_config.json",
+   "size": 471
+  }
+ ],
+ "tags": [
+  "mlx",
+  "safetensors",
+  "qwen4_moe",
+  "oq",
+  "quantized",
+  "mtp",
+  "image-text-to-text",
+  "base_model:Qwen/Qwen4-35B-A3B",
+  "base_model:quantized:Qwen/Qwen4-35B-A3B",
+  "license:apache-2.0",
+  "4-bit",
+  "region:us"
+ ]
+}

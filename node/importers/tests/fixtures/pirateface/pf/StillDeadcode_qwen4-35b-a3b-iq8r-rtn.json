@@ -1,0 +1,53 @@
+{
+ "files": [
+  {
+   "path": "LICENSE",
+   "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+  },
+  {
+   "path": "README.md",
+   "sha256": "c8b0cd7d83604f1fe41357176f01d21ddbf3c0aa392ceceb5b55ab6ec3aa19f8"
+  },
+  {
+   "path": "qwen4-35b-a3b-iq8r-df2.rad",
+   "sha256": "0d1e5635e201971665c6e304e85fe039d8a2bbbe8d857a19f70318e9b0428494"
+  },
+  {
+   "path": "qwen4-35b-a3b-iq8r.recipe",
+   "sha256": "dcd88583a30881e4e030c9eff0ea6cef6e019e39a55ed36f018a4b0564da5adf"
+  }
+ ],
+ "hf": true,
+ "infohash": "4c80936ed91208e6475347d4575e30722ad2b837",
+ "magnet": "magnet:?xt=urn:btih:4c80936ed91208e6475347d4575e30722ad2b837&xt=urn:btmh:1220601a4eb4a519097333e55e1eb7f301db64e4ade1593da64216eee98bcc2dfcc3&tr=udp%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&ws=https%3A%2F%2Fpirateface.co%2Fapi%2Fws%2FStillDeadcode%2Fqwen4-35b-a3b-iq8r-rtn%2F7e3f4bfd8a54687af4be6066ee30508b51b7e84b%2F",
+ "quant": "1180e44310377ecdc7809638788f90ef",
+ "quants": [
+  {
+   "files": [
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "README.md",
+     "sha256": "c8b0cd7d83604f1fe41357176f01d21ddbf3c0aa392ceceb5b55ab6ec3aa19f8"
+    },
+    {
+     "path": "qwen4-35b-a3b-iq8r-df2.rad",
+     "sha256": "0d1e5635e201971665c6e304e85fe039d8a2bbbe8d857a19f70318e9b0428494"
+    },
+    {
+     "path": "qwen4-35b-a3b-iq8r.recipe",
+     "sha256": "dcd88583a30881e4e030c9eff0ea6cef6e019e39a55ed36f018a4b0564da5adf"
+    }
+   ],
+   "quant": "1180e44310377ecdc7809638788f90ef",
+   "revision": "7e3f4bfd8a54687af4be6066ee30508b51b7e84b"
+  }
+ ],
+ "repoId": "StillDeadcode/qwen4-35b-a3b-iq8r-rtn",
+ "revision": "7e3f4bfd8a54687af4be6066ee30508b51b7e84b",
+ "source": "community",
+ "status": "approved",
+ "torrent": "/api/torrents/4c80936ed91208e6475347d4575e30722ad2b837.torrent"
+}

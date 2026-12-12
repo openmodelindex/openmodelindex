@@ -45,10 +45,41 @@ node/importers and the optional scheduled ingestion (`omi ingest`).
 - The catalog URL sends a weak ETag and `Cache-Control: public, max-age=60`, so the scheduled check uses a conditional GET and an unchanged catalog costs one small request.
 - Conclusion unchanged: OpenFace stays review-only. Scheduled ingestion refuses to auto-publish OpenFace records whatever the settings say. Nobody at OpenFace was contacted for this recheck.
 
+## Pirate Face (checked 2026-12-12)
+- Site: https://pirateface.co/ . A distribution source (an index of torrents of Hugging Face repositories, with Hugging Face as web seed), not a publisher. Separate from OpenFace.
+- Terms of Use (https://pirateface.co/terms, last updated 2026-09-18): "an index of publicly available, open-weight AI models" that "provides source metadata, checksums, and torrent or magnet links". No license or permission for reuse of the metadata or its compilation is stated, and none is refused. Users must check each model license; "License information displayed by the Service does not replace the original license terms".
+- Listing policy (https://pirateface.co/policy, updated 2026-10-16): only licenses that let anyone redistribute; every torrent tied to a repository and revision whose file checksums must match Hugging Face; "A torrent may contain only some of the model's files"; licenses with terms are listed but their magnet appears only after signing in and accepting the terms. Takedown policy: https://pirateface.co/takedown (2026-09-05).
+- robots.txt (https://pirateface.co/robots.txt): `Allow: /`, `Disallow: /admin`, `/settings`, `/api` for every user agent. Under RFC 9309 longest-match rules /api is disallowed for automated clients, even though the agent guide (https://pirateface.co/skill.md) documents `/api/torrents?repo=<repo>` for its own `pf` tool. The public search page `/s/<query>` (plain text: repo, size, seeds, magnet; `X-Robots-Tag: noindex`) is allowed.
+- Bulk enumeration: none supported. The sitemap (https://pirateface.co/sitemap.xml) lists site pages only; the RSS feed `/api/feeds/new-torrents.xml` (documented in the community seeding skill) holds the 50 newest torrents with at most one seeder and sits under /api; `/s/<query>` returns at most about 25 matches per query and hides accept-first packages. Search does not enumerate the catalog.
+- Fields of `/api/torrents?repo=<repo>[&quant=<id>]` (repo id is case-sensitive): repoId, revision (40-hex), source ("community"), status ("approved"), files (path and SHA-256 only, no sizes; non-LFS files are SHA-256 too, so they compare with Hugging Face only after fetching them), hf, quant and quants (each quant: id, revision, files; no infohash, which needs one more request with `&quant=`), infohash (v1), magnet (btih v1 and btmh v2, Pirate Face trackers and a Pirate Face web seed URL that names the revision), torrent. No license field; licenses come from Hugging Face. `/api/licenses` lists 78 licenses with `acceptFirst` (25 are accept-first: Llama, Gemma, Qwen research/community, GLM-5.3, Kimi, OpenRAIL family and others).
+- Gating signal: for an accept-first license the answer has `"magnet": null`, no infohash, a `terms` object (id, name, version, termsUrl) and an error telling the client to add `accept_terms=<license>` with an account key. Example checked: moonshotai/Kimi-K3.1-Pro. The importer never accepts terms, never signs in and never uses infohashes reposted elsewhere for such packages; they are held for review.
+- Decision: Pirate Face is review-only. `source_pirateface.AUTO_PUBLISH_PERMITTED = False`, every record carries a review reason, and `omi ingest` refuses auto-publication for it. While robots.txt disallows /api the importer does not call /api; it checks leads against the public search page and holds them for review, because without the torrent's file list the package cannot be identified. Locators taken: btih and btmh only (no trackers, no web seed). Upstream facts: Hugging Face API at the pinned revision. Nobody at Pirate Face was contacted.
+- To widen coverage: ask Pirate Face (@ThePirateFace on X, the contact its terms name) for permission for automated reads of /api/torrents (or a robots.txt Allow for it), a bulk catalog feed, and a reuse license for the metadata (for example CC0 or ODC-By).
+
+### Audit of the 11 magnets from the X post (issue #3), 2026-12-12
+Looked up once each, by hand, with the importer's User-Agent (about 30 Pirate Face requests and 14 Hugging Face API requests; no account, no terms accepted, no torrent or weights fetched). None of the 11 is in catalog/initial, catalog/review or the OpenFace catalog of 2026-12-12 (831 lines). All 11 infohashes are in Pirate Face's public metadata; none is behind accept-first terms; every LFS SHA-256 Pirate Face lists matches Hugging Face at the revision it names. None is eligible for publication: Pirate Face is review-only, and each has further reasons below.
+
+| Lead | Pirate Face package (revision) | HF license | Outcome and reasons |
+|---|---|---|---|
+| Qwen4-35B-A3B cf0e8bad... | Qwen/Qwen4-35B-A3B quant 1a71150a (c06f0c19d941) | Apache-2.0 | held: earlier revision (Pirate Face's current torrent is 085314b1... at c93e56b88723); 20 non-LFS files not compared |
+| Qwen4-35B-A3B FP8 00db7363... | Qwen/Qwen4-35B-A3B-FP8 (7e689cc8aa16) | Apache-2.0 | held: quantization of hf:Qwen/Qwen4-35B-A3B; 20 non-LFS files not compared |
+| UD-Q4_K_XL 1b5b00e5... | unsloth/Qwen4-35B-A3B-GGUF quant 4a741725 (3260a77d6f04) | Apache-2.0 | held: partial package (10 of 70 files: UD-Q4_K_XL plus MTP); earlier revision; quantization; not in /s/ search |
+| oQ4e-MTP 6032c4ea... | mlx-community/Qwen4-35B-A3B-oQ4e-mtp (1818a053e7a7) | Apache-2.0 | held: no license file in the torrent; quantization; 14 non-LFS files not compared |
+| IQ8R-RTN 4c80936e... | StillDeadcode/qwen4-35b-a3b-iq8r-rtn (7e3f4bfd8a54) | Apache-2.0 | held: Hub says finetune of Qwen/Qwen4-35B-A3B while the name says quantization; attribution unverified |
+| MiniMax H3 Turbo 517d4136... | lightx2v/Minimax-h3-Turbo (3ec17a324ced) | Apache-2.0 | held: derivative of MiniMaxAI/MiniMax-H3, whose license is "minimax-h3-community-license-agreement" (other); no license file in the torrent |
+| MiniMax H3 FL2VA dd860c6f... | joeygambino/MiniMax-H3-comfy-native-fl2va (d24400b69702) | Apache-2.0 | held: quantization of MiniMaxAI/MiniMax-H3 (MiniMax community license); no license file; no v2 hash |
+| MiniMax M3.1 Flash CMF 0e647c76... | infosave/MiniMax-M3.1-Flash-cmf (28d82195265c) | Apache-2.0 | held: quantization of MiniMaxAI/MiniMax-M3.1-Flash ("minimax-community", other); no license file |
+| Inkling 2 Mini e9e45fb0... | thinkingmachines/Inkling-2-Mini (8ff1118af280) | not readable | held: that revision returns 404 from the Hugging Face API (current main is 5703cc202c34, Apache-2.0); no sizes, package cannot be identified |
+| DeepSeek V4.1 Flash 0e9914b1... | deepseek-ai/DeepSeek-V4.1-Flash (dba1be0a40aa) | MIT | held: only the source policy and 35 non-LFS files not compared; no v2 hash. Strongest candidate after Pirate Face terms are clarified |
+| GLM-5.3-Flash d6ce0fe5... | zai-org/GLM-5.3-Flash (eb9eb208eb0d) | MIT | held: only the source policy and 8 non-LFS files not compared. Candidate after terms are clarified |
+
+The derivative packages declare Apache-2.0 on Hugging Face while their MiniMax base models use MiniMax's own licenses; a declared license on a derivative is not taken as evidence of the right to redistribute it.
+
 ## Hugging Face
 - Facts used: file paths, sizes, LFS SHA-256, git blob SHA-1 and declared license at a pinned revision, from the public API without a token. These are factual identifiers; model cards themselves are not copied.
 
 ## Recommendation
+Ask Pirate Face for permission for automated /api reads and a metadata reuse license (see above).
 Ask OpenFace for an explicit license (for example CC0 or ODC-By) on catalog.jsonl before importing its compilation at scale or allowing automatic publication of OpenFace records.
 
 ## Other sources checked

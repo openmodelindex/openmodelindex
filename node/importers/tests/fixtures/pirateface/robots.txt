@@ -1,0 +1,8 @@
+User-Agent: *
+Allow: /
+Disallow: /admin
+Disallow: /settings
+Disallow: /api
+
+Host: https://pirateface.co
+Sitemap: https://pirateface.co/sitemap-index.xml

@@ -1,0 +1,177 @@
+{
+ "https://huggingface.co/api/models/Qwen/Qwen4-35B-A3B-FP8/revision/7e689cc8aa1658cac9c3186dacd502852f312385?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/Qwen__Qwen4-35B-A3B-FP8.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/Qwen/Qwen4-35B-A3B/revision/c06f0c19d9411aba77f8d5948f69ae825c7161cb?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/Qwen__Qwen4-35B-A3B.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/StillDeadcode/qwen4-35b-a3b-iq8r-rtn/revision/7e3f4bfd8a54687af4be6066ee30508b51b7e84b?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/StillDeadcode__qwen4-35b-a3b-iq8r-rtn.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/deepseek-ai/DeepSeek-V4.1-Flash/revision/dba1be0a40aa45a94ad051997016db3960a90277?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/deepseek-ai__DeepSeek-V4.1-Flash.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/infosave/MiniMax-M3.1-Flash-cmf/revision/28d82195265c45816c2126e987612a983006da24?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/infosave__MiniMax-M3.1-Flash-cmf.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/joeygambino/MiniMax-H3-comfy-native-fl2va/revision/d24400b69702a0e242351a945bb23f22f702b36b?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/joeygambino__MiniMax-H3-comfy-native-fl2va.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/lightx2v/Minimax-h3-Turbo/revision/3ec17a324ced54151364f24f8b5fb6bf7e26414f?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/lightx2v__Minimax-h3-Turbo.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/mlx-community/Qwen4-35B-A3B-oQ4e-mtp/revision/1818a053e7a73515b84be7661dd628c4db7e375f?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/mlx-community__Qwen4-35B-A3B-oQ4e-mtp.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/thinkingmachines/Inkling-2-Mini/revision/8ff1118af280688bd2542d9bafa8cabe0cae7e56?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/not_found.json",
+  "status": 404
+ },
+ "https://huggingface.co/api/models/unsloth/Qwen4-35B-A3B-GGUF/revision/3260a77d6f04ad2a5b227b1915b6a1d148140fad?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/unsloth__Qwen4-35B-A3B-GGUF.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/zai-org/GLM-5.3-Flash/revision/eb9eb208eb0d988989d07a6a12d0fdeb5f52574a?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/zai-org__GLM-5.3-Flash.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=Qwen/Qwen4-35B-A3B": {
+  "content_type": "application/json",
+  "file": "pf/Qwen_Qwen4-35B-A3B.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=Qwen/Qwen4-35B-A3B&quant=1a71150a220703834a92f67cecd6ed28": {
+  "content_type": "application/json",
+  "file": "pf/q_1a71150a220703834a92f67cecd6ed28.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=Qwen/Qwen4-35B-A3B-FP8": {
+  "content_type": "application/json",
+  "file": "pf/Qwen_Qwen4-35B-A3B-FP8.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=StillDeadcode/qwen4-35b-a3b-iq8r-rtn": {
+  "content_type": "application/json",
+  "file": "pf/StillDeadcode_qwen4-35b-a3b-iq8r-rtn.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=deepseek-ai/DeepSeek-V4.1-Flash": {
+  "content_type": "application/json",
+  "file": "pf/deepseek-ai_DeepSeek-V4.1-Flash.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=example-org/not-on-pirateface": {
+  "content_type": "application/json",
+  "file": "pf/not_listed.json",
+  "status": 404
+ },
+ "https://pirateface.co/api/torrents?repo=infosave/MiniMax-M3.1-Flash-cmf": {
+  "content_type": "application/json",
+  "file": "pf/infosave_MiniMax-M3.1-Flash-cmf.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=joeygambino/MiniMax-H3-comfy-native-fl2va": {
+  "content_type": "application/json",
+  "file": "pf/joeygambino_MiniMax-H3-comfy-native-fl2va.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=lightx2v/Minimax-h3-Turbo": {
+  "content_type": "application/json",
+  "file": "pf/lightx2v_Minimax-h3-Turbo.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=mlx-community/Qwen4-35B-A3B-oQ4e-mtp": {
+  "content_type": "application/json",
+  "file": "pf/mlx-community_Qwen4-35B-A3B-oQ4e-mtp.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=moonshotai/Kimi-K3.1-Pro": {
+  "content_type": "application/json",
+  "file": "pf/gated_kimi.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=thinkingmachines/Inkling-2-Mini": {
+  "content_type": "application/json",
+  "file": "pf/thinkingmachines_Inkling-2-Mini.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=unsloth/Qwen4-35B-A3B-GGUF": {
+  "content_type": "application/json",
+  "file": "pf/unsloth_Qwen4-35B-A3B-GGUF.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=unsloth/Qwen4-35B-A3B-GGUF&quant=3b42c434a05ea948d31e534306a9848c": {
+  "content_type": "application/json",
+  "file": "pf/q_3b42c434a05ea948d31e534306a9848c.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=unsloth/Qwen4-35B-A3B-GGUF&quant=4a7417253a0de22a7e01b1e48b022315": {
+  "content_type": "application/json",
+  "file": "pf/q_4a7417253a0de22a7e01b1e48b022315.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=zai-org/GLM-5.3-Flash": {
+  "content_type": "application/json",
+  "file": "pf/zai-org_GLM-5.3-Flash.json",
+  "status": 200
+ },
+ "https://pirateface.co/robots.txt": {
+  "content_type": "text/plain",
+  "file": "robots.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/DeepSeek-V4.1-Flash": {
+  "content_type": "text/plain",
+  "file": "search/DeepSeek-V4.1-Flash.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/GLM-5.3-Flash": {
+  "content_type": "text/plain",
+  "file": "search/GLM-5.3-Flash.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/Inkling-2": {
+  "content_type": "text/plain",
+  "file": "search/Inkling-2.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/MiniMax-H3": {
+  "content_type": "text/plain",
+  "file": "search/MiniMax-H3.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/MiniMax-M3.1": {
+  "content_type": "text/plain",
+  "file": "search/MiniMax-M3.1.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/Qwen4-35B-A3B": {
+  "content_type": "text/plain",
+  "file": "search/Qwen4-35B-A3B.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/cf0e8badfd27dedc8df2fff7c4c2699a7ceb67c5": {
+  "content_type": "text/plain",
+  "file": "search/cf0e8badfd27dedc8df2fff7c4c2699a7ceb67c5.txt",
+  "status": 200
+ }
+}

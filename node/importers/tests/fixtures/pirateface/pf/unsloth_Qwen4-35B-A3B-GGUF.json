@@ -1,0 +1,1205 @@
+{
+ "files": [
+  {
+   "path": ".gitattributes",
+   "sha256": "4b2613d1d8b6fffcfb6ff12b510c49d685a4ea7799aa064a4c85a46fd32b7bfa"
+  },
+  {
+   "path": "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+   "sha256": "395c2816afa6350a6ad980d892c562912962d59c3057bde68c186536ead23bf1"
+  },
+  {
+   "path": "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+   "sha256": "9a246475f213489e57de82cea4838838f71d82c18dd084ac237107172d21d61f"
+  },
+  {
+   "path": "BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf",
+   "sha256": "44bd68cdb9d018921156a0f8616163ca89876c37f61152f8ecb88f6496d11dc9"
+  },
+  {
+   "path": "LICENSE",
+   "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+  },
+  {
+   "path": "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+   "sha256": "397b01d27efe1fc0f3f53bafb33f9d4f065cb1c22d7e4b5d042823e03b571f89"
+  },
+  {
+   "path": "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+   "sha256": "f39d36937454185d1b29cd90efba3a00ab83ff99e21dccd63df153948a8909f8"
+  },
+  {
+   "path": "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+   "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+  },
+  {
+   "path": "README.md",
+   "sha256": "5e8cd0b57021efb10c04ddf9021acc629b2abacba813d079d372bd95e8c29397"
+  },
+  {
+   "path": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf",
+   "sha256": "0e9808d380980e82a8bee74e3c5df7d009b0c2534d9649f277a6cb22d1e3a7bf"
+  },
+  {
+   "path": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+   "sha256": "83f6df72874c45d9340bb44a4de493a20484422035cb1c9b25cbf36d807a9a96"
+  },
+  {
+   "path": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+   "sha256": "01099c649b59bf60a5560403b198c0b95267fa631393d108e8ad2580b130be38"
+  },
+  {
+   "path": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf",
+   "sha256": "532ceb5d5b32f90d3a75abc52d574440c1eef7bc4b8c32449e26bd33865157fc"
+  },
+  {
+   "path": "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+   "sha256": "cce1a248ac223b741c02c8acb73d50686ce45b9fd2f6ee803a97900217272569"
+  },
+  {
+   "path": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+   "sha256": "514843cfeff9b3d621db01b91ede4607b8796b2a3ad84a22120914bbc1cfa295"
+  },
+  {
+   "path": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+   "sha256": "63ad2e3c3a7c34cc35d68f94e57a9de3b809831f869510fc2a31663874f21f74"
+  },
+  {
+   "path": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+   "sha256": "5dd9d1b30830d9573649aa1d2d2e5a6533e2f6c8eba27bd6e042c6a2adb50ecb"
+  },
+  {
+   "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00001-of-00002.gguf",
+   "sha256": "0a424f33976fab7bd827b2234482eb53e1b330bda3fc8a9c2d0fdb0c8c67c71b"
+  },
+  {
+   "path": "UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "sha256": "513d029c8c267ee07c9d6742dd9958629bb73d4046604524ce3a6734b813120c"
+  },
+  {
+   "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+   "sha256": "3f2281d1735242bfc7d44d28f151e54a3b3d963c2796b320a2621eca7ef0f75a"
+  },
+  {
+   "path": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+   "sha256": "3ecae346a732f093669d01389afa4f2c3a2cf5cc0642a4fc58e4cc2733050967"
+  },
+  {
+   "path": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+   "sha256": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76"
+  },
+  {
+   "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf",
+   "sha256": "2c7ff82385a3c49321cc38c45f9f69b637d896237ee9d8111c3dbe7b6c5e79df"
+  },
+  {
+   "path": "UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+   "sha256": "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"
+  },
+  {
+   "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+   "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  },
+  {
+   "path": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf",
+   "sha256": "413a0f1842e227860408ab126e40f484a9651b46710dc0d08f4383e8c5112d6e"
+  },
+  {
+   "path": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00002-of-00002.gguf",
+   "sha256": "936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e"
+  },
+  {
+   "path": "UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00001-of-00002.gguf",
+   "sha256": "391a4f7bd7ed026dd346092b8f7270d653ac6356c347c3179540bc75be68288f"
+  },
+  {
+   "path": "UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00002-of-00002.gguf",
+   "sha256": "936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e"
+  },
+  {
+   "path": "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf",
+   "sha256": "763bd7a23d043d632ed6b98554fd29d9dfd9d2e89634c6bb805ddf1a3a4c954a"
+  },
+  {
+   "path": "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00002-of-00002.gguf",
+   "sha256": "936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e"
+  },
+  {
+   "path": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-00001-of-00002.gguf",
+   "sha256": "51a62faf719e54096d462a20aa7cb8061213bc5a875c6ba59697461ad3cf52f4"
+  },
+  {
+   "path": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-00002-of-00002.gguf",
+   "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+  },
+  {
+   "path": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf",
+   "sha256": "078773c03d4bbedf5461189204de507bb064c3b6e4cfab6b5b3a24a6d53e7b8d"
+  },
+  {
+   "path": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+   "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+  },
+  {
+   "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+   "sha256": "fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7"
+  },
+  {
+   "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+   "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+  },
+  {
+   "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+   "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+  },
+  {
+   "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+   "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+  },
+  {
+   "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+   "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+  },
+  {
+   "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+   "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+  },
+  {
+   "path": "engram/README.md",
+   "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+  },
+  {
+   "path": "engram/set_split.py",
+   "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+  },
+  {
+   "path": "imatrix_unsloth.gguf_file",
+   "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+  },
+  {
+   "path": "mmproj-BF16.gguf",
+   "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"
+  },
+  {
+   "path": "mmproj-F16.gguf",
+   "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+  },
+  {
+   "path": "mmproj-F32.gguf",
+   "sha256": "15a5c0d161a770948e7abfc0388d77f9af93bb7b66b9507bbdc7fed592befd4a"
+  }
+ ],
+ "hf": true,
+ "infohash": "235f158a6f230d3447e7b7563e952997c712fccb",
+ "magnet": "magnet:?xt=urn:btih:235f158a6f230d3447e7b7563e952997c712fccb&xt=urn:btmh:12209c770b7552f2467ec226a9ed9322bb1ef2cd80ca50268a5377634e11ef8bd4b9&tr=udp%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&ws=https%3A%2F%2Fpirateface.co%2Fapi%2Fws%2Funsloth%2FQwen4-35B-A3B-GGUF%2F3ef64303abd0e81681d257437fc35d1ab0d49519%2F",
+ "quant": "017dcb59a3feaf892ca5947c9994b582",
+ "quants": [
+  {
+   "files": [
+    {
+     "path": "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+     "sha256": "abb6e4ca93dbed61788cddb2d27e2c9d1f8b75997a86637c54a234b05d79bbb4"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+     "sha256": "6105d5449d575c797247cd624b72fe8c36f5507d371285ce1036a902edb8b4ca"
+    },
+    {
+     "path": "MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf",
+     "sha256": "641fb7844ce537112ac48b6a73d24dc5069eddb206e8a4f9e2fe21511640546c"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "MTP/mtp-Qwen4-35B-A3B-BF16.gguf",
+     "sha256": "4e5f55ce1e550633125d821aa82f55a7f1223d7d19c57ad887f5ab453806a899"
+    },
+    {
+     "path": "MTP/mtp-Qwen4-35B-A3B-Q4_K.gguf",
+     "sha256": "7f8c0bb48b83d2cb25bc97d1106c6d751a8be588ef8dd4a109b18b15e86e33aa"
+    },
+    {
+     "path": "MTP/mtp-Qwen4-35B-A3B-Q5_K.gguf",
+     "sha256": "b35fce58d49dcfea1d8eb4907b2a7791d4fed3de5f309113b95b81613ca590dc"
+    },
+    {
+     "path": "MTP/mtp-Qwen4-35B-A3B-Q6_K.gguf",
+     "sha256": "7deedceb24d78e98a7afbb3eee2c05d25be573235770dd7b210a65f6726f9df2"
+    },
+    {
+     "path": "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+     "sha256": "09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6"
+    },
+    {
+     "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+     "sha256": "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6"
+    },
+    {
+     "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+     "sha256": "30782cc438e6bf541166a1794252426276413fcb038ad1acd742ebc543011ee8"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    }
+   ],
+   "quant": "aed67f7dd8b76b38953e2c5efc92eaa1",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "8d45a238bccdda33546d7102e8b0eedad24fc745491fb876fbcbdfca8dc1dfcd"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+     "sha256": "790e2aa968be66f52fd0a0c0d34d41f7f4c1695e63bdb6e72212027076a2b155"
+    },
+    {
+     "path": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "eb562ca3d557125deac82584424e883b",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "8d45a238bccdda33546d7102e8b0eedad24fc745491fb876fbcbdfca8dc1dfcd"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+     "sha256": "9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832"
+    },
+    {
+     "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "e6a1e7c2fc9b3b2de4a0f77b3e2290ae",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "8d45a238bccdda33546d7102e8b0eedad24fc745491fb876fbcbdfca8dc1dfcd"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+     "sha256": "a3279790ac5ed52479275f9d7877f473f98261620541184d51a46d4414e2cc3b"
+    },
+    {
+     "path": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "114736ced74ef5a183b11ae70c808a1a",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+     "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+    },
+    {
+     "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+     "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+    },
+    {
+     "path": "mmproj-BF16.gguf",
+     "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"
+    }
+   ],
+   "quant": "a0e18877a2ab2f2c995aa7c98af02634",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+     "sha256": "09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+     "sha256": "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6"
+    },
+    {
+     "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "mmproj-BF16.gguf",
+     "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"
+    }
+   ],
+   "quant": "4a7417253a0de22a7e01b1e48b022315",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "8d45a238bccdda33546d7102e8b0eedad24fc745491fb876fbcbdfca8dc1dfcd"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+     "sha256": "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6"
+    },
+    {
+     "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "3b42c434a05ea948d31e534306a9848c",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "8d45a238bccdda33546d7102e8b0eedad24fc745491fb876fbcbdfca8dc1dfcd"
+    },
+    {
+     "path": "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+     "sha256": "395c2816afa6350a6ad980d892c562912962d59c3057bde68c186536ead23bf1"
+    },
+    {
+     "path": "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+     "sha256": "abb6e4ca93dbed61788cddb2d27e2c9d1f8b75997a86637c54a234b05d79bbb4"
+    },
+    {
+     "path": "BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf",
+     "sha256": "44bd68cdb9d018921156a0f8616163ca89876c37f61152f8ecb88f6496d11dc9"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "4005264b64534b9072d13edf9c98daa9",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "8d45a238bccdda33546d7102e8b0eedad24fc745491fb876fbcbdfca8dc1dfcd"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/DFLASH_LICENSE",
+     "sha256": "233865af62bb52d7674c43c1478f1744c9022aee9561085296fdfbc7d1b384ea"
+    },
+    {
+     "path": "MTP/DFLASH_NOTICE",
+     "sha256": "2e01424d1fc4d9b9ad19947167dd54fd5bf76a22404d216ec254286d1a713b4f"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "45a75542493208f076e4ae9a09b829aaafe7920ccdc3b3f111b4c98de6326cb4"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+     "sha256": "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433"
+    },
+    {
+     "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "df3bbc45149aa73c171a3a354b626072",
+   "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+  },
+  {
+   "files": [
+    {
+     "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+     "sha256": "baf836c679dd4613b4a91948a70e9aa7ca7ce4f5195083f9e46b60b6c0cd9f30"
+    },
+    {
+     "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    }
+   ],
+   "quant": "1614d2200895e99678b9d9659c30dfc8",
+   "revision": "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "08861b61e550acb0f31d84d391602c9454afbcbb39cc27ccec637b00ca186939"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "ced5fc8e9f7a5edd778b040e3ad4884d0728ab4f0656bd98421cf10974ed2fd2"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+     "sha256": "f90fbe8b2910dab37fb5302320f68282c760370834011f3b914f07641f02380b"
+    },
+    {
+     "path": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "26cbf934066323d03b5bc46ddbc1b591",
+   "revision": "400b9113d44de8dfb8541a690aebbeaf8f597d3b"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "08861b61e550acb0f31d84d391602c9454afbcbb39cc27ccec637b00ca186939"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/README.md",
+     "sha256": "08364b27fc1dac1c86f610d5753fafda162d7abb5190405dd8aa055476d74083"
+    },
+    {
+     "path": "MTP/graft_mtp.py",
+     "sha256": "ced5fc8e9f7a5edd778b040e3ad4884d0728ab4f0656bd98421cf10974ed2fd2"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5ef6b5573cbb545ac90f877ba31b7057e0f46b97324ee1c2352c3d7147578699"
+    },
+    {
+     "path": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+     "sha256": "8f74f0d5a9dda914c5dc2046249002d529cdbb84155559514921779d68b61810"
+    },
+    {
+     "path": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    }
+   ],
+   "quant": "783fcdc50fe1bddbc6f78cfa9746aba7",
+   "revision": "400b9113d44de8dfb8541a690aebbeaf8f597d3b"
+  },
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "4b2613d1d8b6fffcfb6ff12b510c49d685a4ea7799aa064a4c85a46fd32b7bfa"
+    },
+    {
+     "path": "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+     "sha256": "395c2816afa6350a6ad980d892c562912962d59c3057bde68c186536ead23bf1"
+    },
+    {
+     "path": "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+     "sha256": "9a246475f213489e57de82cea4838838f71d82c18dd084ac237107172d21d61f"
+    },
+    {
+     "path": "BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf",
+     "sha256": "44bd68cdb9d018921156a0f8616163ca89876c37f61152f8ecb88f6496d11dc9"
+    },
+    {
+     "path": "LICENSE",
+     "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"
+    },
+    {
+     "path": "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+     "sha256": "397b01d27efe1fc0f3f53bafb33f9d4f065cb1c22d7e4b5d042823e03b571f89"
+    },
+    {
+     "path": "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+     "sha256": "f39d36937454185d1b29cd90efba3a00ab83ff99e21dccd63df153948a8909f8"
+    },
+    {
+     "path": "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+     "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+    },
+    {
+     "path": "README.md",
+     "sha256": "5e8cd0b57021efb10c04ddf9021acc629b2abacba813d079d372bd95e8c29397"
+    },
+    {
+     "path": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf",
+     "sha256": "0e9808d380980e82a8bee74e3c5df7d009b0c2534d9649f277a6cb22d1e3a7bf"
+    },
+    {
+     "path": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+     "sha256": "83f6df72874c45d9340bb44a4de493a20484422035cb1c9b25cbf36d807a9a96"
+    },
+    {
+     "path": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+     "sha256": "01099c649b59bf60a5560403b198c0b95267fa631393d108e8ad2580b130be38"
+    },
+    {
+     "path": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf",
+     "sha256": "532ceb5d5b32f90d3a75abc52d574440c1eef7bc4b8c32449e26bd33865157fc"
+    },
+    {
+     "path": "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+     "sha256": "cce1a248ac223b741c02c8acb73d50686ce45b9fd2f6ee803a97900217272569"
+    },
+    {
+     "path": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+     "sha256": "514843cfeff9b3d621db01b91ede4607b8796b2a3ad84a22120914bbc1cfa295"
+    },
+    {
+     "path": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+     "sha256": "63ad2e3c3a7c34cc35d68f94e57a9de3b809831f869510fc2a31663874f21f74"
+    },
+    {
+     "path": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+     "sha256": "5dd9d1b30830d9573649aa1d2d2e5a6533e2f6c8eba27bd6e042c6a2adb50ecb"
+    },
+    {
+     "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00001-of-00002.gguf",
+     "sha256": "0a424f33976fab7bd827b2234482eb53e1b330bda3fc8a9c2d0fdb0c8c67c71b"
+    },
+    {
+     "path": "UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+     "sha256": "513d029c8c267ee07c9d6742dd9958629bb73d4046604524ce3a6734b813120c"
+    },
+    {
+     "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+     "sha256": "3f2281d1735242bfc7d44d28f151e54a3b3d963c2796b320a2621eca7ef0f75a"
+    },
+    {
+     "path": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+     "sha256": "3ecae346a732f093669d01389afa4f2c3a2cf5cc0642a4fc58e4cc2733050967"
+    },
+    {
+     "path": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+     "sha256": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76"
+    },
+    {
+     "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf",
+     "sha256": "2c7ff82385a3c49321cc38c45f9f69b637d896237ee9d8111c3dbe7b6c5e79df"
+    },
+    {
+     "path": "UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+     "sha256": "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"
+    },
+    {
+     "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+     "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+     "path": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf",
+     "sha256": "413a0f1842e227860408ab126e40f484a9651b46710dc0d08f4383e8c5112d6e"
+    },
+    {
+     "path": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00002-of-00002.gguf",
+     "sha256": "936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e"
+    },
+    {
+     "path": "UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00001-of-00002.gguf",
+     "sha256": "391a4f7bd7ed026dd346092b8f7270d653ac6356c347c3179540bc75be68288f"
+    },
+    {
+     "path": "UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00002-of-00002.gguf",
+     "sha256": "936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e"
+    },
+    {
+     "path": "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf",
+     "sha256": "763bd7a23d043d632ed6b98554fd29d9dfd9d2e89634c6bb805ddf1a3a4c954a"
+    },
+    {
+     "path": "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00002-of-00002.gguf",
+     "sha256": "936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e"
+    },
+    {
+     "path": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-00001-of-00002.gguf",
+     "sha256": "51a62faf719e54096d462a20aa7cb8061213bc5a875c6ba59697461ad3cf52f4"
+    },
+    {
+     "path": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-00002-of-00002.gguf",
+     "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+    },
+    {
+     "path": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf",
+     "sha256": "078773c03d4bbedf5461189204de507bb064c3b6e4cfab6b5b3a24a6d53e7b8d"
+    },
+    {
+     "path": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+     "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+    },
+    {
+     "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+     "sha256": "fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7"
+    },
+    {
+     "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+     "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-BF16.gguf_file",
+     "sha256": "a58ad32bc6398722fb79ea3a67f3cce6ac43888cec3842aefd0e10d52016a68f"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file",
+     "sha256": "da740466adc6ca45106b7bb1612a6f47be3c0079364be382c299aa001287ba2b"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q5_1.gguf_file",
+     "sha256": "00cb6246372f4365b26eeda2fbda9c73f3a4292477e856be90e61aaf5759d0ae"
+    },
+    {
+     "path": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+     "sha256": "0d6fdae2bf06db3dc0275cc307f147b2b4f74d0c1406f22713a6ee45ce4e31ec"
+    },
+    {
+     "path": "engram/README.md",
+     "sha256": "cffb12414a3fa7e89fae3aab43c425980820627864e99ff1ae9696c3a92b2c12"
+    },
+    {
+     "path": "engram/set_split.py",
+     "sha256": "eb3be9761e83ed4e32f200680b62e85c8ad5dffc654452f77a8a11b5da1a45c5"
+    },
+    {
+     "path": "imatrix_unsloth.gguf_file",
+     "sha256": "47db5944ed3727c94f750061785bdb5949f34e77e8e5ecc715f313d9e5e96694"
+    },
+    {
+     "path": "mmproj-BF16.gguf",
+     "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"
+    },
+    {
+     "path": "mmproj-F16.gguf",
+     "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+    },
+    {
+     "path": "mmproj-F32.gguf",
+     "sha256": "15a5c0d161a770948e7abfc0388d77f9af93bb7b66b9507bbdc7fed592befd4a"
+    }
+   ],
+   "quant": "017dcb59a3feaf892ca5947c9994b582",
+   "revision": "3ef64303abd0e81681d257437fc35d1ab0d49519"
+  }
+ ],
+ "repoId": "unsloth/Qwen4-35B-A3B-GGUF",
+ "revision": "3ef64303abd0e81681d257437fc35d1ab0d49519",
+ "source": "community",
+ "status": "approved",
+ "torrent": "/api/torrents/235f158a6f230d3447e7b7563e952997c712fccb.torrent"
+}

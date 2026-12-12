@@ -1,0 +1,69 @@
+{
+ "files": [
+  {
+   "path": ".gitattributes",
+   "sha256": "e4ea64184506797826a781584ec7ea51d77514144184fae32e2e371bce50de44"
+  },
+  {
+   "path": "README.md",
+   "sha256": "b78ad531b4a1f8bc2dff8f6b2410308ec58352d7ba217075b3d2a2adb89c16e6"
+  },
+  {
+   "path": "minimax-m3.1-flash-q2tp-mix.cmf",
+   "sha256": "027909db6d94e2ff5d974ec7f9ceb1d1c39f9f61085c05b9b1df5b9c5872a12a"
+  },
+  {
+   "path": "minimax-m3.1-flash-q2tp-mix.cmf.sha256",
+   "sha256": "d402ab9b28dc375ba568389c19645e02347f40f801d07645b81acb426fc7b740"
+  },
+  {
+   "path": "minimax-m3.1-flash-q4tp.cmf",
+   "sha256": "a4790e739495d680a4171cb476863fac753ac496a1455abcaa64d36494e1862d"
+  },
+  {
+   "path": "minimax-m3.1-flash-q4tp.cmf.sha256",
+   "sha256": "9ea49e79c3f763e0bacc4e1587df676b1f771328a98da4a432f14f960350a027"
+  }
+ ],
+ "hf": true,
+ "infohash": "0e647c7622c5f27b7fc1cc080bc59a7f6bcb2d02",
+ "magnet": "magnet:?xt=urn:btih:0e647c7622c5f27b7fc1cc080bc59a7f6bcb2d02&xt=urn:btmh:12207a37e60a02f61878ec2f66495764d55c27071405397b9dfa87be4467353581e7&tr=udp%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.pirateface.co%3A6969%2Fannounce&ws=https%3A%2F%2Fpirateface.co%2Fapi%2Fws%2Finfosave%2FMiniMax-M3.1-Flash-cmf%2F28d82195265c45816c2126e987612a983006da24%2F",
+ "quant": "999ba64599b89bf932a1319d1ca44fe2",
+ "quants": [
+  {
+   "files": [
+    {
+     "path": ".gitattributes",
+     "sha256": "e4ea64184506797826a781584ec7ea51d77514144184fae32e2e371bce50de44"
+    },
+    {
+     "path": "README.md",
+     "sha256": "b78ad531b4a1f8bc2dff8f6b2410308ec58352d7ba217075b3d2a2adb89c16e6"
+    },
+    {
+     "path": "minimax-m3.1-flash-q2tp-mix.cmf",
+     "sha256": "027909db6d94e2ff5d974ec7f9ceb1d1c39f9f61085c05b9b1df5b9c5872a12a"
+    },
+    {
+     "path": "minimax-m3.1-flash-q2tp-mix.cmf.sha256",
+     "sha256": "d402ab9b28dc375ba568389c19645e02347f40f801d07645b81acb426fc7b740"
+    },
+    {
+     "path": "minimax-m3.1-flash-q4tp.cmf",
+     "sha256": "a4790e739495d680a4171cb476863fac753ac496a1455abcaa64d36494e1862d"
+    },
+    {
+     "path": "minimax-m3.1-flash-q4tp.cmf.sha256",
+     "sha256": "9ea49e79c3f763e0bacc4e1587df676b1f771328a98da4a432f14f960350a027"
+    }
+   ],
+   "quant": "999ba64599b89bf932a1319d1ca44fe2",
+   "revision": "28d82195265c45816c2126e987612a983006da24"
+  }
+ ],
+ "repoId": "infosave/MiniMax-M3.1-Flash-cmf",
+ "revision": "28d82195265c45816c2126e987612a983006da24",
+ "source": "community",
+ "status": "approved",
+ "torrent": "/api/torrents/0e647c7622c5f27b7fc1cc080bc59a7f6bcb2d02.torrent"
+}

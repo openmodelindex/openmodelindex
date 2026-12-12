@@ -1,0 +1,67 @@
+{
+ "cardData": {
+  "base_model": "MiniMaxAI/MiniMax-M3.1-Flash",
+  "license": "apache-2.0"
+ },
+ "gated": false,
+ "id": "infosave/MiniMax-M3.1-Flash-cmf",
+ "lastModified": "2026-10-23T13:30:20.000Z",
+ "private": false,
+ "sha": "28d82195265c45816c2126e987612a983006da24",
+ "siblings": [
+  {
+   "blobId": "f0a3aa2385d96d58a4bd4936b22d73478bbbdcbe",
+   "rfilename": ".gitattributes",
+   "size": 1651
+  },
+  {
+   "blobId": "4924debaa143f2a5a5277d7c95029fdb3215a37c",
+   "rfilename": "README.md",
+   "size": 24279
+  },
+  {
+   "blobId": "3bcb3dad6236e01923761c70a9ecd383b9795ecc",
+   "lfs": {
+    "sha256": "027909db6d94e2ff5d974ec7f9ceb1d1c39f9f61085c05b9b1df5b9c5872a12a",
+    "size": 157292015020
+   },
+   "rfilename": "minimax-m3.1-flash-q2tp-mix.cmf",
+   "size": 157292015020
+  },
+  {
+   "blobId": "328f20cf74dc6edc794bc58bbeb094a3a74e901c",
+   "rfilename": "minimax-m3.1-flash-q2tp-mix.cmf.sha256",
+   "size": 109
+  },
+  {
+   "blobId": "c54e814592d37b4fddf29d4002f384784c56b7df",
+   "lfs": {
+    "sha256": "a4790e739495d680a4171cb476863fac753ac496a1455abcaa64d36494e1862d",
+    "size": 226683628972
+   },
+   "rfilename": "minimax-m3.1-flash-q4tp.cmf",
+   "size": 226683628972
+  },
+  {
+   "blobId": "dbe36a2ecd467f05419a9b9f69a6821b75af242a",
+   "rfilename": "minimax-m3.1-flash-q4tp.cmf.sha256",
+   "size": 105
+  }
+ ],
+ "tags": [
+  "cortiq",
+  "cmf",
+  "quantized",
+  "moe",
+  "q4tp",
+  "q2tp",
+  "text-generation",
+  "en",
+  "ru",
+  "zh",
+  "base_model:MiniMaxAI/MiniMax-M3.1-Flash",
+  "base_model:quantized:MiniMaxAI/MiniMax-M3.1-Flash",
+  "license:apache-2.0",
+  "region:us"
+ ]
+}

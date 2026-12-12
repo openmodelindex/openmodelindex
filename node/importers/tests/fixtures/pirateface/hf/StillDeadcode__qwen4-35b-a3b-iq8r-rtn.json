@@ -1,0 +1,61 @@
+{
+ "cardData": {
+  "base_model": [
+   "Qwen/Qwen4-35B-A3B",
+   "RadixArk/Qwen4-35B-A3B-Dflash2"
+  ],
+  "license": "apache-2.0"
+ },
+ "gated": false,
+ "id": "StillDeadcode/qwen4-35b-a3b-iq8r-rtn",
+ "lastModified": "2026-12-04T14:13:11.000Z",
+ "private": false,
+ "sha": "7e3f4bfd8a54687af4be6066ee30508b51b7e84b",
+ "siblings": [
+  {
+   "blobId": "65c192ae910ea50c493ec14d24942e2a1fc2ae5d",
+   "rfilename": ".gitattributes",
+   "size": 1582
+  },
+  {
+   "blobId": "f938136e3adacfd92be087f6e113b5d6d97f678f",
+   "rfilename": "LICENSE",
+   "size": 11544
+  },
+  {
+   "blobId": "9cd4af26ed2a1ae236d2630bf70b19d1a848083d",
+   "rfilename": "README.md",
+   "size": 1631
+  },
+  {
+   "blobId": "3765aa2d27de9fac2e874ade2d41d0762d779ff7",
+   "lfs": {
+    "sha256": "0d1e5635e201971665c6e304e85fe039d8a2bbbe8d857a19f70318e9b0428494",
+    "size": 58201735168
+   },
+   "rfilename": "qwen4-35b-a3b-iq8r-df2.rad",
+   "size": 58201735168
+  },
+  {
+   "blobId": "eb799a09114e4cfa7055f7cea109f6599a366b18",
+   "rfilename": "qwen4-35b-a3b-iq8r.recipe",
+   "size": 4389
+  }
+ ],
+ "tags": [
+  "radiance",
+  "rocm",
+  "amd",
+  "rdna4",
+  "int8",
+  "w8a8",
+  "hadamard",
+  "dflash2",
+  "moe",
+  "image-text-to-text",
+  "base_model:Qwen/Qwen4-35B-A3B",
+  "base_model:finetune:Qwen/Qwen4-35B-A3B",
+  "license:apache-2.0",
+  "region:us"
+ ]
+}
