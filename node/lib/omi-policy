@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""strfry write-policy plugin for an OMI node (pilot draft 0.2).
+
+strfry runs this for events arriving over WebSocket (local publishing, peers
+uploading during their sync, snapshot restore) and for events downloaded by
+`strfry sync`. strfry has already verified the NIP-01 id and signature.
+
+Decision order: profile validation (omi_validate), then local policy from
+$OMI_HOME/policy.conf:
+
+    [policy]
+    allow_authors =            # optional, space separated hex pubkeys; if set, only these
+    block_authors =            # space separated hex pubkeys
+    deny_ids_file = deny-ids.txt   # event ids removed by the operator; never re-admitted
+
+Every rejection is appended to $OMI_HOME/logs/rejected.log (rotated at 1 MiB).
+"""
+import configparser
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import omi_validate  # noqa: E402
+
+HOME = os.environ.get("OMI_HOME", "")
+POLICY = os.path.join(HOME, "policy.conf")
+LOG = os.path.join(HOME, "logs", "rejected.log")
+
+
+class Policy:
+    def __init__(self):
+        self.stamp = None
+        self.allow, self.block, self.deny = set(), set(), set()
+
+    def _mtimes(self, deny_path):
+        out = []
+        for p in (POLICY, deny_path):
+            try:
+                out.append(os.stat(p).st_mtime_ns)
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    def refresh(self):
+        cp = configparser.ConfigParser()
+        cp.read(POLICY)
+        sec = cp["policy"] if cp.has_section("policy") else {}
+        deny_path = os.path.join(HOME, sec.get("deny_ids_file", "deny-ids.txt") or "deny-ids.txt")
+        stamp = self._mtimes(deny_path)
+        if stamp == self.stamp:
+            return
+        self.stamp = stamp
+        self.allow = set(sec.get("allow_authors", "").lower().split())
+        self.block = set(sec.get("block_authors", "").lower().split())
+        self.deny = set()
+        try:
+            with open(deny_path, encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.split("#", 1)[0].strip().lower()
+                    if line:
+                        self.deny.add(line)
+        except OSError:
+            pass
+
+    def decide(self, ev):
+        problems = omi_validate.validate_event(ev)
+        if problems:
+            return "invalid: " + "; ".join(problems)[:300]
+        if ev.get("id") in self.deny:
+            return "blocked: event removed by this node's operator"
+        pk = ev.get("pubkey", "")
+        if pk in self.block:
+            return "blocked: author not accepted by this node's policy"
+        if self.allow and pk not in self.allow:
+            return "blocked: author not on this node's allow list"
+        return None
+
+
+def log_reject(ev, source, reason):
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        if os.path.exists(LOG) and os.path.getsize(LOG) > 1024 * 1024:
+            os.replace(LOG, LOG + ".1")
+        with open(LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"t": int(time.time()), "id": ev.get("id", ""), "kind": ev.get("kind"),
+                                 "pubkey": ev.get("pubkey", ""), "source": source, "reason": reason}) + "\n")
+    except OSError:
+        pass
+
+
+def main():
+    policy = Policy()
+    for line in sys.stdin:
+        ev = {}
+        try:
+            req = json.loads(line)
+            ev = req.get("event") or {}
+            policy.refresh()
+            reason = policy.decide(ev) if req.get("type") == "new" else "error: unexpected request type"
+        except Exception as exc:  # never crash the relay's plugin pipe
+            reason = "error: %s" % exc
+            req = {}
+        out = {"id": ev.get("id", ""), "action": "accept" if reason is None else "reject"}
+        if reason is not None:
+            out["msg"] = reason
+            log_reject(ev, req.get("sourceType", ""), reason)
+        sys.stdout.write(json.dumps(out) + "\n")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

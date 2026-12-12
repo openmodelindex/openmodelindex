@@ -1,0 +1,23 @@
+{
+  "kind": 2003,
+  "content": "Synthetic example listing for testing an OMI node. Not a real model.",
+  "tags": [
+    ["t", "omi-v0.2"],
+    ["title", "Example Tiny Model 1B (synthetic)"],
+    ["publisher", "Example Lab"],
+    ["r", "https://example.invalid/example-lab/tiny-model-1b"],
+    ["revision", "0123456789abcdef0123456789abcdef01234567"],
+    ["license", "Apache-2.0"],
+    ["license_url", "https://example.invalid/example-lab/tiny-model-1b/LICENSE"],
+    ["format", "safetensors"],
+    ["size", "1049088"],
+    ["x", "1111111111111111111111111111111111111111"],
+    ["i", "btmh:12202222222222222222222222222222222222222222222222222222222222222222"],
+    ["file", "model.safetensors", "1048576", "3333333333333333333333333333333333333333333333333333333333333333", "weights"],
+    ["file", "config.json", "512", "4444444444444444444444444444444444444444444444444444444444444444", "config"],
+    ["files_complete", "true"],
+    ["i", "sha256:3333333333333333333333333333333333333333333333333333333333333333"],
+    ["t", "ai-model"],
+    ["i", "tcat:ai,model,text"]
+  ]
+}

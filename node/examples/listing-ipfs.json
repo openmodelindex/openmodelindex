@@ -1,0 +1,20 @@
+{
+  "kind": 7864,
+  "content": "Same synthetic weights packaged for IPFS with a different config file.",
+  "tags": [
+    ["t", "omi-v0.2"],
+    ["title", "Example Tiny Model 1B (synthetic, IPFS package)"],
+    ["publisher", "Example Lab"],
+    ["r", "https://example.invalid/example-lab/tiny-model-1b"],
+    ["revision", "0123456789abcdef0123456789abcdef01234567"],
+    ["license", "Apache-2.0"],
+    ["license_url", "https://example.invalid/example-lab/tiny-model-1b/LICENSE"],
+    ["format", "safetensors"],
+    ["size", "1049100"],
+    ["i", "ipfs:bafybeidmhdaoh23qj4qswhxvofzf4ecdoiwktyoiu6yx2nwzz52kstapua"],
+    ["file", "model.safetensors", "1048576", "3333333333333333333333333333333333333333333333333333333333333333", "weights"],
+    ["file", "config.json", "524", "5555555555555555555555555555555555555555555555555555555555555555", "config"],
+    ["files_complete", "true"],
+    ["i", "sha256:3333333333333333333333333333333333333333333333333333333333333333"]
+  ]
+}

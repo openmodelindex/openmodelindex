@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Entry point for the omi command. Finds lib/ next to the installed or checked-out bin/."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for lib in (os.path.join(here, "..", "lib", "omi"), os.path.join(here, "..", "lib")):
+    if os.path.exists(os.path.join(lib, "omi_cli.py")):
+        sys.path.insert(0, os.path.abspath(lib))
+        break
+import omi_cli  # noqa: E402
+
+omi_cli.main()

@@ -1,0 +1,15 @@
+# Pinned upstream software for the OMI pilot node (draft 0.2).
+# Change only together with a full conformance run (tests/conformance.sh).
+
+# strfry: built from source at this commit. License GPL-3.0 (run as a separate program).
+STRFRY_REPO=https://github.com/hoytech/strfry
+STRFRY_COMMIT=e96f967323b5a8ce375e0f3417d17722d8e15402
+
+# nak: prebuilt release binaries ("nodb" variants). License Unlicense.
+NAK_VERSION=v0.22.3
+NAK_SHA256_linux_amd64=a0d2b7be59572cddeb63f216fd5b0d4b63f73b4a0ae2216114ffc35a3e6c4b2b
+NAK_SHA256_linux_arm64=24c79abcfc6360e41b83422302e07e202a8c5d988f68dfb7fd41567eeab26375
+NAK_SHA256_darwin_arm64=f80e2a219177336a3fa5e676e0448941b8f27ecc1c37dcb732bba5502b3a1358
+NAK_SHA256_darwin_amd64=0cd9f9fb0bd779ef407cb0619c007552f927968b4db1526da4ae9a2c8743e404
+
+# Python: 3.8 or newer, standard library only.
