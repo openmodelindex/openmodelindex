@@ -49,6 +49,8 @@ Local evidence is under [compat/](compat/) and in the experiment logs quoted bel
 
 NIP-35's text defines `x` as the "V1 BitTorrent Info Hash" and describes 2003 as an index "to construct the magnet link" [Source]. An IPFS-only or HTTPS-only package is not a torrent, so placing it in 2003 is a semantic stretch as well as a display bug. NIPs acceptance criterion 4 ("no more than one way of doing the same thing") argues against a second torrent kind, not against a kind for non-torrent packages [Source: README "Criteria for acceptance"].
 
+Existing kinds that were considered and do not fit a multi-file package: NIP-94 kind 1063 (one file, `url` and `m` expected) and NIP-82 kind 3063 (one software file, required `m`, `version` and platform `f`) [Source: registry `schema.yaml`].
+
 **Recommendation.**
 1. Keep kind 2003 exactly as SCHEMA.md 0.2 has it: v1 or hybrid only, `x` required.
 2. Keep a separate regular kind for packages without a v1 infohash, and keep the number 7864 to avoid churn. Define it generically ("content-addressed package listing", same tags as NIP-35 plus locator `i` prefixes) so it is useful outside OMI; OMI stays a profile on top via the `omi-v0.2` marker. Draft: [drafts/kind-7864-package-listing.md](drafts/kind-7864-package-listing.md).
