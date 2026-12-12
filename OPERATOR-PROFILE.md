@@ -13,7 +13,7 @@ This is implementation-independent. The reference package uses unmodified strfry
 | Independent policies | Local author allow/blocklists and listing decisions; no remote deletion or mandatory trust authority. |
 | Safe network configuration | Explicit peers; WSS/TLS for external peers; loopback by default; no automatic untrusted URL fetching. |
 | Portable state | Export original JSONL events with manifest; restore offline and reconcile; no private keys or logs in exports. |
-| Privacy | No required search identity, analytics or third-party assets. Minimize logs and protect secrets. |
+| Privacy | No required search identity, analytics or third-party assets. Minimize logs and protect secrets. Clarification: relay logs that record client IP addresses need a documented, enforced retention period (reference node: `[logs] retention_days`, default 7, 0 disables the relay log). |
 
 ## Packaging
 

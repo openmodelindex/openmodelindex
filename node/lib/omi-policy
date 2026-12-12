@@ -14,6 +14,12 @@ $OMI_HOME/policy.conf:
     deny_ids_file = deny-ids.txt   # event ids removed by the operator; never re-admitted
 
 Every rejection is appended to $OMI_HOME/logs/rejected.log (rotated at 1 MiB).
+Rejections record event id, kind, author and source type, never the client IP.
+
+Failure is closed: if this plugin crashes, hangs (more than 10 s) or answers with
+a wrong id, strfry rejects the event ("error: internal error") and starts a new
+plugin process for the next one (verified against the pinned strfry; see
+tests/security/test_relay_failures.py).
 """
 import configparser
 import json
@@ -65,6 +71,8 @@ class Policy:
             pass
 
     def decide(self, ev):
+        if not HOME:
+            return "error: OMI_HOME not set; refusing everything"
         problems = omi_validate.validate_event(ev)
         if problems:
             return "invalid: " + "; ".join(problems)[:300]
@@ -100,9 +108,11 @@ def main():
             policy.refresh()
             reason = policy.decide(ev) if req.get("type") == "new" else "error: unexpected request type"
         except Exception as exc:  # never crash the relay's plugin pipe
-            reason = "error: %s" % exc
+            reason = ("error: %s" % exc)[:300]
             req = {}
-        out = {"id": ev.get("id", ""), "action": "accept" if reason is None else "reject"}
+        if not isinstance(ev, dict):
+            ev = {}
+        out = {"id": ev.get("id", "") if isinstance(ev.get("id"), str) else "", "action": "accept" if reason is None else "reject"}
         if reason is not None:
             out["msg"] = reason
             log_reject(ev, req.get("sourceType", ""), reason)

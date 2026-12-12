@@ -7,6 +7,10 @@ WebSocket and sync path, and `nak verify` is used for offline checks.
 
     errors = validate_event(event_dict)     # [] means valid
     event = parse_event_json(text)          # strict JSON, rejects duplicate keys
+
+Every function here must accept arbitrary hostile input without raising
+anything other than the documented ValueError (parse_event_json, parse_cid,
+cidv0_to_v1). validate_event and the derived views never raise.
 """
 
 import base64
@@ -28,11 +32,13 @@ LIMITS = {
     "description": 4096,  # content of listings and labels
     "uri": 4096,
     "tag_value": 4096,
+    "json_depth": 8,     # an event needs 3 (object, tags array, tag array)
 }
 
 MAX_SAFE_INT = 2 ** 53 - 1
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX128 = re.compile(r"^[0-9a-f]{128}$")
 BTMH = re.compile(r"^1220[0-9a-f]{64}$")
 CANON_INT = re.compile(r"^(0|[1-9][0-9]*)$")
 
@@ -54,39 +60,76 @@ def _no_duplicates(pairs):
     out = {}
     for k, v in pairs:
         if k in out:
-            raise DuplicateKey("duplicate JSON key: %r" % k)
+            raise DuplicateKey("duplicate JSON key: %r" % k[:64])
         out[k] = v
     return out
 
 
-def parse_event_json(text, max_bytes=LIMITS["event_bytes"]):
+def _reject_constant(c):
+    raise ValueError("invalid constant " + c)
+
+
+def json_depth(value):
+    """Nesting depth of a parsed JSON value (1 for a flat object or array, 0 for a scalar).
+
+    Iterative, so it is safe on hostile input of any shape.
+    """
+    deepest = 0
+    stack = [(value, 1)]
+    while stack:
+        v, d = stack.pop()
+        if isinstance(v, dict):
+            v = list(v.values())
+        elif not isinstance(v, list):
+            continue
+        if d > deepest:
+            deepest = d
+        stack.extend((c, d + 1) for c in v if isinstance(c, (dict, list)))
+    return deepest
+
+
+def parse_event_json(text, max_bytes=LIMITS["event_bytes"], max_depth=LIMITS["json_depth"]):
     """Parse one serialized event strictly. Raises ValueError with a reason."""
-    if isinstance(text, bytes):
+    if isinstance(text, (bytes, bytearray)):
         if len(text) > max_bytes:
             raise ValueError("event exceeds %d bytes" % max_bytes)
-        text = text.decode("utf-8")
-    elif len(text.encode("utf-8")) > max_bytes:
+        text = bytes(text).decode("utf-8")  # UnicodeDecodeError is a ValueError
+    elif not isinstance(text, str):
+        raise ValueError("event text must be str or bytes")
+    elif len(text) > max_bytes or len(text.encode("utf-8", "surrogatepass")) > max_bytes:
         raise ValueError("event exceeds %d bytes" % max_bytes)
     try:
-        ev = json.loads(text, object_pairs_hook=_no_duplicates,
-                        parse_constant=lambda c: (_ for _ in ()).throw(ValueError("invalid constant " + c)))
+        ev = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant)
     except DuplicateKey:
         raise
+    except RecursionError:
+        raise ValueError("JSON nested too deeply")
     except ValueError as e:
-        raise ValueError("invalid JSON: %s" % e)
+        raise ValueError("invalid JSON: %s" % str(e)[:200])
     if not isinstance(ev, dict):
         raise ValueError("event is not a JSON object")
+    if json_depth(ev) > max_depth:
+        raise ValueError("JSON nested deeper than %d levels" % max_depth)
     return ev
 
 
 # ---------------------------------------------------------------- primitives
 
 def utf8_len(s):
-    return len(s.encode("utf-8"))
+    return len(s.encode("utf-8", "surrogatepass"))
+
+
+def valid_unicode(s):
+    """False if s contains an unpaired surrogate (not representable in UTF-8)."""
+    try:
+        s.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
 
 
 # Bidirectional formatting characters can disguise text (e.g. reversed file names).
-BIDI = set("\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+BIDI = set("‎‏‪‫‬‭‮⁦⁧⁨⁩")
 
 
 def has_control(s):
@@ -100,7 +143,7 @@ def has_control_text(s):
 
 
 def canonical_int(s, positive=False):
-    if not isinstance(s, str) or not CANON_INT.match(s):
+    if not isinstance(s, str) or len(s) > 16 or not CANON_INT.match(s):
         return None
     n = int(s)
     if n > MAX_SAFE_INT or (positive and n == 0):
@@ -108,22 +151,31 @@ def canonical_int(s, positive=False):
     return n
 
 
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
 def check_https(url):
-    """Return None if url is an acceptable https URL, else a reason."""
+    """Return None if url is an acceptable https URL, else a reason.
+
+    The node never fetches these URLs; the check only decides what may be
+    stored and displayed as a link.
+    """
     if not isinstance(url, str) or not url:
         return "empty URL"
     if utf8_len(url) > LIMITS["uri"]:
         return "URL too long"
-    if has_control(url) or " " in url or "\\" in url:
+    if not valid_unicode(url) or has_control(url) or " " in url or "\\" in url:
         return "URL contains whitespace, backslash or control characters"
     try:
         p = urllib.parse.urlsplit(url)
         port = p.port  # raises on invalid port
+        host = p.hostname
     except ValueError as e:
-        return "unparseable URL (%s)" % e
+        return "unparseable URL (%s)" % str(e)[:100]
     if p.scheme != "https":
         return "URL scheme must be https"
-    if not p.hostname:
+    if not host:
         return "URL has no host"
     if p.username is not None or p.password is not None or "@" in p.netloc:
         return "URL must not contain credentials"
@@ -133,14 +185,20 @@ def check_https(url):
 
 
 def _varint(buf, i):
+    """Unsigned varint as used by multiformats: at most 9 bytes, minimally encoded."""
     n = shift = 0
+    start = i
     while True:
-        if i >= len(buf) or shift > 63:
+        if i >= len(buf):
             raise ValueError("truncated varint")
+        if i - start >= 9:
+            raise ValueError("varint longer than 9 bytes")
         b = buf[i]
         i += 1
         n |= (b & 0x7F) << shift
         if not b & 0x80:
+            if b == 0 and i - start > 1:
+                raise ValueError("varint not minimally encoded")
             return n, i
         shift += 7
 
@@ -159,6 +217,8 @@ def parse_cid(s):
     if s[0] != "b" or not re.match(r"^b[a-z2-7]+$", s):
         raise ValueError("CID must be CIDv1 in lowercase base32 (b...)")
     body = s[1:].upper()
+    if len(body) % 8 in (1, 3, 6):
+        raise ValueError("invalid base32 length")
     pad = "=" * (-len(body) % 8)
     try:
         raw = base64.b32decode(body + pad)
@@ -195,7 +255,10 @@ def cidv0_to_v1(s):
     n = 0
     for c in s:
         n = n * 58 + _B58.index(c)
-    raw = n.to_bytes(34, "big")
+    try:
+        raw = n.to_bytes(34, "big")
+    except OverflowError:
+        raise ValueError("CIDv0 decodes to more than 34 bytes")
     if raw[:2] != b"\x12\x20":
         raise ValueError("CIDv0 must be a sha2-256 multihash")
     cid = "b" + base64.b32encode(b"\x01\x70" + raw).decode().rstrip("=").lower()
@@ -204,23 +267,26 @@ def cidv0_to_v1(s):
 
 
 def check_ipfs_uri(uri):
-    if not uri.startswith("ipfs://"):
+    if not isinstance(uri, str) or not uri.startswith("ipfs://"):
         return "not an ipfs:// URI"
+    if utf8_len(uri) > LIMITS["uri"]:
+        return "URI too long"
     rest = uri[len("ipfs://"):]
     cid, _, path = rest.partition("/")
     try:
         parse_cid(cid)
     except ValueError as e:
         return "invalid CID: %s" % e
-    if path and (has_control(path) or ".." in path.split("/")):
+    if path and (not valid_unicode(path) or has_control(path) or " " in path or "\\" in path
+                 or ".." in path.split("/")):
         return "unsafe ipfs path"
     return None
 
 
 def check_file_path(p):
-    if not p or utf8_len(p) > LIMITS["tag_value"]:
+    if not isinstance(p, str) or not p or utf8_len(p) > LIMITS["tag_value"]:
         return "empty or too long"
-    if p.startswith("/") or "\\" in p or has_control(p):
+    if p.startswith("/") or "\\" in p or has_control(p) or not valid_unicode(p):
         return "absolute path, backslash or control character"
     parts = p.split("/")
     if any(part in ("", ".", "..") for part in parts):
@@ -231,7 +297,7 @@ def check_file_path(p):
 # ---------------------------------------------------------------- validation
 
 def _tags_named(tags, name):
-    return [t for t in tags if t and t[0] == name]
+    return [t for t in tags if isinstance(t, list) and t and t[0] == name]
 
 
 def _singleton(tags, name, errors, required):
@@ -254,28 +320,35 @@ def _common(ev, errors, template=False):
     for field, typ in (("id", str), ("pubkey", str), ("sig", str), ("content", str), ("tags", list)):
         if field in ev and not isinstance(ev[field], typ):
             errors.append("field %r has wrong type" % field)
-    if not isinstance(ev.get("kind"), int) or isinstance(ev.get("kind"), bool):
+    if not _is_int(ev.get("kind")):
         errors.append("kind must be an integer")
         return False
     if template and "created_at" not in ev:
         pass
-    elif not isinstance(ev.get("created_at"), int) or isinstance(ev.get("created_at"), bool) or ev["created_at"] < 0:
-        errors.append("created_at must be a nonnegative integer")
+    elif not _is_int(ev.get("created_at")) or not 0 <= ev["created_at"] <= MAX_SAFE_INT:
+        errors.append("created_at must be an integer from 0 to 2^53-1")
     if not template:
         for field in ("id", "pubkey", "sig"):
             if field not in ev:
                 errors.append("missing field %r" % field)
-    if "id" in ev and not HEX64.match(str(ev.get("id"))):
+    if "id" in ev and not (isinstance(ev["id"], str) and HEX64.match(ev["id"])):
         errors.append("id must be 64 lowercase hex")
-    if "pubkey" in ev and not HEX64.match(str(ev.get("pubkey"))):
+    if "pubkey" in ev and not (isinstance(ev["pubkey"], str) and HEX64.match(ev["pubkey"])):
         errors.append("pubkey must be 64 lowercase hex")
+    if "sig" in ev and not (isinstance(ev["sig"], str) and HEX128.match(ev["sig"])):
+        errors.append("sig must be 128 lowercase hex")
     tags = ev.get("tags")
     if not isinstance(tags, list):
         errors.append("tags must be an array")
         return False
+    if len(tags) > LIMITS["tags"]:
+        errors.append("more than %d tags" % LIMITS["tags"])
     for t in tags:
         if not isinstance(t, list) or not t or not all(isinstance(v, str) for v in t):
             errors.append("every tag must be a non-empty array of strings")
+            return False
+        if not all(valid_unicode(v) for v in t):
+            errors.append("tag contains invalid Unicode (unpaired surrogate)")
             return False
         if any(utf8_len(v) > LIMITS["tag_value"] for v in t):
             errors.append("tag value longer than %d bytes" % LIMITS["tag_value"])
@@ -283,8 +356,6 @@ def _common(ev, errors, template=False):
         if any(has_control(v) for v in t):
             errors.append("tag %r contains control or bidi formatting characters" % t[0][:32])
             return False
-    if len(tags) > LIMITS["tags"]:
-        errors.append("more than %d tags" % LIMITS["tags"])
     if ev["kind"] not in KINDS:
         errors.append("kind %d is not in the OMI 0.2 profile" % ev["kind"])
         return False
@@ -293,11 +364,15 @@ def _common(ev, errors, template=False):
         errors.append('exactly one ["t","%s"] marker required (found %d)' % (PROFILE_MARKER, len(markers)))
     if _tags_named(tags, "expiration"):
         errors.append("expiration tags (NIP-40) are not accepted")
-    if not isinstance(ev.get("content", ""), str):
+    content = ev.get("content", "")
+    if not isinstance(content, str):
         return False
-    if has_control_text(ev.get("content", "")):
+    if not valid_unicode(content):
+        errors.append("content contains invalid Unicode (unpaired surrogate)")
+        return False
+    if has_control_text(content):
         errors.append("content contains control or bidi formatting characters")
-    if utf8_len(ev.get("content", "")) > LIMITS["description"]:
+    if utf8_len(content) > LIMITS["description"]:
         errors.append("content longer than %d bytes" % LIMITS["description"])
     return True
 
@@ -477,6 +552,8 @@ def _label(ev, errors):
 
 
 def valid_locator(v):
+    if not isinstance(v, str):
+        return False
     if v.startswith("urn:btih:"):
         return bool(HEX40.match(v[9:]))
     if v.startswith("urn:btmh:"):
@@ -504,16 +581,24 @@ def validate_event(ev, template=False):
         size = len(json.dumps(ev, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
         if size > LIMITS["event_bytes"]:
             errors.append("serialized event exceeds %d bytes" % LIMITS["event_bytes"])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         errors.append("event cannot be serialized")
     return errors
 
 
 # ---------------------------------------------------------------- derived views
+# These accept unvalidated events too (they skip malformed tags instead of raising).
+
+def _tags(ev):
+    tags = ev.get("tags") if isinstance(ev, dict) else None
+    if not isinstance(tags, list):
+        return []
+    return [t for t in tags if isinstance(t, list) and t and all(isinstance(v, str) for v in t)]
+
 
 def tag_value(ev, name):
-    for t in ev.get("tags", []):
-        if t and t[0] == name and len(t) > 1:
+    for t in _tags(ev):
+        if t[0] == name and len(t) > 1:
             return t[1]
     return None
 
@@ -521,9 +606,9 @@ def tag_value(ev, name):
 def locators(ev):
     """Display-safe locators constructed only from validated identifiers."""
     out = []
-    x = tag_value(ev, "x") if ev.get("kind") == KIND_TORRENT else None
+    x = tag_value(ev, "x") if isinstance(ev, dict) and ev.get("kind") == KIND_TORRENT else None
     btmh = None
-    for t in ev.get("tags", []):
+    for t in _tags(ev):
         if t[0] == "i" and len(t) > 1 and t[1].startswith("btmh:") and BTMH.match(t[1][5:]):
             btmh = t[1][5:]
     topics = []
@@ -533,7 +618,7 @@ def locators(ev):
         topics.append("xt=urn:btmh:" + btmh)
     if topics:
         out.append("magnet:?" + "&".join(topics))
-    for t in ev.get("tags", []):
+    for t in _tags(ev):
         if t[0] == "i" and len(t) > 1 and t[1].startswith("ipfs:"):
             try:
                 parse_cid(t[1][5:])
@@ -550,7 +635,7 @@ def file_tuples(ev):
     if tag_value(ev, "files_complete") != "true":
         return None
     out = set()
-    for t in ev.get("tags", []):
+    for t in _tags(ev):
         if t[0] == "file" and len(t) >= 4:
             out.add((t[1], t[2], t[3]))
     return frozenset(out)
@@ -558,7 +643,7 @@ def file_tuples(ev):
 
 def weight_digests(ev):
     out = set()
-    for t in ev.get("tags", []):
+    for t in _tags(ev):
         if t[0] == "file" and len(t) >= 4 and t[3] and (len(t) < 5 or t[4] in ("", "weights")):
             out.add(t[3])
         if t[0] == "i" and len(t) > 1 and t[1].startswith("sha256:"):

@@ -1,0 +1,206 @@
+{
+ "source": "Verdicts in reference_valid come from github.com/ipfs/go-cid (cid.Decode plus multihash decode), run once by the pilot maintainers; omi_valid is the expected result of omi_validate.parse_cid. Differences are deliberate OMI policy (CIDv1 lowercase base32 only, non-empty digest) and are noted.",
+ "vectors": [
+  {
+   "cid": "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "IPFS docs (Content addressing): CIDv1 of QmbWqxBEKC3P8tqsKc98xmWNzrzDtRLMiMPL8wBuTGsMnR",
+   "codec": 112,
+   "multihash": 18,
+   "digest_len": 32
+  },
+  {
+   "cid": "bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "multiformats/cid README: CIDv1 of QmdfTbBqBPQ7VNxZEYEj14VmRuZBkqFbiwReogJgS1zR1n",
+   "codec": 112,
+   "multihash": 18,
+   "digest_len": 32
+  },
+  {
+   "cid": "bafkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5e",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "raw, sha2-256 of 'hello world'",
+   "codec": 85,
+   "multihash": 18,
+   "digest_len": 32
+  },
+  {
+   "cid": "bafyreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5e",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "dag-cbor, sha2-256",
+   "codec": 113,
+   "multihash": 18,
+   "digest_len": 32
+  },
+  {
+   "cid": "baguqeeraxfgspomtju7arjjokll5u7nl7lcij37dpjjyb3uqrd32zyxpzxuq",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "dag-json (2-byte codec varint), sha2-256",
+   "codec": 297,
+   "multihash": 18,
+   "digest_len": 32
+  },
+  {
+   "cid": "bafkrgqbqt3gerhas23vuzrapkdeqf4vu2dwxp3srdj6hvg6nhsug2tgyn6mj3u23yx7utftq3i2ckw2fwdh5qmhid5qf3t35yvkc5e5ottlw6",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "raw, sha2-512",
+   "codec": 85,
+   "multihash": 19,
+   "digest_len": 64
+  },
+  {
+   "cid": "bafk2bzaceaswza5ss4iu2ia3galz6pyo6dfm5f4dmiw2lf2de22dmf4k533ba",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "raw, blake2b-256 (3-byte multihash code)",
+   "codec": 85,
+   "multihash": 45600,
+   "digest_len": 32
+  },
+  {
+   "cid": "bafkr4iaaaebagbafaydqqcikbmga2dqpcaireeyuculbogazdinryhi6d4",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "raw, blake3 (structure only)",
+   "codec": 85,
+   "multihash": 30,
+   "digest_len": 32
+  },
+  {
+   "cid": "bafkqac3imvwgy3zao5xxe3de",
+   "omi_valid": true,
+   "reference_valid": true,
+   "note": "raw, identity multihash",
+   "codec": 85,
+   "multihash": 0,
+   "digest_len": 11
+  },
+  {
+   "cid": "QmbWqxBEKC3P8tqsKc98xmWNzrzDtRLMiMPL8wBuTGsMnR",
+   "omi_valid": false,
+   "reference_valid": true,
+   "note": "CIDv0: valid CID, refused by OMI policy (publish as CIDv1 base32)"
+  },
+  {
+   "cid": "BAFYBEIGDYRZT5SFP7UDM7HU76UH7Y26NF3EFUYLQABF3OCLGTQY55FBZDI",
+   "omi_valid": false,
+   "reference_valid": true,
+   "note": "base32upper multibase: valid CID, refused by OMI policy (lowercase base32 only)"
+  },
+  {
+   "cid": "zdj7WWeQ43G6JJvLWQWZpyHuAMq6uYWRjkBXFad11vE2LHhQ7",
+   "omi_valid": false,
+   "reference_valid": true,
+   "note": "base58btc CIDv1: valid CID, refused by OMI policy (base32 only)"
+  },
+  {
+   "cid": "bafkqaaa",
+   "omi_valid": false,
+   "reference_valid": true,
+   "note": "identity multihash with empty digest: refused by OMI policy"
+  },
+  {
+   "cid": "bafkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "truncated (one base32 character missing)"
+  },
+  {
+   "cid": "bafkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "truncated (two base32 characters missing)"
+  },
+  {
+   "cid": "bafkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5eaa",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "trailing byte after the multihash digest"
+  },
+  {
+   "cid": "bafkreh5zjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n",
+   "omi_valid": false,
+   "reference_valid": true,
+   "note": "sha2-256 multihash with a 31-byte digest: refused by OMI policy (sha2-256 digests are 32 bytes)"
+  },
+  {
+   "cid": "bafkreinzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5eaq",
+   "omi_valid": false,
+   "reference_valid": true,
+   "note": "sha2-256 multihash with a 33-byte digest: refused by OMI policy (sha2-256 digests are 32 bytes)"
+  },
+  {
+   "cid": "bqeafkeraxfgspomtju7arjjokll5u7nl7lcij37dpjjyb3uqrd32zyxpzxuq",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "non-minimal varint for the version"
+  },
+  {
+   "cid": "bahkqaeraxfgspomtju7arjjokll5u7nl7lcij37dpjjyb3uqrd32zyxpzxuq",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "non-minimal varint for the codec"
+  },
+  {
+   "cid": "babybeifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5e",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "version 0 inside a multibase CID"
+  },
+  {
+   "cid": "bajkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5e",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "version 2 (reserved)"
+  },
+  {
+   "cid": "bafkq",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "CID without a multihash"
+  },
+  {
+   "cid": "baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "all-zero bytes (version 0, wrong structure)"
+  },
+  {
+   "cid": "bafkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5e=",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "base32 padding character"
+  },
+  {
+   "cid": "bafkreifzjut3te2nhyekklss27nh3k72ysco7y32koao5eei66wof36n5b",
+   "omi_valid": false,
+   "reference_valid": true,
+   "note": "non-zero trailing bits in the last base32 character: decodable, refused by OMI policy (non-canonical encoding)"
+  },
+  {
+   "cid": "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzd1",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "character outside the base32 alphabet"
+  },
+  {
+   "cid": "bafybeig",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "too short"
+  },
+  {
+   "cid": "",
+   "omi_valid": false,
+   "reference_valid": false,
+   "note": "empty string"
+  }
+ ]
+}
