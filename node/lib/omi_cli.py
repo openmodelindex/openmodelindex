@@ -54,6 +54,9 @@ idle_timeout = 60
 concurrency = 2
 # Upper bound for exponential backoff after failures, in seconds.
 max_backoff = 3600
+# Transfer passes per peer before unexplained differences are reported as partial
+# (events can arrive from another peer while this one is syncing).
+max_passes = 3
 
 [limits]
 # Snapshot import bounds (uncompressed).
@@ -508,7 +511,8 @@ def cmd_peer(node, a):
 # ---------------------------------------------------------------- sync
 
 RE_RECONCILE = re.compile(r"Set reconcile complete\. Have (\d+) need (\d+)")
-RE_LOCAL_REJECT = re.compile(r"write policy blocked event ([0-9a-f]{64}): (.*)$")
+# Local refusals: the OMI policy plugin, or strfry's own checks (signature, id, timestamps).
+RE_LOCAL_REJECT = re.compile(r"(?:write policy blocked event|Rejected event) ([0-9a-f]{64}): (.*)$")
 RE_REMOTE_REJECT = re.compile(r"Unable to upload event ([0-9a-f]{64}): (.*)$")
 RE_WRITER = re.compile(r"Writer: added: (\d+) dups: (\d+)")
 RE_ERR = re.compile(r"\]\s*ERR\|\s*(.*)$")
@@ -525,40 +529,63 @@ def _strfry_sync(node, url, extra, timeout, idle):
 
 
 def sync_peer(node, url):
-    """One bidirectional sync with verification. Returns a result dict."""
+    """One bidirectional sync with verification. Returns a result dict.
+
+    A transfer pass is followed by a verification pass (--print-missing). Events that
+    differ only because one side refused them are policy differences. Anything else is
+    retried with another transfer pass: events can arrive locally from another peer
+    while this one is syncing, and the peer stores uploads asynchronously. Only
+    differences that survive max passes are reported as partial.
+    """
     timeout = node.get("sync", "timeout", 300, int)
     idle = node.get("sync", "idle_timeout", 60, int)
+    passes = max(1, node.get("sync", "max_passes", 3, int))
     t0 = time.time()
-    res = {"peer": url, "started": int(t0)}
-    r, err = _strfry_sync(node, url, ["--dir=both"], timeout, idle)
-    if r is None or r.returncode != 0:
-        errs = [] if r is None else [m.group(1).strip() for m in map(RE_ERR.search, (r.stdout + r.stderr).splitlines()) if m]
-        res.update(status="failed", error=err or ("; ".join(errs[-2:]) or "strfry sync exited %d" % r.returncode))
-        return res
-    text = r.stdout + "\n" + r.stderr
-    m = RE_RECONCILE.search(text)
-    if not m:
-        res.update(status="failed", error="no reconciliation result in strfry output")
-        return res
-    res["have"], res["need"] = int(m.group(1)), int(m.group(2))
-    w = RE_WRITER.search(text)
-    res["added"], res["dups"] = (int(w.group(1)), int(w.group(2))) if w else (0, 0)
-    local = {m.group(1): m.group(2) for m in map(RE_LOCAL_REJECT.search, text.splitlines()) if m}
-    remote = {m.group(1): m.group(2) for m in map(RE_REMOTE_REJECT.search, text.splitlines()) if m}
-    res["rejected_here"], res["rejected_by_peer"] = len(local), len(remote)
+    res = {"peer": url, "started": int(t0), "added": 0, "dups": 0}
+    local, remote = {}, {}
+    for n in range(passes):
+        r, err = _strfry_sync(node, url, ["--dir=both"], timeout, idle)
+        if r is None or r.returncode != 0:
+            errs = [] if r is None else [m.group(1).strip() for m in map(RE_ERR.search, (r.stdout + r.stderr).splitlines()) if m]
+            res.update(status="failed" if n == 0 else "partial",
+                       error=err or ("; ".join(errs[-2:]) or "strfry sync exited %d" % r.returncode))
+            res["elapsed"] = round(time.time() - t0, 2)
+            return res
+        text = r.stdout + "\n" + r.stderr
+        m = RE_RECONCILE.search(text)
+        if not m:
+            res.update(status="failed", error="no reconciliation result in strfry output")
+            return res
+        if n == 0:
+            res["have"], res["need"] = int(m.group(1)), int(m.group(2))
+        w = RE_WRITER.search(text)
+        if w:
+            res["added"] += int(w.group(1))
+            res["dups"] += int(w.group(2))
+        local.update({m.group(1): m.group(2) for m in map(RE_LOCAL_REJECT.search, text.splitlines()) if m})
+        remote.update({m.group(1): m.group(2) for m in map(RE_REMOTE_REJECT.search, text.splitlines()) if m})
 
-    # Verification pass: ask which ids still differ, without transferring anything.
-    v, err = _strfry_sync(node, url, ["--print-missing"], timeout, idle)
-    if v is None or v.returncode != 0:
-        res.update(status="partial", error="verification pass failed: %s" % (err or "exit %d" % v.returncode))
-        return res
-    missing = {mm.group(2) for mm in map(RE_MISSING.match, v.stdout.splitlines()) if mm}
-    explained = missing & (set(local) | set(remote))
-    unexplained = missing - explained
+        # Verification: which ids still differ, without transferring anything.
+        unexplained = None
+        for attempt in range(3):
+            if attempt:
+                time.sleep(0.5 * attempt)
+            v, err = _strfry_sync(node, url, ["--print-missing"], timeout, idle)
+            if v is None or v.returncode != 0:
+                res.update(status="partial", error="verification pass failed: %s" % (err or "exit %d" % v.returncode))
+                return res
+            missing = {mm.group(2) for mm in map(RE_MISSING.match, v.stdout.splitlines()) if mm}
+            unexplained = missing - set(local) - set(remote)
+            if not unexplained:
+                break
+        if not unexplained:
+            break
+    res["passes"] = n + 1
+    res["rejected_here"], res["rejected_by_peer"] = len(local), len(remote)
     res["still_different"] = len(missing)
     res["elapsed"] = round(time.time() - t0, 2)
     if unexplained:
-        res.update(status="partial", error="%d events still differ after transfer" % len(unexplained))
+        res.update(status="partial", error="%d events still differ after %d passes" % (len(unexplained), n + 1))
     elif missing:
         res["status"] = "complete-with-policy-differences"
     else:
@@ -990,9 +1017,15 @@ def cmd_import(node, a):
                 fh.writelines(keep)
             invalid += [(0, "bad id/signature %s" % i[:12]) for i in bad_sig]
         # Pass 2: normal relay admission (signature, profile, local policy) via WebSocket upload.
+        # strfry upload waits for an OK per event; a relay that answers with a NOTICE
+        # instead would stall it, so bound the time generously by input size.
+        limit = 120 + len(staged_lines) // 50
         with open(staged_path, encoding="utf-8") as fh:
-            r = subprocess.run([find_tool("strfry"), "--config=" + node.p("strfry.conf"), "upload", node.local_url],
-                               stdin=fh, capture_output=True, text=True)
+            try:
+                r = subprocess.run([find_tool("strfry"), "--config=" + node.p("strfry.conf"), "upload", node.local_url],
+                                   stdin=fh, capture_output=True, text=True, timeout=limit)
+            except subprocess.TimeoutExpired:
+                raise OmiError("upload to local relay did not finish within %ds; nothing is reported as imported" % limit)
         text = r.stdout + r.stderr
         rejected = re.findall(r'Event not written: \["OK","([0-9a-f]{64})",false,"(.*?)"\]', text)
         sent = re.search(r"Sent (\d+) events, (\d+) accepted", text)

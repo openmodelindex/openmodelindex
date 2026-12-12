@@ -1,0 +1,75 @@
+== P package build and install
+  PASS tarball built
+  PASS tarball checksum file verifies
+  PASS install.sh succeeds
+  PASS installed omi runs
+  PASS install.sh refuses unsafe prefix /
+== U unit tests from the package
+  PASS validator unit tests (fixtures)
+== I init and configuration safety
+  PASS doctor passes on a new node
+  PASS init refuses existing node
+  PASS keys dir is private
+  PASS NIP-11 advertises 1,11,77
+  PASS ws:// peer on non-loopback refused
+  PASS peer with credentials refused
+  PASS self as peer refused
+== F fixtures through every ingestion path
+  PASS import of mixed fixtures reports PARTIAL (exit 2)
+  PASS import admitted exactly the valid fixtures
+  PASS raw WebSocket upload admitted exactly the valid fixtures
+  PASS sync from a non-OMI relay admitted only valid fixtures
+  PASS ...and every valid fixture the foreign relay holds
+  PASS sync status reports policy differences, not success
+node/tests/conformance.sh: line 42: 40221 Terminated: 15          "$PREFIX/bin/strfry" --config="$ROOT/foreign/strfry.conf" relay > "$ROOT/foreign.log" 2>&1
+== S1 three nodes A-B-C converge (B schedules sync with A and C)
+  PASS omi sync exit 0
+  PASS A = B
+  PASS B = C
+  PASS 10 events everywhere
+  PASS status shows complete
+== S2 partition, same-second, historical and out-of-order events
+  PASS C lacks A's partition-time listing
+  PASS A lacks C's 2015 listing
+  PASS union A = C after reconnect
+  PASS 2015 listing retained and replicated
+  PASS withdrawal published before its target: both present
+  PASS same-author correction replicated
+  PASS show marks the withdrawal as by the author
+  PASS show reports supersession
+== S3 independent policy: C blocks B's author
+  PASS B has its own listing
+  PASS C did not admit the blocked author
+  PASS B reports policy difference with C (exit 0)
+  PASS A still holds it after more rounds (no remote deletion)
+  PASS C logged the rejection
+  PASS after C lifts the block, the listing is admitted on the next sync
+== S4 operator removal is local and never re-admitted
+  PASS removed event stays absent on C after sync
+  PASS removed event still on A and B
+== S5 A is destroyed; B and C continue
+  PASS B-only listing reached C without A
+== S6 new node D knows only C, recovers the index and contributes back
+  PASS D = C after one sync
+  PASS D's listing reached B through C
+  PASS local search on D finds by title
+== S7 snapshot: export, verify, offline restore, corruption, reconnect
+  PASS manifest has no secrets or paths
+  PASS corrupted snapshot refused with manifest
+  PASS verified import exit 0
+  PASS E restored offline = C at export time
+  PASS re-import is idempotent
+  PASS E recovers post-snapshot listing
+  PASS E = C
+  PASS oversized snapshot line refused
+== S8 scheduler: failures, backoff, recovery and loop mode
+  PASS unreachable peer: round exits 2
+  PASS unreachable peer recorded as failed with backoff
+  PASS next round skips the peer during backoff
+  PASS healthy peer still synced in the same round
+  PASS loop mode ran several rounds
+  PASS loop mode picked up a new listing
+== S9 related versus matching packages
+  PASS show lists shared weights as related, not equivalent
+  PASS search by sha256 finds both packages
+== RESULT pass=60 fail=0

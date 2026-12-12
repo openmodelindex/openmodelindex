@@ -1,0 +1,16 @@
+# systemd user unit: periodic bidirectional sync with configured peers.
+# Interval, jitter, timeouts and backoff come from ~/.omi/omi.conf [sync].
+[Unit]
+Description=Open Model Index node peer synchronization
+After=omi-relay.service
+Requires=omi-relay.service
+
+[Service]
+ExecStart=%h/.local/omi/bin/omi --home %h/.omi sync --loop --quiet
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target
