@@ -1,7 +1,6 @@
 /* omi-web: one small stylesheet. System fonts, no images, no animation. */
 :root { --fg: #111; --bg: #fff; --muted: #555; --line: #ccc; --link: #0b3d91; --visited: #551a8b;
         --bad: #8b0000; --badbg: #fff0f0; --old: #5a4500; --oldbg: #fff8e0; --good: #0a5a0a; --head: #f2f2f2; }
-.theme-pirate { --bg: #f7f4ec; --head: #ebe5d5; --link: #1d3f8a; --line: #bdb39b; }
 .theme-archive { --bg: #fdfdfd; --head: #e9eef3; --link: #0d4b7a; }
 * { box-sizing: border-box; }
 html { font-size: 100%; }
@@ -26,7 +25,8 @@ li.donation h3 { margin: .2rem 0 .4rem; font-size: 1.05rem; }
 li.donation .network { font-weight: normal; }
 li.donation code { overflow-wrap: anywhere; }
 .network-warning { font-size: .92rem; }
-svg.qr { display: block; width: 12rem; height: auto; max-width: 100%; }
+/* QR codes stay dark on light in every theme: scanners need it. The SVG has its own quiet zone. */
+svg.qr { display: block; width: 12rem; height: auto; max-width: 100%; background: #fff; padding: .4rem; border-radius: 2px; }
 details { margin: 1rem 0; }
 details summary { cursor: pointer; font-weight: bold; }
 .searchbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
@@ -79,7 +79,23 @@ footer { margin-top: 2rem; border-top: 1px solid var(--line); color: var(--muted
   .facts td { border-bottom: 1px solid var(--line); }
 }
 @media (prefers-color-scheme: dark) {
-  :root, .theme-pirate, .theme-archive { --fg: #e8e8e8; --bg: #161616; --muted: #aaa; --line: #444; --link: #9cc3ff;
+  :root, .theme-archive { --fg: #e8e8e8; --bg: #161616; --muted: #aaa; --line: #444; --link: #9cc3ff;
           --visited: #c9a6ff; --bad: #ff8a8a; --badbg: #2a1414; --old: #f0d27a; --oldbg: #2a2410; --good: #8fd88f; --head: #242424; }
 }
+/* pirAItebay: black and white in every color scheme. Text contrast is at least 7:1; links are
+   underlined; security warnings keep a light red so they still stand out. */
+.theme-pirate { --fg: #fff; --bg: #000; --muted: #c8c8c8; --line: #8a8a8a; --link: #fff; --visited: #d6d6d6;
+  --bad: #ff9e9e; --badbg: #000; --old: #e6e6e6; --oldbg: #000; --good: #fff; --head: #161616; color-scheme: dark; accent-color: #fff; }
+.theme-pirate a { text-decoration: underline; text-underline-offset: .15em; }
+.theme-pirate a:hover { text-decoration-thickness: 2px; }
+.theme-pirate .brand { text-decoration: none; letter-spacing: .02em; }
+.theme-pirate nav a[aria-current="page"] { background: #fff; color: #000; padding: 0 .3rem; }
+.theme-pirate a:focus, .theme-pirate button:focus, .theme-pirate input:focus, .theme-pirate select:focus,
+.theme-pirate summary:focus { outline: 2px solid #fff; outline-offset: 2px; }
+.theme-pirate input, .theme-pirate select { background: #000; color: #fff; border: 1px solid #fff; }
+.theme-pirate input::placeholder { color: #a6a6a6; }
+.theme-pirate button { background: #fff; color: #000; border: 1px solid #fff; font-weight: bold; }
+.theme-pirate thead th { border-bottom-color: #fff; }
+.theme-pirate .badge.old, .theme-pirate .alert.old { border-style: dashed; }
+.theme-pirate pre { border: 1px solid var(--line); }
 @media print { header form, nav, .filters, .copy { display: none; } }
