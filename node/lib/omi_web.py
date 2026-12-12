@@ -1104,7 +1104,14 @@ class Pages:
                '<th scope="col" class="num">Size</th><th scope="col">License (claimed)</th>'
                '<th scope="col">Get via</th><th scope="col">Listed</th><th scope="col">Signed by</th></tr></thead><tbody>']
         for r in rows:
-            mech = " ".join('<abbr title="%s">%s</abbr>' % (label, key.upper()) for key, bit, label in MECHS if r["mech"] & bit)
+            mechanisms = []
+            if r["mech"] & (MECH_V1 | MECH_V2):
+                mechanisms.append("Torrent")
+            if r["mech"] & MECH_IPFS:
+                mechanisms.append("IPFS")
+            if r["mech"] & MECH_HTTPS:
+                mechanisms.append("HTTPS")
+            mech = h(", ".join(mechanisms) or "-")
             out.append('<tr><td><a href="/listing/%s">%s</a> %s</td><td>%s</td><td>%s</td><td>%s</td>'
                        '<td class="num" title="%s bytes">%s</td><td>%s</td><td>%s</td><td>%s</td>'
                        '<td><a class="mono" href="/search?author=%s" title="%s">%s</a></td></tr>' % (
@@ -1248,6 +1255,29 @@ class Pages:
                        '<ul>%s</ul></div>' % (len(d["security_warnings"]), items))
         if ev["content"]:
             out.append('<p class="description pre">%s</p>' % h(ev["content"]))
+        # locators
+        out.append('<h2>Get it</h2><p class="muted">Constructed from validated identifiers in the signed listing. '
+                   'Nothing here has been downloaded or checked by this node. Model files can contain executable code or '
+                   'exploit parsers; peer-to-peer downloads reveal your IP address to other peers.</p><ul class="locators">')
+        for loc in d["locators"]:
+            if loc.startswith("magnet:"):
+                kinds = []
+                if "urn:btih:" in loc:
+                    kinds.append("BitTorrent v1")
+                if "urn:btmh:" in loc:
+                    kinds.append("BitTorrent v2")
+                out.append('<li><strong>%s magnet</strong> <a href="%s">open</a><br><code class="copytext">%s</code>%s</li>' % (
+                    " + ".join(kinds), h(loc), h(loc), copy_button(loc)))
+            elif loc.startswith("ipfs://"):
+                cid = loc[len("ipfs://"):]
+                out.append('<li><strong>IPFS</strong> <a href="%s">%s</a><br>CID <code class="copytext">%s</code>%s</li>' % (
+                    h(loc), h(loc), h(cid), copy_button(cid)))
+            else:
+                out.append('<li><strong>HTTPS download</strong> (mutable URL, not content-addressed) %s%s</li>' % (
+                    ext_link(loc), copy_button(loc)))
+        if not d["locators"]:
+            out.append("<li>No usable locator.</li>")
+        out.append("</ul>")
         # facts table
         sup = d["supersedes"]
         sup_html = ""
@@ -1284,29 +1314,6 @@ class Pages:
             rows.append(("External manifest", '%s<br>sha256 <span class="mono small">%s</span> (not fetched by this node)' % (uri, h(m[1]))))
         out.append('<table class="facts"><tbody>%s%s</tbody></table>' % (
             "".join('<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, v) for k, v in rows), sup_html))
-        # locators
-        out.append('<h2>Get it</h2><p class="muted">Constructed from validated identifiers in the signed listing. '
-                   'Nothing here has been downloaded or checked by this node. Model files can contain executable code or '
-                   'exploit parsers; peer-to-peer downloads reveal your IP address to other peers.</p><ul class="locators">')
-        for loc in d["locators"]:
-            if loc.startswith("magnet:"):
-                kinds = []
-                if "urn:btih:" in loc:
-                    kinds.append("BitTorrent v1")
-                if "urn:btmh:" in loc:
-                    kinds.append("BitTorrent v2")
-                out.append('<li><strong>%s magnet</strong> <a href="%s">open</a><br><code class="copytext">%s</code>%s</li>' % (
-                    " + ".join(kinds), h(loc), h(loc), copy_button(loc)))
-            elif loc.startswith("ipfs://"):
-                cid = loc[len("ipfs://"):]
-                out.append('<li><strong>IPFS</strong> <a href="%s">%s</a><br>CID <code class="copytext">%s</code>%s</li>' % (
-                    h(loc), h(loc), h(cid), copy_button(cid)))
-            else:
-                out.append('<li><strong>HTTPS download</strong> (mutable URL, not content-addressed) %s%s</li>' % (
-                    ext_link(loc), copy_button(loc)))
-        if not d["locators"]:
-            out.append("<li>No usable locator.</li>")
-        out.append("</ul>")
         # files
         out.append("<h2>Files</h2>")
         if d["files"]:
