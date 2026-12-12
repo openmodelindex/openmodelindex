@@ -45,6 +45,10 @@ RUN OMI_BUILD_JOBS="${JOBS}" sh node/install.sh --prefix /opt/omi \
  && cat /opt/omi/share/omi/runtime-packages.txt
 
 FROM ${BASE}
+# Links the ghcr.io package to the (public) source repository, so it inherits its visibility.
+LABEL org.opencontainers.image.source="https://github.com/openmodelindex/openmodelindex" \
+      org.opencontainers.image.description="Open Model Index node: relay, sync, search page and snapshots" \
+      org.opencontainers.image.licenses="MIT AND GPL-3.0-only"
 ENV PYTHONDONTWRITEBYTECODE=1
 COPY --from=build /opt/omi /opt/omi
 RUN apt-get update \

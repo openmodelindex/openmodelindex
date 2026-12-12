@@ -202,7 +202,11 @@ jobs:
             if [ -n "$channel" ]; then tags="$tags -t $IMAGE:$channel"; fi
           fi
           # shellcheck disable=SC2086
-          docker buildx imagetools create $tags $refs
+          docker buildx imagetools create $tags \
+            --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "index:org.opencontainers.image.description=Open Model Index node" \
+            --annotation "index:org.opencontainers.image.licenses=MIT AND GPL-3.0-only" \
+            $refs
           docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' > manifest.json
           echo "MANIFEST_DIGEST=$(python3 -c 'import json;print(json.load(open("manifest.json"))["digest"])')" >> "$GITHUB_ENV"
       - name: Release files
