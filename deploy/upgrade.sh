@@ -23,7 +23,13 @@ set -eu
 
 PROG=upgrade
 HERE="$(cd "$(dirname "$0")" && pwd)"
-[ -r /etc/default/omi ] && . /etc/default/omi
+# The system settings apply to the systemd install only. With --no-systemd (local and test
+# installs) the caller's OMI_ROOT/OMI_DATA must not be overridden by a system install on the
+# same host (seen in CI, where bootstrap.sh and the topology test share one runner).
+case " $* " in
+  *" --no-systemd "*) ;;
+  *) if [ -r /etc/default/omi ]; then . /etc/default/omi; fi ;;
+esac
 . "$HERE/lib.sh"
 
 MODE=""; REF=""; KEEP=2; STRFRY=""; NAK=""; SNAPSHOT=1
