@@ -2113,7 +2113,7 @@ def main(argv=None):
     s.add_argument("--github-release", metavar="TAG", help="also upload to this GitHub release (needs `gh`, logged in)")
     s.add_argument("--github-repo", metavar="OWNER/REPO", help="repository for --github-release")
     s.set_defaults(fn=cmd_publish_snapshot)
-    s = sub.add_parser("ingest", help="opt-in catalog import: run, status, review, approve, reject "
+    s = sub.add_parser("ingest", help="opt-in catalog import: run, status, review, approve, reject, labels "
                        "(`omi ingest --help`)", add_help=False)
     s.set_defaults(fn=cmd_ingest)
     sub.add_parser("serve", help="run the read-only search web interface; options after `serve` go to omi-web "

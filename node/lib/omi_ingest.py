@@ -5,6 +5,7 @@
     omi ingest review [--json] [--limit N] [--reason R]
     omi ingest approve KEY... [--publish-now]
     omi ingest reject KEY... [--note TEXT]
+    omi ingest labels [--json] [--publish] [--offline]
 
 One run goes through separate stages:
 
@@ -506,7 +507,7 @@ class RelayIndex:
     def __init__(self, events, deny_ids=(), published_state=None):
         self.listings = {}        # id -> {pubkey, created_at, key, identity, fileset}
         self.by_key, self.by_identity, self.by_locator, self.by_fileset = {}, {}, {}, {}
-        self.labels = set()       # (author, target, claim, method, locator)
+        self.labels = set()       # (author, target, claim, locator): labels in the OMI namespace
         self.ids = set()
         withdrawals, supers = [], []
         for ev in events:
@@ -515,10 +516,11 @@ class RelayIndex:
             self.ids.add(ev["id"])
             if ev.get("kind") == V.KIND_LABEL:
                 claim = V.tag_value(ev, "l")
+                ours = V.tag_value(ev, "L") == V.NAMESPACE
                 for t in V._tags(ev):
                     if t[0] == "e" and len(t) > 1:
-                        self.labels.add((ev.get("pubkey"), t[1], claim, V.tag_value(ev, "method"),
-                                         V.tag_value(ev, "locator")))
+                        if ours:
+                            self.labels.add(label_key(ev.get("pubkey"), t[1], claim, V.tag_value(ev, "locator")))
                         if claim == "withdrawn" and V.tag_value(ev, "result") == "confirmed":
                             withdrawals.append((ev.get("pubkey"), t[1]))
                 continue
@@ -587,6 +589,17 @@ def _r(code, text):
     return {"code": code, "text": text}
 
 
+def label_key(author, target, claim, locator):
+    """What makes two labels the same statement: author, target listing, claim (l value in the OMI
+    namespace) and, for locator claims, the locator."""
+    return (author, target, claim, locator or None)
+
+
+def applicable_claims(claims):
+    return [c for c in claims or [] if c.get("claim") and c.get("claim") not in
+            ("package_equivalence", "publisher_confirmation")]
+
+
 def labels_for(target_id, listing_created, claims, have_labels, pubkey):
     """Label templates for a new listing: the logic of `omi_import_archive.py labels`.
     locator_availability and redistribution_permission are never reported as confirmed."""
@@ -599,7 +612,7 @@ def labels_for(target_id, listing_created, claims, have_labels, pubkey):
         result = c.get("result") or "unknown"
         if claim in ("locator_availability", "redistribution_permission"):
             result = "unknown"
-        if (pubkey, target_id, claim, c.get("method"), c.get("locator")) in have_labels:
+        if label_key(pubkey, target_id, claim, c.get("locator")) in have_labels:
             continue
         obs = int(c.get("observed_at") or listing_created)
         t = C.label_template(target_id, claim, result, c.get("method", ""), obs, c.get("content", ""),
@@ -618,6 +631,9 @@ class Item:
         self.reasons = list(reasons)
         self.rec, self.tmpl, self.info, self.identity, self.prev = rec, tmpl, info, identity, prev
         self.rejected_reason = rejected_reason
+        self.targets = []       # listings on the node that already hold this package
+        self.labels = []        # label templates missing for our own listing of it (backfill)
+        self.target = None
 
 
 # ---------------------------------------------------------------- the engine
@@ -633,8 +649,11 @@ class Ingest:
 
     # ------------------------------------------------ public entry points
 
-    def run(self, only_approved=False):
-        """One run. Returns (exit code, summary or None when locked)."""
+    def run(self, only_approved=False, labels_only=False):
+        """One run. Returns (exit code, summary or None when locked).
+        labels_only: report (review mode) or publish (publish mode) missing labels of this node's
+        own listings, and nothing else: no listings are staged and the review queue is not changed."""
+        self.labels_only = labels_only
         try:
             with run_lock(self.paths.lock):
                 return self._locked_run(only_approved)
@@ -653,7 +672,8 @@ class Ingest:
             "counts": {k: 0 for k in ("unchanged", "new-eligible", "review", "rejected", "denied", "deferred",
                                       "approved", "staged", "published_listings", "published_labels")},
             "reasons": {}, "rejected": [], "errors": [], "warnings": list(warnings), "source_status": {},
-            "published": [], "staged_batches": 0}
+            "published": [], "staged_batches": 0, "labels_only": getattr(self, "labels_only", False),
+            "labels": {"missing": 0, "listings": 0, "targets": []}}
         if self.fetcher is None:
             self.fetcher = make_fetcher(self.paths.cache, offline=self.s.offline, max_requests=self.s.max_requests,
                                         timeout=self.s.timeout, retries=self.s.retries,
@@ -719,6 +739,7 @@ class Ingest:
 
         items = []
         self._staged = self._staged_keys()
+        self._staged_labels = self._staged_label_keys()
         for src in self.s.sources:
             st = sm["source_status"][src] = {"error": None}
             try:
@@ -730,7 +751,8 @@ class Ingest:
             items += got
             st.update(pointer)
             st["records"] = len(got)
-            self._update_queue(src, got)
+            if not self.labels_only:
+                self._update_queue(src, got)
             self.state["sources"][src] = dict(pointer["state"], checked_at=int(time.time()))
             st.pop("state", None)
 
@@ -739,7 +761,7 @@ class Ingest:
         for it in items:
             if it.cls in ("new-eligible", "approved") and it.key in self._staged:
                 it.cls = "staged"
-            if not publish:
+            if not publish or self.labels_only:
                 continue
             if it.cls == "approved" or (it.cls == "new-eligible" and it.source in allowed and not only_approved):
                 to_stage.append(it)
@@ -749,8 +771,19 @@ class Ingest:
                 sm["reasons"][r["code"]] = sm["reasons"].get(r["code"], 0) + 1
             if it.cls == "rejected" and len(sm["rejected"]) < MAX_LISTED:
                 sm["rejected"].append({"source": it.source, "id": it.key, "reason": it.rejected_reason})
-        if to_stage:
-            self._stage(to_stage)
+        backfill = [it for it in items if it.labels]
+        lab = sm["labels"]
+        lab["missing"] = sum(len(it.labels) for it in backfill)
+        lab["listings"] = len(backfill)
+        lab["targets"] = [{"id": it.target["id"], "key": it.key, "claims": [V.tag_value(t, "l") for t in it.labels]}
+                          for it in backfill[:MAX_LISTED]]
+        if lab["missing"] and not publish:
+            sm["warnings"].append("%d labels missing on %d of this node's listings (publish mode or "
+                                  "`omi ingest labels --publish` adds them)" % (lab["missing"], lab["listings"]))
+        if not publish or only_approved:
+            backfill = []
+        if to_stage or backfill:
+            self._stage(to_stage, backfill)
             for it in to_stage:
                 self.queue["items"].pop(it.key, None)
                 sm["counts"]["staged"] += 1
@@ -892,11 +925,27 @@ class Ingest:
             return Item(src, rec.key, "rejected", rejected_reason="invalid template: " + "; ".join(problems)[:400])
         ident = content_identity(tmpl)
         quick = self._quick(src, rec.key, ident, tmpl)
+        if quick is not None and quick.cls == "unchanged" and self.pubkey:
+            # Labels for a package this node already lists under its own key: the record's claims,
+            # computed as for a new listing, minus the statements the node already holds.
+            mine = sorted((t for t in quick.targets if t["pubkey"] == self.pubkey),
+                          key=lambda t: (-t["created_at"], t["id"]))
+            if mine and self._missing_labels(mine[0]["id"], rec.claims):
+                if not full:
+                    return None   # claims need the upstream check: second pass
+                quick.target, quick.rec = mine[0], rec
+                quick.labels = labels_for(mine[0]["id"], int(mine[0]["created_at"]), applicable_claims(rec.claims),
+                                          self.index.labels | self._staged_labels, self.pubkey)
         if quick is not None:
             return quick
         if not full:
             return None
         return self._classify(src, rec, tmpl, info, ident)
+
+    def _missing_labels(self, target_id, claims):
+        have = self.index.labels | self._staged_labels
+        return [c for c in applicable_claims(claims)
+                if label_key(self.pubkey, target_id, c["claim"], c.get("locator")) not in have]
 
     def _quick(self, src, key, ident, tmpl=None):
         idx = self.index
@@ -907,8 +956,11 @@ class Ingest:
         why = idx.denied_keys.get(key) or idx.denied_identities.get(ident)
         if why:
             return Item(src, key, "denied", [_r("withdrawn-or-removed", why)], identity=ident)
-        if idx.current(idx.by_identity.get(ident, [])):
-            return Item(src, key, "unchanged", identity=ident)
+        same = idx.current(idx.by_identity.get(ident, []))
+        if same:
+            it = Item(src, key, "unchanged", identity=ident)
+            it.targets = same
+            return it
         if tmpl is None:
             return None
         # The same package (locator and file set) already listed under another import key, for example
@@ -918,9 +970,11 @@ class Ingest:
         for loc in locs:
             for o in idx.current(idx.by_locator.get(loc, ())):
                 if o["key"] != key and fs and o["fileset"] == fs:
-                    return Item(src, key, "unchanged", [_r("already-indexed", "same package already listed as %s "
-                                                                              "(%s)" % (o["id"][:16], o["key"]))],
-                                identity=ident)
+                    it = Item(src, key, "unchanged", [_r("already-indexed", "same package already listed as %s "
+                                                                            "(%s)" % (o["id"][:16], o["key"]))],
+                              identity=ident)
+                    it.targets = [o]
+                    return it
             first = self._run_locs.setdefault(loc, (key, fs))
             if first[0] != key and fs and first[1] == fs:
                 return Item(src, key, "unchanged", [_r("already-indexed", "same package as %s in this run" % first[0])],
@@ -1042,10 +1096,23 @@ class Ingest:
         out = set()
         for b in self._batches():
             for it in self._load_batch(b).get("items", []):
-                out.add(it.get("key"))
+                if not it.get("labels_only"):
+                    out.add(it.get("key"))
         return out
 
-    def _stage(self, items):
+    def _staged_label_keys(self):
+        """Label statements already waiting in staged batches (never staged twice)."""
+        out = set()
+        for b in self._batches():
+            batch = self._load_batch(b)
+            for it in batch.get("items", []):
+                for lab in it.get("labels", []):
+                    t = lab.get("template") or {}
+                    out.add(label_key(batch.get("pubkey"), it.get("event_id"), V.tag_value(t, "l"),
+                                      V.tag_value(t, "locator")))
+        return out
+
+    def _stage(self, items, backfill=()):
         now = int(time.time())
         out = []
         for it in items:
@@ -1065,6 +1132,13 @@ class Ingest:
             claims = [dict(c, evidence=[list(e) for e in c.get("evidence", []) if e]) for c in it.rec.claims]
             out.append({"key": it.key, "source": it.source, "identity": it.identity, "title": it.rec.title,
                         "class": it.cls, "supersedes": supersedes, "template": tmpl, "claims": claims})
+        for it in backfill:
+            claims = [dict(c, evidence=[list(e) for e in c.get("evidence", []) if e])
+                      for c in applicable_claims(it.rec.claims)]
+            out.append({"key": it.key, "source": it.source, "identity": it.identity, "title": it.rec.title,
+                        "labels_only": True, "event_id": it.target["id"], "listing_pubkey": it.target["pubkey"],
+                        "listing_created": int(it.target["created_at"]), "claims": claims,
+                        "only": [[V.tag_value(t, "l"), V.tag_value(t, "locator")] for t in it.labels]})
         if not out:
             return
         name = self.summary["run_id"]
@@ -1076,8 +1150,13 @@ class Ingest:
         """Event ids and label templates for the current author key (ids are deterministic)."""
         batch["pubkey"] = pubkey
         for it in batch["items"]:
-            it["event_id"] = event_id(pubkey, it["template"])
-            labs = labels_for(it["event_id"], it["template"]["created_at"], it.get("claims", []), set(), pubkey)
+            if it.get("labels_only"):
+                only = {(c, loc) for c, loc in it.get("only", [])}
+                labs = [t for t in labels_for(it["event_id"], it["listing_created"], it.get("claims", []), set(),
+                                              pubkey) if (V.tag_value(t, "l"), V.tag_value(t, "locator")) in only]
+            else:
+                it["event_id"] = event_id(pubkey, it["template"])
+                labs = labels_for(it["event_id"], it["template"]["created_at"], it.get("claims", []), set(), pubkey)
             it["labels"] = [{"event_id": event_id(pubkey, t), "template": t} for t in labs]
 
     def _publish_staged(self):
@@ -1096,26 +1175,33 @@ class Ingest:
             write_json(path, batch)
         blocked = self.index.blocked_ids()
         wanted = []
+        targets = [it["event_id"] for it in batch["items"] if it.get("labels_only")]
+        held = self.relay.present(targets) if targets else set()
         for it in batch["items"]:
+            if it.get("labels_only") and (it.get("listing_pubkey") != self.pubkey or it["event_id"] not in held):
+                sm["warnings"].append("%s: labels for listing %s dropped: the listing is gone or not signed by "
+                                      "this node's key" % (it["key"], it["event_id"][:16]))
+                it["dropped"] = True
+                continue
             if it["event_id"] in blocked:
                 sm["warnings"].append("%s: staged listing %s is withdrawn, removed or superseded on this node; "
                                       "dropped" % (it["key"], it["event_id"][:16]))
                 it["dropped"] = True
                 continue
-            wanted.append(it["event_id"])
+            if not it.get("labels_only"):
+                wanted.append(it["event_id"])
             wanted += [lab["event_id"] for lab in it["labels"]]
         present = self.relay.present(wanted)
         for it in batch["items"]:
             if it.get("dropped"):
                 continue
-            if self._publish_one(it["template"], it["event_id"], present):
+            if not it.get("labels_only") and self._publish_one(it["template"], it["event_id"], present):
                 sm["counts"]["published_listings"] += 1
                 if len(sm["published"]) < MAX_LISTED:
                     sm["published"].append({"key": it["key"], "id": it["event_id"]})
             for lab in it["labels"]:
                 t = lab["template"]
-                tup = (self.pubkey, it["event_id"], V.tag_value(t, "l"), V.tag_value(t, "method"),
-                       V.tag_value(t, "locator"))
+                tup = label_key(self.pubkey, it["event_id"], V.tag_value(t, "l"), V.tag_value(t, "locator"))
                 if lab["event_id"] not in present and tup in self.index.labels:
                     continue  # the same statement is already on the node under another id
                 if self._publish_one(t, lab["event_id"], present):
@@ -1130,7 +1216,7 @@ class Ingest:
         now = int(time.time())
         pub = self.state["published"]
         for it in batch["items"]:
-            if not it.get("dropped"):
+            if not it.get("dropped") and not it.get("labels_only"):
                 pub[it["event_id"]] = {"key": it["key"], "identity": it["identity"], "at": now, "batch": name}
         if len(pub) > MAX_PUBLISHED_STATE:
             for k in sorted(pub, key=lambda k: pub[k].get("at", 0))[:len(pub) - MAX_PUBLISHED_STATE]:
@@ -1143,8 +1229,8 @@ class Ingest:
             for lab in it["labels"]:
                 if lab["event_id"] == eid:
                     t = lab["template"]
-                    return (self.pubkey, it["event_id"], V.tag_value(t, "l"), V.tag_value(t, "method"),
-                            V.tag_value(t, "locator")) in self.index.labels
+                    return label_key(self.pubkey, it["event_id"], V.tag_value(t, "l"),
+                                     V.tag_value(t, "locator")) in self.index.labels
         return False
 
     def _publish_one(self, tmpl, eid, present):
@@ -1207,11 +1293,13 @@ def append_log(path, line, max_bytes):
 def summary_line(sm):
     c = sm["counts"]
     line = ("%s %s run %s: unchanged %d, new-eligible %d, review %d, rejected %d, denied %d, deferred %d, "
-            "approved %d, staged %d; published %d listings, %d labels; requests %d, cache hits %d%s" % (
+            "approved %d, staged %d; published %d listings, %d labels; labels missing %d; requests %d, "
+            "cache hits %d%s" % (
                 time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(sm.get("started", 0))), sm.get("mode"),
                 "ok" if sm.get("ok") else "FAILED", c["unchanged"], c["new-eligible"], c["review"], c["rejected"],
                 c["denied"], c["deferred"], c["approved"], c["staged"], c["published_listings"],
-                c["published_labels"], sm.get("fetch", {}).get("requests", 0),
+                c["published_labels"], (sm.get("labels") or {}).get("missing", 0),
+                sm.get("fetch", {}).get("requests", 0),
                 sm.get("fetch", {}).get("cache_hits", 0),
                 ("; errors: " + " | ".join(sm["errors"][:3])) if sm.get("errors") else ""))
     return CLI.safe(line, 4000)
@@ -1264,6 +1352,9 @@ def print_summary(sm):
         print("  rejected %s %s: %s" % (rj["source"], CLI.safe(rj["id"], 120), CLI.safe(rj["reason"], 300)))
     for p in sm["published"][:20]:
         print("  published %s %s" % (p["id"], CLI.safe(p["key"], 160)))
+    if (sm.get("labels") or {}).get("missing"):
+        print("labels missing on this node's listings: %d (%d listings)" % (sm["labels"]["missing"],
+                                                                         sm["labels"]["listings"]))
     for e in sm["errors"]:
         print("error: " + CLI.safe(e, 500), file=sys.stderr)
     q = sm.get("queue") or {}
@@ -1398,6 +1489,30 @@ def cmd_approve(node, a):
     return rc
 
 
+def cmd_labels(node, a):
+    """Report (or with --publish, add) the labels missing on this node's own imported listings."""
+    s = Settings.from_env(mode="publish" if a.publish else "review", offline=True if a.offline else None)
+    code, sm = Ingest(node, s).run(labels_only=True)
+    if code == EXIT_LOCKED:
+        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        return code
+    if a.json:
+        _print_json(sm)
+        return code
+    lab = sm["labels"]
+    for t in lab["targets"][:50]:
+        print("%s %s: %s" % (t["id"][:16], CLI.safe(t["key"], 160), ", ".join(str(c) for c in t["claims"])))
+    if a.publish:
+        print("labels missing: %d on %d listing(s); published %d" % (lab["missing"], lab["listings"],
+                                                                  sm["counts"]["published_labels"]))
+    else:
+        print("%d labels missing on %d listing(s); nothing published (add --publish)" % (
+            lab["missing"], lab["listings"]))
+    for e in sm["errors"]:
+        print("error: " + CLI.safe(e, 500), file=sys.stderr)
+    return code
+
+
 def cmd_reject(node, a):
     node.require()
     return _decide(node, a.keys, "rejected", a.note)
@@ -1430,6 +1545,12 @@ def build_parser():
     s.add_argument("--publish-now", action="store_true", help="publish the approved items now (publish run)")
     s.add_argument("--offline", action="store_true", help="with --publish-now: use only cached source data")
     s.set_defaults(fn=cmd_approve)
+    s = sub.add_parser("labels", help="report labels missing on this node's own imported listings; --publish "
+                       "adds them (signed with the node key, same checks as a publish run)")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--publish", action="store_true", help="sign and publish the missing labels")
+    s.add_argument("--offline", action="store_true", help="use only cached source data")
+    s.set_defaults(fn=cmd_labels)
     s = sub.add_parser("reject", help="reject queued items; they are not queued again unless their identity changes")
     s.add_argument("keys", nargs="+")
     s.add_argument("--note", default="")

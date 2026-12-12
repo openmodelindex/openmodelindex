@@ -6,7 +6,7 @@
 Source data are the fake fixtures in node/tests/fixtures/ingest (a fake 6529-ai registry at two
 commits, a fake OpenFace catalog, fake Hugging Face API answers), served by FixtureWeb through the
 importers' Fetcher (an injected opener). Nothing goes to the network. Most tests use an in-memory
-relay; RealRelay uses strfry and nak (skipped when they cannot be found), relay ports 18640-18641.
+relay; RealRelay uses strfry and nak (skipped when they cannot be found), relay ports 18640-18642.
 """
 import argparse
 import contextlib
@@ -188,14 +188,16 @@ class Base(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def run_ingest(self, mode="publish", auto=("6529",), sources=("6529", "openface"), only_approved=False, **kw):
+    def run_ingest(self, mode="publish", auto=("6529",), sources=("6529", "openface"), only_approved=False,
+                   labels_only=False, **kw):
         kw.setdefault("min_interval", 0)
         kw.setdefault("retries", 0)
         s = G.Settings(mode=mode, sources=sources, auto_publish=auto, **kw)
         f = G.make_fetcher(os.path.join(self.home, "ingest", "cache"), offline=s.offline,
                            max_requests=s.max_requests, timeout=5, retries=s.retries, min_interval=0, opener=self.web)
         with contextlib.redirect_stderr(io.StringIO()):
-            return G.Ingest(self.node, s, fetcher=f, relay=self.relay, signer=self.signer).run(only_approved)
+            return G.Ingest(self.node, s, fetcher=f, relay=self.relay, signer=self.signer).run(only_approved,
+                                                                                               labels_only)
 
     def queue(self):
         return G.load_json(os.path.join(self.home, "ingest", "queue.json"), {}).get("items", {})
@@ -581,9 +583,185 @@ class Failures(Base):
         self.assertEqual(os.stat(ing).st_mode & 0o777, 0o700)
 
 
+def _h(s):
+    return G.hashlib.sha256(s.encode()).hexdigest()
+
+
+def _h1(s):
+    return G.hashlib.sha1(s.encode()).hexdigest()
+
+
+class SynthWeb(FixtureWeb):
+    """A generated fake source set: n6529 permissive 6529 entries and nof OpenFace models, all with
+    matching fake Hugging Face answers (the shape of the 27-listing seed catalog)."""
+
+    COMMIT = _h1("synthetic-6529-commit")
+
+    def __init__(self, n6529=24, nof=3):
+        FixtureWeb.__init__(self, self.COMMIT)
+        K = G.imp()["K"]
+        raw = "https://raw.githubusercontent.com/6529-Collections/6529-ai/%s/" % self.COMMIT
+        self.urls = {"https://api.github.com/repos/6529-Collections/6529-ai/commits/" + self.COMMIT: json.dumps(
+            {"sha": self.COMMIT, "commit": {"committer": {"date": "2026-12-03T10:00:00Z"}}}).encode()}
+        models, rows = [], ["model\tfile\tcid\tsha256\tbytes"]
+        for i in range(n6529):
+            name, repo = "synth-%02d" % i, "acme/synth-%02d" % i
+            rev = _h1("rev:" + repo)
+            files = [("config.json", 100 + i, False, None), ("model.safetensors", 3000000 + i, True, "weights"),
+                     ("LICENSE", 1000 + i, False, "license")]
+            man = {"schema": "6529.ai.manifest.v2", "name": "Synth %d" % i, "publisher": "acme",
+                   "format": "safetensors", "license": {"spdx": "Apache-2.0", "class": "permissive"},
+                   "files": [dict({"path": p, "bytes": n, "sha256": _h(name + p), "gitSha1": _h1(name + p),
+                                   "source": {"repo": repo, "revision": rev, "path": p}},
+                                  **({"role": r} if r else {})) for p, n, lfs, r in files]}
+            mb = json.dumps(man, sort_keys=True).encode()
+            self.urls[raw + "pins/registry/manifests/%s.json" % name] = mb
+            folder = K.raw_block_cid(("folder:" + name).encode())
+            models.append({"name": name, "kind": "model", "manifestSha256": G.hashlib.sha256(mb).hexdigest(),
+                           "manifestCid": K.raw_block_cid(mb), "filesCid": folder,
+                           "totalBytes": sum(f[1] for f in files)})
+            rows.append("%s\t(directory)\t%s\t\t" % (name, folder))
+            for p, n, lfs, r in files:
+                rows.append("%s\t%s\t%s\t%s\t%d" % (name, p, K.raw_block_cid(p.encode() + name.encode()),
+                                                    _h(name + p), n))
+            self.urls["https://huggingface.co/api/models/%s/revision/%s?blobs=true" % (repo, rev)] = json.dumps(
+                {"id": repo, "sha": rev, "cardData": {"license": "apache-2.0"}, "siblings": [
+                    dict({"rfilename": p, "size": n, "blobId": _h1(name + p)},
+                         **({"lfs": {"sha256": _h(name + p), "size": n}} if lfs else {})) for p, n, lfs, r in files]}
+            ).encode()
+        self.urls[raw + "pins/registry/index.json"] = json.dumps(
+            {"schema": "6529.ai.registry-index.v1", "models": models}).encode()
+        self.urls[raw + "pins/ipfs.tsv"] = ("\n".join(rows) + "\n").encode()
+        for f in ("LICENSE", "NOTICE", "pins/README.md"):
+            self.urls[raw + f] = _read("6529", os.path.basename(f))
+        lines = []
+        for i in range(nof):
+            repo = "acme/of-model-%d" % i
+            rev = _h1("rev:" + repo)
+            files = [{"path": "model.safetensors", "size_bytes": 4000000 + i, "sha256": _h(repo + "w")},
+                     {"path": "LICENSE", "size_bytes": 1200 + i, "sha256": _h(repo + "l")}]
+            lines.append(json.dumps({"manifest": {
+                "schema_version": "openface.manifest.v1", "repo_id": repo, "revision": rev, "repo_type": "model",
+                "infohash_v1": _h1(repo + "v1"), "infohash_v2": _h(repo + "v2"),
+                "total_size_bytes": sum(f["size_bytes"] for f in files), "files": files,
+                "created_at": "2026-12-02T09:00:00Z", "license": "apache-2.0", "attestations": []}}))
+            self.urls["https://huggingface.co/api/models/%s/revision/%s?blobs=true" % (repo, rev)] = json.dumps(
+                {"id": repo, "sha": rev, "cardData": {"license": "apache-2.0"}, "siblings": [
+                    {"rfilename": f["path"], "size": f["size_bytes"], "blobId": _h1(repo + f["path"]),
+                     "lfs": {"sha256": f["sha256"], "size": f["size_bytes"]}} for f in files]}).encode()
+        self.urls["https://openface.co/api/v1/snapshot/catalog.jsonl"] = ("\n".join(lines) + "\n").encode()
+
+    def body(self, url):
+        if url == "https://api.github.com/repos/6529-Collections/6529-ai/commits/main":
+            return self.urls["https://api.github.com/repos/6529-Collections/6529-ai/commits/" + self.COMMIT]
+        if url in self.urls:
+            return self.urls[url]
+        raise FileNotFoundError(url)
+
+
+def seed_listings(web, cache, signer, store, other_signer=None, other_match=None):
+    """Sign every source record as a listing, without labels (like the initial catalog publication).
+    Records whose key contains other_match are signed by other_signer. Returns {listing id: claims}
+    for the listings signed by signer."""
+    I = G.imp()
+    f = G.make_fetcher(cache, opener=web, min_interval=0, retries=0)
+    out = {}
+    for src in ("6529", "openface"):
+        ns = argparse.Namespace(source=[src], openface_catalog=None, no_hf=False, hf_small_files=False,
+                                commit=SynthWeb.COMMIT if src == "6529" else None, cache=cache)
+        for kind, rec in I["IA"].gather(ns, f, None):
+            assert kind == "ok", rec
+            tmpl, _ = I["C"].build_listing(rec)
+            CLI.normalize_template(tmpl)
+            tmpl["created_at"] = rec.created_at
+            theirs = other_match and other_match in rec.key
+            ev = (other_signer if theirs else signer).sign(tmpl)
+            store[ev["id"]] = ev
+            if not theirs:
+                out[ev["id"]] = G.applicable_claims(rec.claims)
+    return out
+
+
+class Labels(Base):
+    def setUp(self):
+        Base.setUp(self)
+        # 27 listings signed by this node's key (24 from 6529, 3 from OpenFace) and one more signed by
+        # another author, all without labels.
+        self.web = SynthWeb(n6529=25, nof=3)
+        self.claims = seed_listings(self.web, os.path.join(self.tmp, "seed-cache"), self.signer, self.relay.store,
+                                    FakeSigner(OTHER), "synth-24@")
+        self.assertEqual(len(self.claims), 27)
+        self.assertEqual(len(self.relay.listings()), 28)
+        self.other_id = [e["id"] for e in self.relay.listings() if e["pubkey"] == OTHER][0]
+        self.expected = sum(len(c) for c in self.claims.values())
+
+    def test_seed_node_without_labels_gets_them_once(self):
+        self.assertEqual(self.relay.labels(), [])
+        self.signer.allowed = False
+        code, sm = self.run_ingest(mode="review")
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(sm["labels"]["missing"], self.expected)
+        self.assertEqual(sm["labels"]["listings"], 27)
+        self.assertTrue(any("labels missing" in w for w in sm["warnings"]))
+        self.assertEqual(self.relay.labels(), [])
+        self.signer.allowed = True
+        code, sm = self.run_ingest(mode="publish", auto=())
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(sm["counts"]["published_labels"], self.expected)
+        self.assertEqual(sm["counts"]["published_listings"], 0)
+        labs = self.relay.labels()
+        self.assertEqual(len(labs), self.expected)
+        for lab in labs:
+            self.assertEqual(V.validate_event(lab), [])
+            target = V.tag_value(lab, "e")
+            self.assertIn(target, self.claims)
+            self.assertNotEqual(target, self.other_id)
+            if V.tag_value(lab, "l") in ("locator_availability", "redistribution_permission"):
+                self.assertEqual(V.tag_value(lab, "result"), "unknown")
+        n = len(self.relay.store)
+        code, sm = self.run_ingest(mode="publish", auto=())
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(sm["counts"]["published_labels"], 0)
+        self.assertEqual(sm["labels"]["missing"], 0)
+        self.assertEqual(len(self.relay.store), n)
+        self.assertEqual(self.staged(), [])
+
+    def test_backfill_is_retry_safe(self):
+        self.relay.fail_after = 10
+        code, sm = self.run_ingest(mode="publish", auto=())
+        self.assertEqual(code, 2)
+        self.assertEqual(len(self.staged()), 1)
+        self.assertEqual(len(self.relay.labels()), 10)
+        self.relay.fail_after = None
+        calls = self.relay.calls
+        code, sm = self.run_ingest(mode="publish", auto=())
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(self.staged(), [])
+        self.assertEqual(len(self.relay.labels()), self.expected)
+        self.assertEqual(self.relay.calls - calls, self.expected - 10)
+
+    def test_existing_statement_is_not_duplicated(self):
+        target = sorted(self.claims)[0]
+        c = self.claims[target][0]
+        t = G.imp()["C"].label_template(target, c["claim"], "unknown", "an earlier, differently worded method",
+                                        1797000000, "earlier", c.get("locator"), created_at=1797000000)
+        ev = self.signer.sign(t)
+        self.relay.store[ev["id"]] = ev
+        code, sm = self.run_ingest(mode="publish", auto=())
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(sm["counts"]["published_labels"], self.expected - 1)
+
+    def test_labels_command_reports_and_never_stages_listings(self):
+        code, sm = self.run_ingest(mode="publish", auto=("6529",), labels_only=True)
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertTrue(sm["labels_only"])
+        self.assertEqual(sm["counts"]["published_labels"], self.expected)
+        self.assertEqual(self.queue(), {})
+
+
 @unittest.skipUnless(STRFRY and NAK, "strfry and nak are required (set OMI_STRFRY and OMI_NAK)")
 class RealRelay(unittest.TestCase):
-    PORT_A, PORT_B = 18640, 18641
+    PORT_A, PORT_B, PORT_C = 18640, 18641, 18642
 
     @classmethod
     def setUpClass(cls):
@@ -598,7 +776,7 @@ class RealRelay(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        for h in ("A", "B"):
+        for h in ("A", "B", "C"):
             cls.omi(h, "stop", check=False)
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
@@ -616,8 +794,8 @@ class RealRelay(unittest.TestCase):
                            capture_output=True, text=True, stdin=subprocess.DEVNULL)
         return sorted(json.loads(l)["id"] for l in r.stdout.splitlines() if l.startswith("{"))
 
-    def engine_run(self, web, relay=None, mode="publish"):
-        node = CLI.Node(os.path.join(self.tmp, "A"))
+    def engine_run(self, web, relay=None, mode="publish", home="A"):
+        node = CLI.Node(os.path.join(self.tmp, home))
         s = G.Settings(mode=mode, sources=["6529", "openface"], auto_publish=["6529"], retries=0, min_interval=0)
         f = G.make_fetcher(node.p("ingest", "cache"), max_requests=600, timeout=5, retries=0, min_interval=0,
                            opener=web)
@@ -674,6 +852,34 @@ class RealRelay(unittest.TestCase):
         self.omi("B", "peer", "add", "ws://127.0.0.1:%d" % self.PORT_A)
         self.omi("B", "sync", "--force")
         self.assertEqual(self.ids("B"), all_ids)
+
+    def test_labels_cli_backfill(self):
+        self.omi("C", "init", "--name", "ingest-c", "--port", str(self.PORT_C))
+        self.omi("C", "key", "new")
+        self.omi("C", "start")
+        web = FixtureWeb(COMMIT_A)
+        I = G.imp()
+        f = G.make_fetcher(os.path.join(self.tmp, "seed-cache"), opener=web, min_interval=0, retries=0)
+        ns = argparse.Namespace(source=["6529"], openface_catalog=None, no_hf=False, hf_small_files=False,
+                                commit=COMMIT_A, cache=None)
+        rec = next(r for k, r in I["IA"].gather(ns, f, None) if k == "ok" and "alpha-1b" in r.key)
+        tmpl, _ = I["C"].build_listing(rec)
+        tmpl["created_at"] = rec.created_at
+        r = subprocess.run([sys.executable, os.path.join(NODE, "bin", "omi"), "--home", os.path.join(self.tmp, "C"),
+                            "publish", "-"], input=json.dumps(tmpl), capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        n = len(G.applicable_claims(rec.claims))
+        code, sm = self.engine_run(web, mode="review", home="C")   # fills C's cache; reports only
+        self.assertEqual(sm["labels"]["missing"], n, sm)
+        self.assertEqual(len(self.ids("C")), 1)
+        r = self.omi("C", "ingest", "labels", "--offline", "--json")
+        self.assertEqual(json.loads(r.stdout)["labels"]["missing"], n)
+        r = self.omi("C", "ingest", "labels", "--publish", "--offline")
+        self.assertIn("published %d" % n, r.stdout)
+        self.assertEqual(len(self.ids("C")), 1 + n)
+        r = self.omi("C", "ingest", "labels", "--publish", "--offline")
+        self.assertIn("published 0", r.stdout)
+        self.assertEqual(len(self.ids("C")), 1 + n)
 
     def test_cli_lock_exit_3(self):
         lock = os.path.join(self.tmp, "A", "ingest", "lock")
