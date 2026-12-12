@@ -1,0 +1,10 @@
+work dir: /var/folders/3m/fv42lyt11x9gt28zp2__x_fm0000gn/T/tmp.RHl6B1vWdA
+baseline: khatru args [-limit 5] sync exit=0, strfry holds 100 of 150
+ Set reconcile complete. Have 0 need 100
+guarded: khatru args [-limit 5 -guard] sync exit=1, strfry holds 0 of 150
+ Got NEG-ERR response from relay: ["NEG-ERR","N","blocked: too many query results (150 > 100)"]
+guarded-bigcap: khatru args [-limit 10 -guard] sync exit=0, strfry holds 150 of 150
+ Set reconcile complete. Have 0 need 150
+nak sync khatru(limit 5 ) -> strfry: exit=0, strfry holds 100 of 150
+nak sync khatru(limit 5 -guard) -> strfry: exit=1, strfry holds 0 of 150
+    relay returned a NEG-ERR: blocked: too many query results (150 > 100)

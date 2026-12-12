@@ -1,0 +1,13 @@
+work dir: /var/folders/3m/fv42lyt11x9gt28zp2__x_fm0000gn/T/tmp.aKtdvCJA8w
+A: lines=300 raw_sha=7be41c91973eca6b sorted_sha=70289ed2dc044738 first_id={"content":"Synthetic test mod
+B: lines=300 raw_sha=7be41c91973eca6b sorted_sha=70289ed2dc044738 first_id={"content":"Synthetic test mod
+C: lines=300 raw_sha=7be41c91973eca6b sorted_sha=70289ed2dc044738 first_id={"content":"Synthetic test mod
+input line identical to A export line (bytes) for first input event: 0
+reformatted input line found verbatim in B export: 0
+gzip default mtime: two runs equal = False
+gzip mtime=0: two runs equal = True
+work dir: /var/folders/3m/fv42lyt11x9gt28zp2__x_fm0000gn/T/tmp.woza9j4xaQ
+A: lines=20 raw_sha=16e2ea872af217e0 sorted_sha=8eeca538913b7ce9
+B: lines=20 raw_sha=803e802cffbfda4e sorted_sha=8eeca538913b7ce9
+A sorted by (created_at,id) sha: c06092182dc66068
+B sorted by (created_at,id) sha: c06092182dc66068

@@ -1,0 +1,60 @@
+valid-2003-hybrid-complete [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2, #12202222222222..., #33333333333333..., #ai-model
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-2003-v1-minimal [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-7864-ipfs-only [7864 as 2003 (hypothetical)]
+  dtan:       listed, BROKEN magnet (no xt); magnet:?dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2, #bafybeidmhdaoh..., #33333333333333...
+  noStrudel:  hidden (validateTorrent false)
+  Lighthouse: skipped (no info hash)
+valid-7864-v2-only [7864 as 2003 (hypothetical)]
+  dtan:       listed, BROKEN magnet (no xt); magnet:?dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2, #12206666666666...
+  noStrudel:  hidden (validateTorrent false)
+  Lighthouse: skipped (no info hash)
+valid-7864-https-only [7864 as 2003 (hypothetical)]
+  dtan:       listed, BROKEN magnet (no xt); magnet:?dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  hidden (validateTorrent false)
+  Lighthouse: skipped (no info hash)
+valid-2003-historical-2015 [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-2003-same-second-a [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-2003-same-second-b [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-2003-unicode-title [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-2003-supersedes [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-2003-partial-files [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
+valid-2003-multiline-description [2003]
+  dtan:       listed; magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=...&tr=<6 dtan default public trackers>
+              unknown i/t tags shown as search chips: #omi-v0.2
+  noStrudel:  listed, working v1 magnet
+  Lighthouse: indexed (torznab), size tag read: 1049088
