@@ -27,6 +27,8 @@ import re
 import shlex
 import shutil
 import signal
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -72,6 +74,11 @@ max_backoff = 3600
 # Transfer passes per peer before unexplained differences are reported as partial
 # (events can arrive from another peer while this one is syncing).
 max_passes = 3
+# strfry's sync client does not verify TLS certificates, so omi checks each wss://
+# peer's certificate and hostname first and refuses the sync if the check fails.
+# Extra CA certificates (PEM) to trust in addition to the system store, e.g. a
+# private CA for a test network. Empty: system store only.
+ca_file =
 
 [limits]
 # Snapshot import bounds (uncompressed).
@@ -965,6 +972,36 @@ def _strfry_sync(node, url, extra, timeout, idle, out):
     return rc, None
 
 
+def check_peer_tls(node, url, timeout=15):
+    """Verify a wss:// peer's certificate chain and hostname with Python's ssl module.
+
+    strfry's TLS client accepts any certificate, so without this a network attacker
+    could impersonate a peer (withhold events, observe traffic). Event integrity does
+    not depend on it: every event is signature-checked. The check and strfry's own
+    connection are separate, so this narrows the window rather than closing it; the
+    real fix is certificate verification in strfry.
+    """
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "wss":
+        return
+    ctx = ssl.create_default_context()
+    ca = (node.get("sync", "ca_file", "", str) or "").strip()
+    if ca:
+        path = ca if os.path.isabs(ca) else node.p(ca)
+        try:
+            ctx.load_verify_locations(cafile=path)
+        except (OSError, ssl.SSLError) as e:
+            raise OmiError("cannot load [sync] ca_file %s: %s" % (path, e))
+    try:
+        with socket.create_connection((u.hostname, u.port or 443), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=u.hostname):
+                pass
+    except ssl.SSLCertVerificationError as e:
+        raise OmiError("TLS certificate check failed for %s: %s" % (url, e.verify_message or e))
+    except (OSError, ssl.SSLError) as e:
+        raise OmiError("cannot connect to %s for the TLS check: %s" % (url, e))
+
+
 def sync_peer(node, url):
     """One bidirectional sync with verification. Returns a result dict.
 
@@ -990,6 +1027,7 @@ def sync_peer(node, url):
 
     try:
         check_peer_url(url, allow_insecure=True)  # syntax only; ws:// policy was applied when added
+        check_peer_tls(node, url)
     except OmiError as e:
         return done(status="failed", error=str(e))
     local, remote = {}, {}

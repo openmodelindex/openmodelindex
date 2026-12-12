@@ -81,17 +81,28 @@ setup_host() {  # setup_host N [peers...]
   ) || return 1
   omi "$n" init --name "node$n" --port "$(relay_port "$n")" >/dev/null || return 1
   # Short timeouts so blocked peers are detected quickly in the test.
-  python3 - "$(H "$n")/data/node/omi.conf" <<'PY'
+  python3 - "$(H "$n")/data/node/omi.conf" "$T/test-cas.pem" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()
 s = re.sub(r"(?m)^timeout = .*$", "timeout = 60", s)
 s = re.sub(r"(?m)^idle_timeout = .*$", "idle_timeout = 10", s)
+# omi verifies peer certificates itself (strfry does not); trust the test hosts' Caddy CAs.
+s = re.sub(r"(?m)^ca_file =.*$", "ca_file = " + sys.argv[2], s)
 open(p, "w").write(s)
 PY
   for p in "$@"; do omi "$n" peer add "$p" >/dev/null || return 1; done
   omi "$n" start >/dev/null || return 1
   start_web "$n"
   start_caddy "$n"
+  refresh_cas "$n"
+}
+
+# Bundle of every simulated host's Caddy root CA, used as [sync] ca_file on every node.
+refresh_cas() {
+  i=0; while [ ! -s "$(cacert "$1")" ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i + 1)); done
+  : > "$T/test-cas.pem.new"
+  for c in "$T"/host*/caddy/pki/authorities/local/root.crt; do [ -s "$c" ] && cat "$c" >> "$T/test-cas.pem.new"; done
+  mv "$T/test-cas.pem.new" "$T/test-cas.pem"
 }
 
 start_web() {
@@ -326,13 +337,12 @@ EOF
   check "nginx: NIP-11 routed to strfry" sh -c "curl -sk -H 'Accept: application/nostr+json' https://node1.localhost:$NG_HTTPS/ | grep -q '\"name\":\"node1\"'"
   code="$(curl -sk -o /dev/null -w '%{http_code}' "https://node1.localhost:$NG_HTTPS/")"
   check "nginx: GET / routed to the search page or its fallback (HTTP $code)" sh -c "[ '$code' = 200 ] || [ '$code' = 503 ]"
+  # strfry's own TLS client accepts any certificate; omi's pre-sync check must refuse this one.
   if omi 2 sync --peer "wss://node1.localhost:$NG_HTTPS" --force > "$T/wrongcert.out" 2>&1; then
-    pass "nginx: wss sync through nginx works"
-    finding "strfry sync accepted a self-signed certificate for the wrong hostname (CN=wrong.invalid): its TLS client does not verify certificates. Integrity is protected by event signatures, but a network attacker can impersonate a peer (withhold events, observe traffic)."
-  else
     cat "$T/wrongcert.out"
-    pass "strfry refused a self-signed certificate for the wrong hostname"
-    failt "nginx: wss sync through nginx failed (if this is due to certificate checks, update DEPLOYMENT.md)"
+    failt "omi sync accepted a self-signed certificate for the wrong hostname (CN=wrong.invalid)"
+  else
+    check "omi sync refuses a wrong-hostname self-signed certificate" grep -q "TLS certificate check failed" "$T/wrongcert.out"
   fi
   check "healthcheck.sh (Python TLS) rejects the wrong certificate" \
     sh -c "sh '$REPO/deploy/healthcheck.sh' --no-systemd --home '$(H 1)/data/node' --backup-dir '$(H 1)/data/backups' --omi '$(H 1)/opt/current/bin/omi' --url https://node1.localhost:$NG_HTTPS | grep -q '^FAIL public-nip11.*CERTIFICATE_VERIFY_FAILED'"
@@ -340,9 +350,15 @@ EOF
 else
   echo "nginx not installed; skipping the nginx checks"
 fi
-if omi 2 sync --peer "$(url 3)" --force >/dev/null 2>&1; then
-  finding "strfry sync to node3 succeeded although node3's internal CA is not trusted anywhere (no SSL_CERT_FILE set)"
+# Without the test CAs in ca_file, the same peer must be refused.
+cp "$(H 2)/data/node/omi.conf" "$T/omi2.conf.bak"
+sed -e 's|^ca_file =.*$|ca_file =|' "$T/omi2.conf.bak" > "$(H 2)/data/node/omi.conf"
+if omi 2 sync --peer "$(url 3)" --force > "$T/untrusted.out" 2>&1; then
+  failt "omi sync to node3 succeeded although node3's CA is not trusted"
+else
+  check "omi sync refuses a peer whose CA is not trusted" grep -q "TLS certificate check failed" "$T/untrusted.out"
 fi
+cp "$T/omi2.conf.bak" "$(H 2)/data/node/omi.conf"
 
 step "summary"
 echo "passed: $PASS  failed: $FAILS"
