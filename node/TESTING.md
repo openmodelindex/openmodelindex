@@ -192,6 +192,14 @@ when the cache has it, so it does not rebuild strfry; `bootstrap.sh` still insta
 - `docker`: builds `node/Dockerfile`, runs a node as a non-root user, checks NIP-11, imports
   fixtures and checks persistence across a container restart.
 
+Measured, run 49007663627 (commit 92ffb10), amd64 and arm64: every step passed. `bootstrap.sh` twice,
+service/user/hardening checks, import and backup under the hardened units, `test-root-safety.sh`
+(0 failures), `upgrade.sh` to 5c3141a and `--rollback` under systemd, the topology test (43 passed,
+0 failed) and the container image job. Two earlier failures were in the tests, not the product:
+`test-root-safety.sh` left behind a release built with its wrapper strfry, which the upgrade step
+then reused and which exec'd itself in a loop (hang, fixed in cfc8162), and `upgrade.sh --no-systemd`
+read the runner's `/etc/default/omi` and so looked for the system node (fixed in 92ffb10).
+
 `deploy/test-local-topology.sh` also runs locally on macOS or Linux without root (needs caddy;
 nginx optional).
 
