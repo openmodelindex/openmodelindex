@@ -1981,6 +1981,33 @@ def cmd_doctor(node, a):
 
 # ---------------------------------------------------------------- main
 
+def cmd_publish_snapshot(node, a):
+    """Reproducible snapshot release directory (omi_snapshot.py), optional torrent/IPFS/OTS/GitHub."""
+    node.require()
+    import io
+    import omi_snapshot as OS
+
+    def export_into(tmp):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cmd_export(node, argparse.Namespace(out=tmp, gzip=False))
+        mans = [f for f in os.listdir(tmp) if f.endswith(".manifest.json")]
+        if len(mans) != 1:
+            raise OmiError("export did not produce exactly one manifest")
+        with open(os.path.join(tmp, mans[0]), encoding="utf-8") as fh:
+            man = json.load(fh)
+        return os.path.join(tmp, man["file"]), man
+
+    out = os.path.abspath(a.out or node.p("snapshots", "release"))
+    try:
+        OS.publish(export_into, out, node.get("node", "name", "omi-node"), gzip_copy=not a.no_gzip,
+                   torrent=a.torrent, ipfs=a.ipfs, ots=a.ots, announce_url=a.announce_url,
+                   github_release=a.github_release, github_repo=a.github_repo)
+    except OS.SnapshotError as e:
+        raise OmiError(str(e))
+    print("release directory: %s" % out)
+
+
 def cmd_serve(node, a):
     """Run omi_web in this process for this node's home; remaining arguments go to omi-web."""
     node.require()
@@ -2068,6 +2095,18 @@ def main(argv=None):
     s.add_argument("--reason", default="")
     s.set_defaults(fn=cmd_remove)
     sub.add_parser("doctor", help="check installation and configuration").set_defaults(fn=cmd_doctor)
+    s = sub.add_parser("publish-snapshot", help="write a reproducible snapshot release (optional torrent, IPFS, "
+                       "OpenTimestamps, GitHub release)")
+    s.add_argument("--out", help="release directory (default <home>/snapshots/release)")
+    s.add_argument("--no-gzip", action="store_true", help="skip the .gz transport copy")
+    s.add_argument("--torrent", action="store_true", help="also write a hybrid BitTorrent v1+v2 .torrent")
+    s.add_argument("--ipfs", action="store_true", help="also add to the local IPFS node (needs `ipfs`, kubo)")
+    s.add_argument("--ots", action="store_true", help="also timestamp SHA256SUMS with OpenTimestamps (needs `ots`)")
+    s.add_argument("--announce-url", metavar="HTTPS_URL",
+                   help="also write an unsigned OMI listing announcing the snapshot, pointing at this URL")
+    s.add_argument("--github-release", metavar="TAG", help="also upload to this GitHub release (needs `gh`, logged in)")
+    s.add_argument("--github-repo", metavar="OWNER/REPO", help="repository for --github-release")
+    s.set_defaults(fn=cmd_publish_snapshot)
     sub.add_parser("serve", help="run the read-only search web interface; options after `serve` go to omi-web "
                    "(e.g. --port 8077 --brand FILE; `omi serve --help-web` lists them)").set_defaults(fn=cmd_serve)
 
