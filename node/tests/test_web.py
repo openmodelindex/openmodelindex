@@ -301,6 +301,17 @@ class Semantics(Base):
         self.assertIn('data-copy="magnet:?xt=urn:btih:', body)
         self.assertNotIn("tr=", body)  # no trackers added
 
+    def test_ipfs_package_download_and_search_label(self):
+        cid = "bafybeic742i3t7thpgfpr2aej7ln2ga64dapc62tbhl665rg66npdjzjty"
+        a = listing("IPFS package", kind=7864, extra=[["i", "ipfs:" + cid]])
+        self.start([a])
+        _, _, body = self.get("/listing/" + a["id"])
+        self.assertIn('href="ipfs://' + cid + '"', body)
+        self.assertIn('data-copy="' + cid + '"', body)
+        self.assertLess(body.index("<h2>Get it</h2>"), body.index('<table class="facts">'))
+        _, _, search = self.get("/search?q=IPFS")
+        self.assertIn("<td>IPFS</td>", search)
+
     def test_npub(self):
         self.assertEqual(W.npub("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
                          "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d")
