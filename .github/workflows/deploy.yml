@@ -65,8 +65,9 @@ jobs:
           systemctl status omi-web --no-pager || true
           ps -o user=,args= -C strfry | grep '^omi '
           sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node status
-          ls -l /opt/omi /opt/omi/releases /var/lib/omi /var/lib/omi/backups
-          curl -fsS --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt \
+          sudo ls -l /opt/omi /opt/omi/releases /var/lib/omi /var/lib/omi/backups   # /var/lib/omi is private to omi
+          sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/caddy-root.crt"
+          curl -fsS --cacert "$RUNNER_TEMP/caddy-root.crt" \
             -H 'Accept: application/nostr+json' https://omi-ci.localhost/ | python3 -m json.tool
           sudo sh /opt/omi/current/deploy/healthcheck.sh \
             --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt || [ $? -le 1 ]
@@ -80,7 +81,7 @@ jobs:
           set -e
           sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node import /opt/omi/current/share/omi/fixtures/events.jsonl || [ $? -eq 2 ]
           sudo systemctl start omi-backup.service
-          ls -l /var/lib/omi/backups
+          sudo ls -l /var/lib/omi/backups
           sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node status
       - name: Root safety (links planted by the omi user are not followed by root)
         run: sudo sh deploy/test-root-safety.sh --domain omi-ci.localhost --name omi-ci --ref "$GITHUB_SHA" --repo "$GITHUB_WORKSPACE" --tls-internal
