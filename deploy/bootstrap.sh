@@ -29,7 +29,8 @@
 #   2. adds 2 GB of swap when the server has less than 3 GB of memory and no swap
 #   3. creates the system user `omi` (no login shell, home /var/lib/omi)
 #   4. installs the release into /opt/omi/releases/<commit> and points /opt/omi/current at it
-#   5. writes /etc/default/omi, runs `omi init` once, adds the peers
+#   5. writes /etc/default/omi, runs `omi init` once, adds the peers, writes web.conf,
+#      limits journal retention to 14 days
 #   6. installs and starts the systemd units (relay, sync, search page, daily backup)
 #   7. installs Caddy from Caddy's official apt repository and writes /etc/caddy/Caddyfile
 #   8. firewall: allow SSH, 80/tcp, 443/tcp, 443/udp; deny all other inbound traffic
@@ -134,6 +135,21 @@ if [ ! -f "$OMI_HOME/omi.conf" ]; then
   omi_cur init --name "$NAME" --port "$RELAY_PORT"
 fi
 for p in $PEERS; do omi_cur peer add "$p"; done
+# Search page settings: show this node's public relay address; no access log (request
+# lines include search terms). Written once; edit freely afterwards.
+if [ ! -f "$OMI_HOME/web.conf" ]; then
+  printf '# Search page settings (omi-web). See node/web/README.md.\n[web]\nrelay_url = wss://%s\naccess_log = false\n' "$DOMAIN" > "$OMI_HOME/web.conf"
+  chown "$OMI_USER:$OMI_USER" "$OMI_HOME/web.conf"
+fi
+# Logs: under systemd the relay, sync and search page log to the journal (strfry's relay
+# log there contains only 127.0.0.1 behind Caddy). Keep the journal for 14 days.
+if [ ! -f /etc/systemd/journald.conf.d/omi-retention.conf ]; then
+  mkdir -p /etc/systemd/journald.conf.d
+  printf '# Written by OMI deploy/bootstrap.sh (OPERATOR-PROFILE.md: minimize logs).\n[Journal]\nMaxRetentionSec=14day\nSystemMaxUse=500M\n' \
+    > /etc/systemd/journald.conf.d/omi-retention.conf
+  systemctl restart systemd-journald || true
+  say "journal retention set to 14 days"
+fi
 
 # 6. services ---------------------------------------------------------------------------
 install_units

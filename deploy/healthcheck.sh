@@ -118,7 +118,7 @@ if a.url and not a.no_public:
                 end, start = ssl.cert_time_to_seconds(cert["notAfter"]), ssl.cert_time_to_seconds(cert["notBefore"])
                 left, life = end - time.time(), max(1, end - start)
                 # Caddy and certbot renew when a third of the lifetime remains (30 of 90 days for
-                # Let's Encrypt, 4 of 12 hours for an internal CA), so judge relative to lifetime.
+                # a 90-day public certificate, 4 of 12 hours for an internal CA), so judge relative to lifetime.
                 lvl = "OK" if left >= life / 4 else ("WARN" if left >= life / 8 else "FAIL")
                 rec(lvl, "public-tls", "certificate valid for %.1f more days of %.1f (until %s)" % (left / 86400, life / 86400, cert["notAfter"]))
                 key = base64.b64encode(os.urandom(16)).decode()

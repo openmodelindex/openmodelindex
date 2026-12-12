@@ -96,6 +96,15 @@ PY
 
 start_web() {
   n="$1"
+  cur="$(H "$n")/opt/current"
+  if [ ! -x "$cur/bin/omi-web" ] && ! "$cur/bin/omi" serve --help >/dev/null 2>&1 && [ -x "$REPO/node/bin/omi-web" ]; then
+    # Release has no search page installed yet: run the checkout's omi-web against this node.
+    OMI_STRFRY="$cur/bin/strfry" "$REPO/node/bin/omi-web" --home "$(H "$n")/data/node" --bind 127.0.0.1 \
+      --port "$(web_port "$n")" > "$(H "$n")/web.log" 2>&1 &
+    echo $! > "$(H "$n")/web.pid"
+    WEB_FROM_CHECKOUT=1
+    return 0
+  fi
   OMI_HOME="$(H "$n")/data/node" OMI_WEB_PORT="$(web_port "$n")" \
     OMI_PREFIX="$(H "$n")/opt/current" sh "$(ddir "$n")/omi-web-launch.sh" > "$(H "$n")/web.log" 2>&1 &
   echo $! > "$(H "$n")/web.pid"
@@ -181,8 +190,11 @@ for n in 1 2 3; do
   check "node$n: NIP-11 through Caddy (verified TLS, Accept header routing)" \
     sh -c "curl -fsS --cacert '$(cacert $n)' -H 'Accept: application/nostr+json' https://node$n.localhost:$(https_port $n)/ | grep -q '\"name\":\"node$n\"'"
 done
+[ "${WEB_FROM_CHECKOUT:-0}" = 1 ] && finding "release has no search page installed; omi-web from this checkout was run behind Caddy instead"
+sleep 2
 code="$(curl -s -o "$T/web1.html" -w '%{http_code}' --cacert "$(cacert 1)" "https://node1.localhost:$(https_port 1)/")"
 if [ "$code" = 200 ]; then pass "node1: search page through Caddy (HTTP 200)"
+  check "node1: search query through Caddy answers 200" sh -c "curl -s -o /dev/null -w '%{http_code}' --cacert '$(cacert 1)' 'https://node1.localhost:$(https_port 1)/?q=model' | grep -q 200"
 elif [ "$code" = 503 ] && grep -q "not available" "$T/web1.html"; then
   pass "node1: no search page in this release; Caddy fallback answers 503 with relay address"
   finding "deployed commit has no search page (omi serve / omi-web not installed by install.sh); fallback page shown"

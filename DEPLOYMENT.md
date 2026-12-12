@@ -1,0 +1,220 @@
+# Deploying three independent OMI nodes
+
+This is the runbook for putting the pilot on three public servers, each run by a different
+operator on a different provider. No node is privileged: every node peers with the other two
+(full mesh). All files referenced here are in `deploy/` (and `node/Dockerfile`).
+
+## What is tested and what is not
+
+| Part | Status |
+|---|---|
+| Caddyfile routing (WebSocket and NIP-11 to strfry, everything else to the search page, 503 fallback, HTTP to HTTPS redirect) | Tested locally (macOS, Caddy 2.11.9, `tls internal`) |
+| nginx alternative (`deploy/nginx/omi.conf`) | Tested locally (nginx 1.31, `nginx -t`, NIP-11, wss sync) |
+| Peering over `wss://` through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning | Tested locally by `deploy/test-local-topology.sh` (40 of 41 checks passed on the first run; the one failure was a health check threshold, fixed since) |
+| `deploy/backup.sh`, restore into a fresh node, `deploy/healthcheck.sh` | Tested locally |
+| Release layout, `deploy/upgrade.sh` upgrade, `--rollback`, no-op re-upgrade | Tested locally without systemd (`--no-systemd`) |
+| `deploy/bootstrap.sh` (apt, omi user, hardened system units, Caddy apt repo, ufw, swap) | **Not run yet.** Needs Linux with systemd. A CI job that runs it as root on Ubuntu 24.04 runners is drafted for Agent 1 |
+| systemd hardening options in `deploy/systemd/*.service` | **Not run yet** (same CI job) |
+| `node/Dockerfile` and `deploy/container-entrypoint.sh` | **Not run yet** (no Docker locally; CI job drafted) |
+| Search page behind Caddy (`omi-web` on loopback, route `/`, search query) | Tested locally with the checkout's `omi-web`. On a deployed release it appears once `node/install.sh` installs `omi-web` (requested from Agent 1); until then `omi-web.service` exits quietly and Caddy shows a 503 page naming the relay address |
+| Hosting price comparison | **Not done** (sprint stopped early). Check current prices yourself |
+
+## Security finding: strfry does not verify peer TLS certificates
+
+strfry's sync client (uWebSockets in golpe) creates its TLS context without certificate
+verification. Tested: `omi sync` to a peer presenting a self-signed certificate for the wrong
+hostname succeeds. Consequences:
+
+- Event integrity is unaffected: every event is signature-checked and policy-checked on arrival.
+- An attacker on the network path can impersonate a peer: withhold events or observe traffic.
+- `SSL_CERT_FILE` is irrelevant to strfry for the same reason. (It does apply to Python and so
+  to `deploy/healthcheck.sh`, which verifies certificates fully and can take `--cacert`.)
+
+Mitigation until fixed: run `deploy/healthcheck.sh` regularly; it fails if a peer-facing
+certificate does not verify. Proposed fix (for the `omi` CLI owner): before each `wss://` sync,
+make a verified TLS connection to the peer with Python's `ssl` module and refuse the sync if it
+fails; longer term, fix verification upstream in strfry.
+
+## Server requirements
+
+- 64-bit Linux: Debian 13 (recommended), Debian 12, Ubuntu 24.04 or 26.04. amd64 or arm64.
+- 2 vCPU, 2 GB RAM, 40 GB disk is enough for the pilot. bootstrap.sh adds 2 GB swap on servers
+  with less than 3 GB RAM, because compiling strfry needs about 1 GB per compiler process
+  (measured: peak 995 MB for one process, 162 s single-threaded on an Apple M-series machine;
+  expect 5 to 15 minutes on a small VPS). 4 GB RAM avoids swapping during the build.
+- Disk growth (measured with synthetic listings): about 2.7 KB of database per event
+  (272 MB per 100,000 events; 60 MB per 20,000). A gzip snapshot is about 0.26 KB per event
+  (5.1 MB per 20,000). With 14 days of daily snapshots, 100,000 events need well under 1 GB.
+- Ports 80 and 443 reachable from the internet; a DNS name per node.
+
+Building on the server (the default) keeps every node independently verifiable. To skip the
+build, copy a `strfry` built at the pinned commit for the same OS and architecture and pass
+`--strfry-binary`.
+
+## Decisions and credentials needed from Sean
+
+1. Three operators (people) and a contact address for each (goes in your records, and
+   optionally `--email` for certificate expiry notices).
+2. Three providers (one per node) and an account at each, owned by its operator.
+3. Three DNS names, for example `omi1.example.org`, `omi2.example.org`, `omi3.example.org`
+   (different domains per operator is fine and more independent). Each needs an A record
+   (and AAAA if the server has IPv6) pointing at its server.
+4. SSH keys: each operator's public key installed when creating the server.
+5. The release to deploy: a git tag (create it on the commit that passed CI) or a full commit hash.
+
+No other secrets are needed. Node author keys are optional and only for publishing.
+
+## Commands, per node
+
+On each server, as an admin user with sudo (replace names):
+
+```sh
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/openmodelindex/openmodelindex.git ~/omi-deploy
+cd ~/omi-deploy && git checkout <TAG>
+sudo sh deploy/bootstrap.sh --domain omi1.example.org --ref <TAG> \
+  --peer wss://omi2.example.org --peer wss://omi3.example.org --email ops1@example.org
+```
+
+Node 2 uses `--domain omi2...` with peers 1 and 3; node 3 uses `--domain omi3...` with peers 1 and 2.
+Run the same command again at any time to repair; it does not touch existing node data.
+`--proxy none` skips Caddy (then use `deploy/nginx/omi.conf`).
+
+Then check, on each node:
+
+```sh
+sudo sh /opt/omi/current/deploy/healthcheck.sh       # exit 0 OK, 1 warnings, 2 failures
+sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node status
+curl -H 'Accept: application/nostr+json' https://omi1.example.org/
+```
+
+Peers show `failed` until the other nodes exist; they are retried with backoff automatically.
+
+### Layout on the server
+
+| Path | Contents |
+|---|---|
+| `/opt/omi/releases/<commit>` | one installed release (read-only, owned by root) |
+| `/opt/omi/current`, `/opt/omi/previous` | symlinks used by services and rollback |
+| `/var/lib/omi/node` | node home: `omi.conf`, `policy.conf`, `peers.txt`, `db/`, `keys/`, `logs/` |
+| `/var/lib/omi/backups` | daily snapshots |
+| `/etc/default/omi` | settings for units and scripts |
+| `/etc/systemd/system/omi-{relay,sync,web,backup}.service`, `omi-backup.timer` | system units running as `omi`, writable paths limited to `/var/lib/omi` |
+
+## Peers
+
+```sh
+sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node peer add wss://omi4.example.org
+sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node peer remove wss://omi4.example.org
+```
+
+The sync service rereads `peers.txt` each round. Each operator alone controls: their peer list,
+`policy.conf` (allowed or blocked authors), removals (`omi remove`), sync interval, backups,
+software release and server. No operator can push events past another node's checks.
+
+## Backups, off-host copies and restore
+
+`omi-backup.timer` writes one gzip snapshot plus manifest daily into `/var/lib/omi/backups` and
+keeps 14 days (`OMI_BACKUP_KEEP_DAYS`, always at least 3). Run one now: `sudo systemctl start omi-backup`.
+Snapshots contain only public signed events, never keys.
+
+Off-host copy, from the operator's own machine (add the admin user to the `omi` group first:
+`sudo usermod -aG omi <admin>`):
+
+```sh
+rsync -av admin@omi1.example.org:/var/lib/omi/backups/ ./omi1-backups/
+```
+
+Back up `/var/lib/omi/node/keys/author.key` separately and privately if the node publishes.
+
+Restore (same or new server, after bootstrap.sh):
+
+```sh
+sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node import \
+  /path/omi-snapshot-<time>.jsonl.gz --manifest /path/omi-snapshot-<time>.manifest.json
+```
+
+Syncing with peers also restores everything they have; a snapshot is needed only for events
+no peer holds.
+
+## Logs and retention
+
+OPERATOR-PROFILE.md asks operators to minimize logs. What a deployed node keeps:
+
+| Log | Where | Client IP addresses | Retention |
+|---|---|---|---|
+| strfry relay log | journal (`journalctl -u omi-relay`); under systemd `omi start --foreground` writes to stdout, not `logs/relay.log` | only 127.0.0.1, because every client arrives through Caddy and `realIpHeader` is empty | journal: 14 days (bootstrap.sh writes `/etc/systemd/journald.conf.d/omi-retention.conf`) |
+| sync results | `/var/lib/omi/node/logs/sync.log` (peer URLs, counts) | none | rotated by omi at 10 MiB, one old copy |
+| refused events | `/var/lib/omi/node/logs/rejected.log` | none | rotated at 1 MiB |
+| search page | journal (`journalctl -u omi-web`) | off by default (`log_clients`) | bootstrap.sh writes `web.conf` with `access_log = false`, because request lines contain search terms |
+| Caddy | journal (`journalctl -u caddy`): errors and certificate events only | no access log is configured | 14 days |
+| SSH | journal / auth log | yes (unavoidable for SSH) | 14 days |
+
+When running the relay without systemd (`omi start`), strfry writes `logs/relay.log`, which
+rotates only at start. A logrotate rule for that case, `/etc/logrotate.d/omi`:
+
+```
+/var/lib/omi/node/logs/relay.log /var/lib/omi/node/logs/sync.log {
+    daily
+    rotate 7
+    maxage 14
+    missingok
+    notifempty
+    compress
+    copytruncate
+    su omi omi
+}
+```
+
+If you add a Caddy access log for debugging, give it a short life and remove it afterwards:
+
+```
+log {
+    output file /var/log/caddy/omi-access.log {
+        roll_keep 3
+        roll_keep_for 72h
+    }
+}
+```
+
+## Upgrade and rollback
+
+```sh
+cd ~/omi-deploy && git fetch && git checkout <NEW_TAG>
+sudo sh deploy/upgrade.sh --ref <NEW_TAG>     # snapshot, install, switch, restart, verify
+sudo sh deploy/upgrade.sh --rollback          # back to the previous release
+sudo sh deploy/upgrade.sh --list
+```
+
+If the relay does not answer within 30 s after an upgrade, the previous release is restored
+automatically. strfry is rebuilt only when `node/VERSIONS` changes. If the strfry commit
+changes, an older strfry may not open the newer database; then roll back by stopping the
+relay, moving `db/` aside, and restoring the pre-upgrade snapshot.
+
+## Optional: container
+
+`node/Dockerfile` (untested; see the header for `docker build` and `docker run`). Publish ports
+only on loopback and keep Caddy on the host.
+
+## Local rehearsal
+
+```sh
+brew install caddy nginx      # or apt
+STRFRY_BINARY=... NAK_BINARY=... sh deploy/test-local-topology.sh
+```
+
+## Cost
+
+Not researched in this sprint. Plan for one small VPS (2 vCPU, 2 to 4 GB, 40 GB) per operator
+and a domain each; check the providers' current price pages before deciding.
+
+## Checklist
+
+- [ ] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)
+- [ ] release tag created on a commit with green CI
+- [ ] three operators, providers, DNS names, SSH keys decided
+- [ ] DNS A/AAAA records point at each server
+- [ ] bootstrap.sh run on each node with the other two as peers
+- [ ] healthcheck.sh exits 0 on all three (after the first sync round)
+- [ ] each operator copies a snapshot off-host
+- [ ] provider firewall (if any) allows 22, 80, 443 only
