@@ -1652,6 +1652,12 @@ def make_handler(app):
                 return self.send(200, app.pages.browse(db, Search.from_params(params, page_size)))
             if path == "/about":
                 return self.send(200, app.pages.about(db))
+            if path == "/api/snapshot":
+                snap = app.pages.latest_snapshot()
+                if not snap:
+                    return self.json(404, {"error": "this node has not published a snapshot yet"})
+                return self.json(200, dict(snap, data_url="/snapshot/files/" + snap["data"],
+                                           manifest_url="/snapshot/files/" + snap["manifest"]))
             if path == "/run":
                 return self.send(200, app.pages.run())
             if path == "/connect":

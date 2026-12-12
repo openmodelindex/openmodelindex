@@ -528,6 +528,12 @@ class TakePart(Base):
         self.assertIn("omi peer add wss://node.example.org", body)
         self.assertNotIn("javascript:", body)
 
+    def test_api_snapshot(self):
+        self.start([listing("One")])
+        st, _, body = self.get("/api/snapshot")
+        self.assertEqual(st, 404)
+        self.assertIn("not published", body)
+
     def test_brand_by_name(self):
         os.environ["OMI_WEB_BRAND"] = "piraitebay"
         self.start([listing("One")])
