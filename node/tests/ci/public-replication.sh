@@ -51,7 +51,7 @@ assert any(x['kind'] in (2003,7864) for x in e), 'No model listings'
 PY
 # No peer remains configured, so the container's recurring sync has no target.
 # A fresh node has no author key and no local events to send.
-timeout 360 docker exec "$a" omi sync --peer "$peer" --force --json > "$tmp/sync.json"
+timeout 360 docker exec "$a" omi sync --peer "$peer" --force --quiet --json > "$tmp/sync.json"
 cat "$tmp/sync.json"
 python3 - "$tmp/sync.json" <<'PY'
 import json,sys
@@ -75,6 +75,8 @@ PY
 # Turn off the initial replica and restore a fresh node with no network at all.
 docker stop "$a" >/dev/null
 start "$b" none
+# Docker copies into the container as root; these files contain public metadata only.
+chmod 644 "$snapshot" "$manifest"
 docker cp "$snapshot" "$b:/tmp/restore.jsonl"
 docker cp "$manifest" "$b:/tmp/restore.manifest.json"
 timeout 300 docker exec "$b" omi import /tmp/restore.jsonl --manifest /tmp/restore.manifest.json
