@@ -12,8 +12,9 @@ It is a list, not a download site. An OMI node stores small text records ("this 
 this version, this license, these files, available from this torrent or this IPFS
 address"). It never stores or sends the model files themselves.
 
-Anyone can run a node. Nodes copy records from each other, so the list survives even if
-any single node, website, company or person disappears.
+Anyone can run a node. Nodes copy records from each other, so the list does not depend on
+any single node, website, company or person. It survives as long as some nodes and copies
+of it do.
 
 ## Why it exists
 
@@ -90,16 +91,16 @@ ones:
 
 ## Current status
 
-December 2026: a **private pilot**, schema draft 0.2. The node software works and passes
-its own test suite on a single machine. It has not yet been run as a public service, has
-not been tested between independent hosts over the internet, and the record format may
-still change. Do not rely on it for anything important yet. See
-[../ROADMAP.md](../ROADMAP.md).
+The protocol and record format are draft 0.2 and may still change. The reference node
+software (release v0.2.0) is public, and [piraitebay.com](https://piraitebay.com/) is the first
+public node. The listing kind 7864 is provisional and not yet registered, and the
+[listing policy](listing-policy.md) is a proposal. See the [roadmap](../ROADMAP.md).
 
 ## Where to go next
 
+- Search the index: [piraitebay.com](https://piraitebay.com/), the first public node
+- Run a node: [run-a-node.md](run-a-node.md)
 - Try it on your own computer: [../QUICKSTART.md](../QUICKSTART.md)
-- Run a node properly: [operator-guide.md](operator-guide.md)
 - Understand the privacy implications: [privacy-and-security.md](privacy-and-security.md)
 - Add a model to the index: [submitting-records.md](submitting-records.md)
 - Technical specifications: [../PROTOCOL.md](../PROTOCOL.md), [../SCHEMA.md](../SCHEMA.md),

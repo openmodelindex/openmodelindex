@@ -3,44 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open Model Index documentation - Open Model Index</title>
+<title>Open Model Index</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<p class="actions"><a class="support" href="support.html">Support the Network</a>
-<a href="run-a-node.html">Run a node</a>
-<a href="https://piraitebay.com/">Search the index</a>
-<a href="agent.md">Guide for AI agents</a>
-<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
-<nav><strong>Home</strong> | <a href="support.html">Support the Network</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<p class="site"><a href="index.html">Open Model Index</a></p>
+<nav aria-label="Site"><a href="index.html" aria-current="page">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
 <main>
-<h1 id="open-model-index-documentation">Open Model Index documentation</h1>
-<p>Open Model Index (OMI) is a shared, searchable list of AI models that may be freely redistributed, with information about where copies can be downloaded. It is a list, not a download site. Status: private pilot, schema draft 0.2.</p>
-<h2 id="support-the-network">Support the Network</h2>
-<p>The most useful thing anyone can do is <strong>run an independent node</strong>: <a href="support.html">Support the Network</a>. The easiest way is to give your AI agent this prompt:</p>
-<pre><code>Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.</code></pre>
-<p>Or use <a href="https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml">one click on a Hostinger VPS</a>, or <a href="run-a-node.html">two commands on any server with Docker</a>. Search the index on any node, for example <a href="https://piraitebay.com/">piraitebay.com</a>.</p>
-<h2 id="start-here">Start here</h2>
-<ul><li><a href="what-is-omi.html">What is OMI?</a> A plain-language explanation for non-specialists.</li><li><a href="run-a-node.html">Run a node</a> Agent, one click, or two Docker commands.</li><li><a href="agent.md">Guide for AI agents</a> The deployment procedure an agent follows (plain Markdown).</li><li><a href="hosting-providers.html">Hosting providers</a> Where nodes can run, and what is left to do by hand.</li><li><a href="quickstart.html">Quickstart</a> Without Docker: two nodes on your own computer.</li></ul>
-<h2 id="running-a-node">Running a node</h2>
-<ul><li><a href="operator-guide.html">Operator guide</a> Install, configure, sync, publish, back up, upgrade.</li><li><a href="troubleshooting.html">Troubleshooting</a> Symptoms, causes and fixes.</li><li><a href="joining-a-network.html">Joining a network</a> Connect your node to existing nodes.</li><li><a href="starting-an-independent-network.html">Starting an independent network</a> Set up a group of nodes from scratch.</li><li><a href="privacy-and-security.html">Privacy and security</a> What a node stores, logs and exposes; keys; threat model.</li><li><a href="hostinger.html">Hostinger VPS walkthrough</a> The first public node, step by step.</li><li><a href="cloudflare-pages.html">Publishing this site</a> Cloudflare Pages (or any static host) from GitHub.</li><li>Server deployment with TLS: <a href="deployment.html">../DEPLOYMENT.md</a> (when present).</li><li>Testing: <a href="testing.html">../node/TESTING.md</a> Linux and macOS install, test suites, CI and Raspberry Pi notes.</li><li>Web search page: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">../node/web/README.md</a> <code>omi-web</code> configuration, branding and demo.</li></ul>
-<h2 id="writing-records">Writing records</h2>
-<ul><li><a href="submitting-records.html">Submitting records</a> Listings, labels, corrections and withdrawals, step by step.</li><li><a href="metadata-format.html">Record format</a> Every field, with examples that validate.</li><li><a href="examples/index.html">Example templates</a> Ready-to-copy templates.</li></ul>
-<h2 id="policy">Policy</h2>
-<ul><li><a href="listing-policy.html">Listing policy (proposal)</a> Draft public listing and redistribution policy. Not adopted.</li></ul>
-<h2 id="specifications">Specifications</h2>
-<ul><li><a href="protocol.html">../PROTOCOL.md</a> Interoperability, replication and recovery.</li><li><a href="schema.html">../SCHEMA.md</a> Record format (authoritative).</li><li><a href="operator-profile.html">../OPERATOR-PROFILE.md</a> Required node behavior.</li><li><a href="roadmap.html">../ROADMAP.md</a> Phases and release gates.</li><li><a href="pilot-notes.html">../node/PILOT-NOTES.md</a> Specification issues found while building the node.</li></ul>
-<h2 id="about-these-documents">About these documents</h2>
-<ul><li><a href="review-findings.html">Review findings</a> Hidden assumptions and confusing steps found while writing these docs.</li><li>The static website in <a href="https://github.com/openmodelindex/openmodelindex/tree/main/docs/site">site/</a> is generated from these files by <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/build-site.py">build-site.py</a> (<code>python3 docs/build-site.py</code>). It is plain HTML and CSS, works offline and from any web host, and is not needed to run a node.</li></ul>
+<h1 id="open-model-index">Open Model Index</h1>
+<p>Open Model Index is a decentralized index of openly redistributable AI models. Anyone can run a node, share records and help keep models discoverable without relying on a single platform.</p>
+<h2 id="search-the-index">Search the index</h2>
+<p><a href="https://piraitebay.com/">piraitebay.com</a> is the first public node. Every node offers the same kind of search page over its own copy of the index.</p>
+<h2 id="run-a-node">Run a node</h2>
+<p>Each node keeps a full copy of the index and shares it with other nodes. The more independent nodes there are, the harder the index is to lose. <a href="run-a-node.html">How to run a node</a>: with a hosting provider, with your AI agent, or by hand.</p>
+<h2 id="documentation">Documentation</h2>
+<p><a href="documentation.html">Technical specifications and operator guides</a>, starting with <a href="what-is-omi.html">What is Open Model Index?</a></p>
+<h2 id="in-short">In short</h2>
+<ul><li>The index holds short signed records: which model, which version, which license, which files, and where copies can be downloaded (BitTorrent, IPFS or the web). Nodes never store or send model files.</li><li>A signature shows who made a record, not that the record is true.</li><li>Nodes copy records from each other, and each operator decides what their node accepts and shows. The index survives only as long as nodes and copies of it survive.</li></ul>
+<h2 id="status">Status</h2>
+<p>The protocol and record format are draft 0.2. The reference node software (release v0.2.0) is public, and piraitebay.com is the first public node. The listing kind 7864 is provisional and not yet registered, and the <a href="listing-policy.html">listing policy</a> is a proposal. See the <a href="roadmap.html">roadmap</a>.</p>
 </main>
 <footer>
-<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/README.md">docs/README.md</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
-The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
-<a href="support.html">run one of your own</a>.</p>
+<p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+Page source: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/home.md">docs/home.md</a>.</p>
 </footer>
 </body>
 </html>

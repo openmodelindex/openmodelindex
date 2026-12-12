@@ -6,8 +6,7 @@ commands given here to your own variations. Plain-language docs for humans: http
 
 What an OMI node is: a small service that keeps a full, signed copy of a shared index of
 openly redistributable AI models, syncs it with other nodes, and serves a search page. It stores
-metadata only, never model files. Every node is equal. Running one is the main way people support
-the network.
+metadata only, never model files. Every node is equal.
 
 What you will produce: a running node in Docker on a server the user controls, reachable at
 `https://<their domain>/` (or `http://<server address>/` without a domain), syncing with at least
@@ -283,8 +282,8 @@ EOF
 sudo docker compose up -d
 ```
 
-The search page's "Support the Network" page then shows each address with its network, a copy
-button and a QR code, after the options for running a node. Entries with a wrong format or a bad
+The node's `/support` page then shows each address with its network, a copy button and a QR
+code, after a pointer to running a node. Entries with a wrong format or a bad
 Bitcoin or Litecoin checksum are left out and reported in `sudo docker compose logs omi`. Ask the
 user to scan each QR code with their own wallet and compare the address before announcing it.
 
@@ -298,4 +297,4 @@ Finish with a short report:
 - Verification results from section 10 (status, HTTP code, NIP-11 name, event count).
 - What remains for them, if anything (for example DNS still propagating, or a cloud firewall).
 - How to upgrade (section 11), and that they can tell others to run a node too:
-  https://openmodelindex.org/support.html
+  https://openmodelindex.org/run-a-node.html

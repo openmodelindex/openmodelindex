@@ -3,48 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Run your own OMI node - Open Model Index</title>
+<title>Run a node - Open Model Index</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<p class="actions"><a class="support" href="support.html">Support the Network</a>
-<a href="run-a-node.html">Run a node</a>
-<a href="https://piraitebay.com/">Search the index</a>
-<a href="agent.md">Guide for AI agents</a>
-<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
-<nav><a href="index.html">Home</a> | <a href="support.html">Support the Network</a> | <a href="what-is-omi.html">What is OMI?</a> | <strong>Run a node</strong> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<p class="site"><a href="index.html">Open Model Index</a></p>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html" aria-current="page">Run a node</a> <a href="documentation.html">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
 <main>
-<h1 id="run-your-own-omi-node">Run your own OMI node</h1>
-<p>An OMI node keeps a full copy of the Open Model Index, shares it with other nodes and serves a search page. Every node is equal: yours does not depend on any other node once it has synced, and nobody can switch it off but you.</p>
-<p>You need a server or always-on computer: Linux on amd64 or arm64 (a small VPS, a home server, or a Raspberry Pi 4 or 5 with a 64-bit OS). Pick whichever way below is easiest for you.</p>
-<h2 id="easiest-ask-your-ai-agent">Easiest: ask your AI agent</h2>
-<p>Give this prompt to Claude Code, Codex or another agent that can work on your server:</p>
-<pre><code>Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.</code></pre>
-<p>It follows <a href="agent.md">agent.md</a>: checks the server, gives you the DNS records to create, asks before anything that costs money or changes your system, then starts and verifies the node.</p>
-<h2 id="one-click-hostinger-vps">One click: Hostinger VPS</h2>
-<p><a href="https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml">Deploy on Hostinger</a> creates a VPS running a node. You choose and pay for the plan. For your own domain with HTTPS afterwards, see <a href="hostinger.html">hostinger.md</a>. Other providers: <a href="hosting-providers.html">hosting-providers.md</a>.</p>
-<h2 id="two-commands-on-any-server-with-docker">Two commands on any server with Docker</h2>
+<h1 id="run-a-node">Run a node</h1>
+<p>A node keeps a full copy of the Open Model Index, shares it with other nodes and serves a search page. It stores signed metadata only, never model files. Once it has synced, it keeps working even if every other node disappears.</p>
+<p>You need an always-on Linux server (amd64 or arm64) with 1 GB of memory (2 GB is more comfortable), about 10 GB of disk, a public IPv4 address and inbound TCP ports 80 and 443. A small VPS is the usual choice. A Raspberry Pi 4 or 5 with a 64-bit OS should work but has not been tested on real hardware yet.</p>
+<p>There are three ways to set one up:</p>
+<ol><li><a href="#1-with-a-hosting-provider">With a hosting provider</a></li><li><a href="#2-with-your-ai-agent">With your AI agent</a></li><li><a href="#3-by-hand">By hand</a>, which also covers settings and everyday commands</li></ol>
+<h2 id="1-with-a-hosting-provider">1. With a hosting provider</h2>
+<h3 id="one-click-on-hostinger">One click on Hostinger</h3>
+<p><a href="https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml">Deploy on Hostinger</a> creates a Hostinger VPS and starts a node on it from the public Compose file. The node then answers on plain HTTP at the server's IP address. OMI has no arrangement with Hostinger.</p>
+<p>What you still do yourself:</p>
+<ul><li>Choose and pay for a VPS plan on Hostinger's site.</li><li>For your own domain with HTTPS: create the DNS records (<a href="#your-domain-and-https">Your domain and HTTPS</a>) and set <code>OMI_DOMAIN</code>. In Hostinger's Docker Manager, open the project and add the setting as an environment variable. If that does not work, connect over SSH, find the project folder with <code>docker compose ls</code>, add the setting to the <code>.env</code> file there and run <code>docker compose up -d</code>.</li><li>If you turn on the hPanel firewall, allow TCP 22 (SSH), 80 and 443.</li></ul>
+<h3 id="any-vps-with-docker">Any VPS with Docker</h3>
+<p>Many providers sell a VPS with Docker already installed, for example DigitalOcean, Hetzner, Vultr, Linode and OVHcloud. On a plain Debian or Ubuntu server, install Docker first with <code>curl -fsSL https://get.docker.com | sh</code>. Then connect over SSH and run:</p>
 <pre><code>mkdir omi &amp;&amp; cd omi
 curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
 docker compose up -d</code></pre>
-<p>Open <code>http://&lt;your server&#x27;s address&gt;/</code> in a browser. You have a node. It copies the index from its first peer within a few minutes, then keeps itself up to date.</p>
-<p>The release copy of the Compose file pins the image by digest. The copy on the <code>main</code> branch (<code>https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml</code>) follows the newest image of the 0.2 line instead.</p>
-<h2 id="with-your-own-domain-and-https">With your own domain and HTTPS</h2>
-<ol><li>In your DNS, point the domain (for example <code>omi.example.org</code>) at your server: an <code>A</code> record with the server's IPv4 address, and an <code>AAAA</code> record if it has IPv6.</li><li>Make sure ports 80 and 443 reach the server (most VPS firewalls allow them; check yours).</li><li>Next to <code>docker-compose.yml</code>, create a file named <code>.env</code>:</li></ol>
+<p>Open <code>http://&lt;your server&#x27;s address&gt;/</code> in a browser. The node copies the index from its first peer, usually within a few minutes, and then keeps itself up to date. Next, give it <a href="#your-domain-and-https">your own domain</a>.</p>
+<p>Server panels such as Coolify, Dokploy, CapRover and Portainer can run the same Compose file (untested; they usually need <code>OMI_HTTP_PORT</code> and <code>OMI_HTTPS_PORT</code> set to free ports). Container platforms such as Render, Railway or Fly.io do not fit yet: the node is two containers with its own HTTPS.</p>
+<h2 id="2-with-your-ai-agent">2. With your AI agent</h2>
+<p>If you use an AI agent that can work on a server, such as Claude Code or Codex, give it this prompt:</p>
+<pre class="wrap"><code>Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.</code></pre>
+<p>The agent follows the <a href="agent.md">deployment guide for agents</a>, which you can read first. It checks your server, gives you the DNS records to create, asks before anything that costs money or changes your system, then starts the node and verifies it.</p>
+<h2 id="3-by-hand">3. By hand</h2>
+<p>Start the node with the three commands under <a href="#any-vps-with-docker">Any VPS with Docker</a>. Everything below runs in the folder that holds <code>docker-compose.yml</code>, and works the same however you started the node.</p>
+<h3 id="your-domain-and-https">Your domain and HTTPS</h3>
+<ol><li>At your DNS provider, point the domain (for example <code>omi.example.org</code>) at the server: an <code>A</code> record with its IPv4 address, and an <code>AAAA</code> record if it has IPv6. Remove other <code>A</code> and <code>AAAA</code> records for that name. If the DNS is on Cloudflare, set the records to <strong>DNS only</strong> (grey cloud): the node needs direct connections for its certificate and for other nodes.</li><li>Make sure ports 80 and 443 reach the server, including in your provider's firewall.</li><li>Wait until <code>dig +short omi.example.org</code> shows the server's address.</li></ol>
+<p>Then, next to <code>docker-compose.yml</code>, create a file named <code>.env</code> and run <code>docker compose up -d</code>:</p>
 <pre><code>OMI_DOMAIN=omi.example.org
 OMI_NAME=my-omi-node</code></pre>
-<ol><li><code>docker compose up -d</code></li></ol>
-<p>The certificate is fetched and renewed automatically. Your search page is at <code>https://omi.example.org/</code> and other nodes connect to <code>wss://omi.example.org</code>.</p>
-<h2 id="choosing-peers">Choosing peers</h2>
-<p>By default a new node starts from <code>wss://piraitebay.com</code>, the first public node. It is only a starting point and has no special role: any OMI node works the same. To start from other nodes instead, set them in <code>.env</code> (separated by spaces):</p>
+<p>The certificate is fetched and renewed automatically. Your search page is at <code>https://omi.example.org/</code>, and other nodes connect to <code>wss://omi.example.org</code>.</p>
+<h3 id="peers">Peers</h3>
+<p>A new node starts from <code>wss://piraitebay.com</code>, the first public node. It is only a starting point and has no special role. To start from other nodes, list them in <code>.env</code>, separated by spaces, or leave the list empty to start with none:</p>
 <pre><code>OMI_PEERS=wss://omi.example.net wss://omi.example.com</code></pre>
-<p><code>OMI_PEERS=</code> (empty) starts with no peers. You can add one at any time:</p>
-<pre><code>docker compose exec omi omi peer add wss://another-node.example.org</code></pre>
+<p>Add a peer at any time with <code>docker compose exec omi omi peer add wss://another-node.example.org</code>.</p>
 <p>Every record is signed by its author and checked by your node, so a peer cannot forge or alter records. A peer can only offer records; your node decides what to keep.</p>
-<h2 id="everyday-commands">Everyday commands</h2>
+<h3 id="everyday-commands">Everyday commands</h3>
 <table>
 <tr><th>What</th><th>Command</th></tr>
 <tr><td>Status</td><td><code>docker compose exec omi omi status</code></td></tr>
@@ -53,8 +55,8 @@ OMI_NAME=my-omi-node</code></pre>
 <tr><td>Stop</td><td><code>docker compose down</code> (your data stays)</td></tr>
 <tr><td>Snapshot now</td><td><code>docker compose exec omi omi export --gzip</code></td></tr>
 </table>
-<p>The node takes a snapshot every 24 hours and keeps the newest 14. Visitors can download the newest one from the "Download this index" link on your search page.</p>
-<h2 id="all-settings">All settings</h2>
+<p>The node also takes a snapshot every 24 hours and keeps the newest 14. Visitors can download the newest one from your search page.</p>
+<h3 id="all-settings">All settings</h3>
 <p>Put any of these in <code>.env</code>. None is required.</p>
 <table>
 <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
@@ -67,28 +69,27 @@ OMI_NAME=my-omi-node</code></pre>
 <tr><td><code>OMI_HTTP_PORT</code>, <code>OMI_HTTPS_PORT</code></td><td><code>80</code>, <code>443</code></td><td>Host ports, if those are taken.</td></tr>
 <tr><td><code>OMI_BACKUP_HOURS</code></td><td><code>24</code></td><td>Hours between snapshots; <code>0</code> turns them off.</td></tr>
 <tr><td><code>OMI_BACKUP_KEEP</code></td><td><code>14</code></td><td>Snapshots kept.</td></tr>
-<tr><td><code>OMI_WEB_DONATE_ENABLED</code></td><td><code>false</code></td><td>Add your donation addresses to the Support the Network page (see below).</td></tr>
-<tr><td><code>OMI_IMAGE</code></td><td><code>ghcr.io/openmodelindex/omi-node:0.2</code></td><td>Node image. Releases also give a digest-pinned file.</td></tr>
+<tr><td><code>OMI_WEB_DONATE_ENABLED</code></td><td><code>false</code></td><td>Show your donation addresses (see <a href="#donations">Donations</a>).</td></tr>
+<tr><td><code>OMI_IMAGE</code></td><td><code>ghcr.io/openmodelindex/omi-node:0.2</code></td><td>Node image.</td></tr>
 </table>
-<h2 id="optional-donation-addresses">Optional: donation addresses</h2>
-<p>Every node has a <strong>Support the Network</strong> page that asks visitors first to run a node of their own, since more independent nodes help the index more than money does. Operators may add their own donation addresses there. Off by default, and there are no default addresses: nothing from another node is ever shown on yours.</p>
-<p>Each entry is <code>ASSET | NETWORK | ADDRESS</code>, separated by <code>;</code>. The network is required, so visitors know which chain to send on:</p>
+<p>More search page settings: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">node/web/README.md</a>.</p>
+<h3 id="which-compose-file">Which Compose file</h3>
+<p>The copy attached to each <a href="https://github.com/openmodelindex/openmodelindex/releases">GitHub release</a> pins the node image by digest, so it always runs exactly the published image; the release also lists a <code>SHA256SUMS</code> file. The copy on the <code>main</code> branch, which the Hostinger link uses, follows the newest image of the 0.2 line instead.</p>
+<h3 id="without-docker">Without Docker</h3>
+<p>A node also runs directly on Linux or macOS with Python 3. Try it on your own computer with the <a href="quickstart.html">quickstart</a>; the <a href="operator-guide.html">operator guide</a> covers a full install, and <a href="deployment.html">DEPLOYMENT.md</a> a hardened server install with systemd.</p>
+<h2 id="other-ways-to-help">Other ways to help</h2>
+<ul><li><strong>Keep a copy.</strong> Every node offers its whole index as one download (for example <a href="https://piraitebay.com/snapshot">piraitebay.com/snapshot</a>). Keep it, or share it.</li><li><strong>Add good records</strong> of openly redistributable models: <a href="submitting-records.html">Submitting records</a>.</li><li><strong>Improve the code or documentation</strong> on <a href="https://github.com/openmodelindex/openmodelindex">GitHub</a>.</li></ul>
+<h3 id="donations">Donations</h3>
+<p>Open Model Index has no central organization and no account that accepts money. Some node operators accept donations to help pay for their own server. If they do, their node's search page shows the addresses, and the money goes to that operator only.</p>
+<p>To accept donations on your own node, add your addresses to <code>.env</code>. Each entry is <code>ASSET | NETWORK | ADDRESS</code>, separated by <code>;</code>:</p>
 <pre><code>OMI_WEB_DONATE_ENABLED=true
-OMI_WEB_DONATE_ADDRESSES=Bitcoin | Bitcoin | bc1q...; USDC | Base | 0x...; Monero | Monero | 4...
+OMI_WEB_DONATE_ADDRESSES=Bitcoin | Bitcoin | bc1q...; USDC | Base | 0x...
 OMI_WEB_DONATE_TEXT=Thank you for helping pay for this server.</code></pre>
-<p>Each address is shown with its network, a copy button and a QR code. Bitcoin and Litecoin addresses are checked against their checksums, and Ethereum-style, Monero and Solana addresses against their format; entries that fail are left out and named in <code>docker compose logs omi</code>. Scan each QR code with your own wallet before announcing the page.</p>
-<h2 id="hosting-providers">Hosting providers</h2>
-<p>See <a href="hosting-providers.html">hosting-providers.md</a>: Hostinger's one-click link, VPS providers with Docker images, and server panels.</p>
-<h2 id="manual-installation-without-docker">Manual installation without Docker</h2>
-<p>A node also runs directly on Linux or macOS with Python 3; see the <a href="quickstart.html">quickstart</a> and <a href="operator-guide.html">operator guide</a>.</p>
-<h2 id="verifying-what-you-run">Verifying what you run</h2>
-<p>Each release lists the image digests for both <code>amd64</code> and <code>arm64</code> and a <code>SHA256SUMS</code> file. The release copy of <code>docker-compose.yml</code> pins the image by digest, so it always runs exactly the image that was published. See <a href="deployment.html">DEPLOYMENT.md</a>.</p>
+<p>Each address is shown with its network, a copy button and a QR code. Addresses with a bad checksum or format are left out and named in <code>docker compose logs omi</code>. Scan each QR code with your own wallet before announcing the page. Donations are off by default, and a node never shows another node's addresses.</p>
 </main>
 <footer>
-<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/run-a-node.md">docs/run-a-node.md</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
-The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
-<a href="support.html">run one of your own</a>.</p>
+<p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+Page source: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/run-a-node.md">docs/run-a-node.md</a>.</p>
 </footer>
 </body>
 </html>

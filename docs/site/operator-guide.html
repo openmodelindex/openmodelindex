@@ -8,17 +8,12 @@
 </head>
 <body>
 <header>
-<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<p class="actions"><a class="support" href="support.html">Support the Network</a>
-<a href="run-a-node.html">Run a node</a>
-<a href="https://piraitebay.com/">Search the index</a>
-<a href="agent.md">Guide for AI agents</a>
-<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
-<nav><a href="index.html">Home</a> | <a href="support.html">Support the Network</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <strong>Operator guide</strong> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<p class="site"><a href="index.html">Open Model Index</a></p>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
 <main>
 <h1 id="omi-node-operator-guide">OMI node operator guide</h1>
-<p>This is the complete guide to installing and running an Open Model Index node (pilot, profile draft 0.2). If you only want to try it quickly, start with <a href="quickstart.html">../QUICKSTART.md</a>. If you do not yet know what OMI is, read <a href="what-is-omi.html">what-is-omi.md</a> first.</p>
+<p>This is the complete guide to installing and running an Open Model Index node without Docker (profile draft 0.2). With Docker, follow <a href="run-a-node.html">run-a-node.md</a> instead. To try it quickly, start with <a href="quickstart.html">../QUICKSTART.md</a>. If you do not yet know what OMI is, read <a href="what-is-omi.html">what-is-omi.md</a> first.</p>
 <p>Every command shown here was run against the pilot node (<code>omi 0.2.0-pilot</code>) on macOS (arm64) while writing this guide. Output is abbreviated where marked.</p>
 <p>Contents:</p>
 <ol><li><a href="#1-what-you-are-installing">What you are installing</a></li><li><a href="#2-requirements">Requirements</a></li><li><a href="#3-install">Install</a></li><li><a href="#4-create-and-start-a-node">Create and start a node</a></li><li><a href="#5-the-node-directory">The node directory</a></li><li><a href="#6-configuration-reference">Configuration reference</a></li><li><a href="#7-peers-and-synchronization">Peers and synchronization</a></li><li><a href="#8-running-continuously">Running continuously</a></li><li><a href="#9-accepting-connections-from-other-hosts">Accepting connections from other hosts</a></li><li><a href="#10-publishing-records">Publishing records</a></li><li><a href="#11-searching-and-inspecting">Searching and inspecting</a></li><li><a href="#12-local-policy-and-removing-records">Local policy and removing records</a></li><li><a href="#13-backups-snapshots-and-recovery">Backups, snapshots and recovery</a></li><li><a href="#14-upgrading-and-uninstalling">Upgrading and uninstalling</a></li><li><a href="#15-command-reference">Command reference</a></li><li><a href="#16-testing-your-installation">Testing your installation</a></li><li><a href="#17-known-limits-of-the-pilot">Known limits of the pilot</a></li></ol>
@@ -288,7 +283,7 @@ import complete</code></pre>
 <p><code>import</code> needs the relay running, because every record goes through the same checks as synced records (strict JSON, format, signature, your policy). It refuses a snapshot that does not match its manifest. Without <code>--manifest</code> it still checks every record, but cannot tell whether the file was truncated. Importing the same snapshot twice is harmless. Exit status 2 means some lines were refused; they are listed.</p>
 <p>Back up <code>keys/author.key</code> separately and privately if you publish. It is never included in snapshots. If you lose it, you can no longer publish corrections or withdrawals as the same author.</p>
 <p>The <code>db/</code> directory can be copied while the relay is stopped, but only to the same strfry version and platform. Snapshots are the portable backup.</p>
-<p>Measured restore speed: about 800 records per second (125 seconds for 100,000), limited by the per-record policy check. Bootstrapping an empty node with <code>omi sync</code> is about twice as fast. See <a href="pilot-notes.html">../node/PILOT-NOTES.md</a> section 12.</p>
+<p>Measured restore speed: about 800 records per second (125 seconds for 100,000), limited by the per-record policy check. Bootstrapping an empty node with <code>omi sync</code> is about twice as fast. See <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/PILOT-NOTES.md">../node/PILOT-NOTES.md</a> section 12.</p>
 <h2 id="14-upgrading-and-uninstalling">14. Upgrading and uninstalling</h2>
 <p>Upgrade: get the new <code>node/</code> directory and run <code>install.sh</code> again with the same <code>--prefix</code>. It replaces the programs and leaves node directories alone. If <code>VERSIONS</code> changed the strfry commit, the installer rebuilds strfry; take a snapshot first (<code>omi export</code>) in case the new strfry cannot read the old database, then restart the relay. After upgrading, run <code>omi config</code>, restart, and run <code>omi doctor</code>.</p>
 <p>Uninstall: stop every node (<code>omi stop</code>), remove the prefix directory (<code>~/.local/omi</code>) and the <code>omi</code> symlink. Node directories (<code>~/.omi</code>) are separate; delete them only if you no longer want the data and keys.</p>
@@ -321,13 +316,11 @@ python3 -m unittest discover -s tests -p &#x27;test_*.py&#x27;
 STRFRY_BINARY=~/.local/omi/bin/strfry NAK_BINARY=~/.local/omi/bin/nak bash tests/conformance.sh</code></pre>
 <p>The unit tests check the validator against signed fixtures in a few seconds. The conformance suite builds the release tarball, installs it in a temporary directory, runs several nodes on loopback ports (<code>BASE_PORT</code>, default 17700) and checks synchronization, policy, removal, recovery and snapshots. It removes only the directory it created. Details: <a href="testing.html">../node/TESTING.md</a> and <code>node/tests/last-conformance-run.txt</code> for the latest recorded result.</p>
 <h2 id="17-known-limits-of-the-pilot">17. Known limits of the pilot</h2>
-<ul><li>Tested on macOS (arm64). Linux is being tested in CI; independent hosts over the internet with TLS have not been tested yet.</li><li>No public relay, website or discovery service. Peers are configured by hand.</li><li>strfry's relay log records client IP addresses. See <a href="privacy-and-security.html">privacy-and-security.md</a>.</li><li>Kind 7864 and the <code>btmh:</code>, <code>ipfs:</code> and <code>sha256:</code> identifier prefixes are provisional. Do not send OMI records to unrelated public Nostr relays.</li><li>Specification issues found while building the node are in <a href="pilot-notes.html">../node/PILOT-NOTES.md</a>.</li><li>Problems with these instructions are listed in <a href="review-findings.html">review-findings.md</a>.</li></ul>
+<ul><li>Tested on macOS (arm64). Linux is being tested in CI; independent hosts over the internet with TLS have not been tested yet.</li><li>No public relay, website or discovery service. Peers are configured by hand.</li><li>strfry's relay log records client IP addresses. See <a href="privacy-and-security.html">privacy-and-security.md</a>.</li><li>Kind 7864 and the <code>btmh:</code>, <code>ipfs:</code> and <code>sha256:</code> identifier prefixes are provisional. Do not send OMI records to unrelated public Nostr relays.</li><li>Specification issues found while building the node are in <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/PILOT-NOTES.md">../node/PILOT-NOTES.md</a>.</li><li>Problems with these instructions are listed in <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/review-findings.md">review-findings.md</a>.</li></ul>
 </main>
 <footer>
-<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/operator-guide.md">docs/operator-guide.md</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
-The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
-<a href="support.html">run one of your own</a>.</p>
+<p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+Page source: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/operator-guide.md">docs/operator-guide.md</a>.</p>
 </footer>
 </body>
 </html>

@@ -9,10 +9,8 @@ curl -fsSLO https://raw.githubusercontent.com/openmodelindex/openmodelindex/main
 docker compose up -d
 ```
 
-Instructions, settings and everyday commands: [docs/run-a-node.md](../../docs/run-a-node.md).
-Hostinger walkthrough: [docs/hostinger.md](../../docs/hostinger.md).
-
-[![Deploy on Hostinger](https://assets.hostinger.com/vps/deploy.svg)](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml)
+Instructions, settings, everyday commands and hosting providers:
+[Run a node](https://openmodelindex.org/run-a-node.html) ([source](../../docs/run-a-node.md)).
 
 Notes for maintainers:
 

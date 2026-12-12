@@ -3,21 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OMI roadmap — pilot draft 0.2 - Open Model Index</title>
+<title>OMI roadmap: draft 0.2 - Open Model Index</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<p class="actions"><a class="support" href="support.html">Support the Network</a>
-<a href="run-a-node.html">Run a node</a>
-<a href="https://piraitebay.com/">Search the index</a>
-<a href="agent.md">Guide for AI agents</a>
-<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
-<nav><a href="index.html">Home</a> | <a href="support.html">Support the Network</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <strong>Roadmap</strong></nav>
+<p class="site"><a href="index.html">Open Model Index</a></p>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
 <main>
-<h1 id="omi-roadmap--pilot-draft-02">OMI roadmap — pilot draft 0.2</h1>
+<h1 id="omi-roadmap-draft-02">OMI roadmap: draft 0.2</h1>
 <h2 id="0-architecture-research--completed-locally">0. Architecture research — completed locally</h2>
 <p>See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the CLAUDE reports. Existing software passed 27 local survival checks. Adopt Nostr NIP-01/77, NIP-35 where compatible, NIP-32, strfry/LMDB and transport-neutral package metadata. SCHEMA.md and OPERATOR-PROFILE.md are the revised implementation target, not yet validated. Preserve research and results.</p>
 <h2 id="1-next-deliverable-installable-private-pilot">1. Next deliverable: installable private pilot</h2>
@@ -33,7 +28,7 @@
 <p><strong>Status 2026-12-12: research and prototypes done; upstream coordination open.</strong> standards/ holds the findings and unsubmitted drafts (kind 7864 registration, NIP-35 and NIP-73 amendments, khatru issue). Kind 7864 is unclaimed; registering it blocks public interoperability. node/importers converts OpenFace and 6529 AI metadata; catalog/initial has 27 permissive listings, catalog/review 6 conditional ones. OpenFace catalog data has no stated license; confirm terms before bulk import.</p>
 <p>Resolve provisional kind 7864 and identifier conventions with upstream maintainers before public interoperability. Test NIP-35 client compatibility and pure-v2 behavior. Do not publish provisional events to unrelated relays. Confirm OpenFace/6529 data terms before bulk import. Prototype a small permitted metadata import with pinned provenance, license evidence and complete versus partial manifests. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.</p>
 <h2 id="4-public-discovery-and-deployment">4. Public discovery and deployment</h2>
-<p><strong>Status 2026-12-12: built, not deployed.</strong> The read-only search interface (<code>omi serve</code>, optional pirAItebay brand), the deployment kit (DEPLOYMENT.md, deploy/) and documentation with a static site (docs/) exist. Listing policy is a proposal awaiting a decision (docs/listing-policy.md). No public deployment yet.</p>
+<p><strong>Status 2026-12-12: first public node running.</strong> Release v0.2.0 is public. piraitebay.com is the first public node; openmodelindex.org hosts the documentation. The read-only search interface (<code>omi serve</code>, optional pirAItebay brand) and the deployment kit (DEPLOYMENT.md, deploy/) exist. Listing policy is a proposal awaiting a decision (docs/listing-policy.md); kind 7864 is still provisional.</p>
 <p>After applicable gates: minimal read-only search UI, magnet/IPFS links, source/version/format/license evidence and separate verification indicators. No compulsory accounts or analytics. Publish installation docs, release checksums, optional peer addresses and snapshots. Review public listing policy, security, legal obligations and submission controls. Documentation at openmodelindex.org; independently branded node at piraitebay.com. Neither is required. Public deployment and spending require operator coordination.</p>
 <h2 id="5-later-only-if-justified">5. Later, only if justified</h2>
 <p>Optional NIP-66 peer hints, verification/availability agents, IPFS/torrent snapshot distribution, live router and a single-binary alternative. No blockchain, token, obligatory registry or new protocol without demonstrated need.</p>
@@ -41,10 +36,8 @@
 <p>One repository, small commits, documented decisions and tests. Preserve experimental results. Make specification changes explicit. Success is independent recoverable nodes, not traffic to the founding node.</p>
 </main>
 <footer>
-<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/ROADMAP.md">ROADMAP.md</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
-The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
-<a href="support.html">run one of your own</a>.</p>
+<p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+Page source: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/ROADMAP.md">ROADMAP.md</a>.</p>
 </footer>
 </body>
 </html>

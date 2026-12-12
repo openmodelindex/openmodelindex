@@ -1,13 +1,12 @@
-# OMI pilot node
+# OMI node
 
-The installable node for the Open Model Index private pilot (profile draft 0.2). A node
+The installable Open Model Index node (profile draft 0.2). A node
 stores OMI listings and labels, checks every incoming record against the OMI 0.2 profile
 and your own local policy, and synchronizes with the peers you choose. It handles metadata
 only: nothing here downloads, seeds or serves model files.
 
-Status: private pilot. Do not run it as a public service yet.
-
-This page is the short reference. The complete guide is
+This page is the short reference for an install without Docker. To run a node with Docker,
+follow [docs/run-a-node.md](../docs/run-a-node.md). The complete guide is
 [docs/operator-guide.md](../docs/operator-guide.md) (online:
 https://github.com/openmodelindex/openmodelindex/blob/main/docs/operator-guide.md). New to
 OMI? Start with [QUICKSTART.md](../QUICKSTART.md).

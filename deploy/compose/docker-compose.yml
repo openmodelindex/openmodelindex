@@ -30,7 +30,7 @@
 #   OMI_WEB_BRAND    bundled look for the search page: default, archive or piraitebay
 #   OMI_HTTP_PORT / OMI_HTTPS_PORT   host ports (default 80 / 443)
 #   OMI_BACKUP_HOURS hours between snapshots (default 24); OMI_BACKUP_KEEP snapshots kept (default 14)
-#   OMI_WEB_DONATE_ENABLED=true, OMI_WEB_DONATE_ADDRESSES="Bitcoin: bc1...;Monero: 4..." and
+#   OMI_WEB_DONATE_ENABLED=true, OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | bc1...; Monero | Monero | 4..." and
 #   OMI_WEB_DONATE_TEXT show an optional support page (off by default)
 #   OMI_IMAGE        node image (default: the 0.2 release line on ghcr.io)
 #

@@ -8,21 +8,16 @@
 </head>
 <body>
 <header>
-<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<p class="actions"><a class="support" href="support.html">Support the Network</a>
-<a href="run-a-node.html">Run a node</a>
-<a href="https://piraitebay.com/">Search the index</a>
-<a href="agent.md">Guide for AI agents</a>
-<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
-<nav><a href="index.html">Home</a> | <a href="support.html">Support the Network</a> | <a href="what-is-omi.html">What is OMI?</a> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <strong>Joining a network</strong> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<p class="site"><a href="index.html">Open Model Index</a></p>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
 <main>
 <h1 id="joining-an-existing-omi-network">Joining an existing OMI network</h1>
 <p>An OMI "network" is simply a set of nodes whose operators have added each other as peers. There is no registry, no sign-up and no central list. To join, you need the address of at least one node that is willing to sync with you.</p>
-<p>Pilot status: there are no public OMI nodes yet. Everything here works today between nodes you or your friends run, and will work the same way once public nodes exist.</p>
+<p>The first public node is <code>wss://piraitebay.com</code>; any node you or your friends run works the same way. With Docker, peers are set as described in <a href="run-a-node.html#peers">Run a node</a>; this page covers an install without Docker.</p>
 <h2 id="1-find-a-peer">1. Find a peer</h2>
 <p>You need a <code>wss://</code> address such as <code>wss://omi.example.org</code>. Ways to get one:</p>
-<ul><li>from someone you know who runs a node;</li><li>from a list published by a node operator or on <a href="https://openmodelindex.org">openmodelindex.org</a> (planned). Such lists are hints, not authorities: check who runs a node before you rely on it;</li><li>later, possibly from signed relay advertisements (NIP-66). The pilot never connects to advertised addresses automatically.</li></ul>
+<ul><li>from someone you know who runs a node;</li><li>from a list published by a node operator (planned). Such lists are hints, not authorities: check who runs a node before you rely on it;</li><li>later, possibly from signed relay advertisements (NIP-66). The pilot never connects to advertised addresses automatically.</li></ul>
 <p>One reachable peer is enough to receive the whole index that peer has. Two or three peers run by different people make your node resilient to any one of them disappearing.</p>
 <h2 id="2-set-up-your-node">2. Set up your node</h2>
 <p>Install and initialize as in <a href="operator-guide.html">operator-guide.md</a> sections 3 and 4:</p>
@@ -54,10 +49,8 @@ omi sync</code></pre>
 <p>Joining gives no one control over your node. Your peers cannot delete your records, change your policy or see who searches your node. You cannot do those things to them either. Different nodes may legitimately hold different sets of records.</p>
 </main>
 <footer>
-<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/joining-a-network.md">docs/joining-a-network.md</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
-The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
-<a href="support.html">run one of your own</a>.</p>
+<p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+Page source: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/joining-a-network.md">docs/joining-a-network.md</a>.</p>
 </footer>
 </body>
 </html>

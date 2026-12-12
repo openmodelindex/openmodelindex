@@ -1,8 +1,8 @@
 # OMI node operator guide
 
-This is the complete guide to installing and running an Open Model Index node (pilot,
-profile draft 0.2). If you only want to try it quickly, start with
-[../QUICKSTART.md](../QUICKSTART.md). If you do not yet know what OMI is, read
+This is the complete guide to installing and running an Open Model Index node without
+Docker (profile draft 0.2). With Docker, follow [run-a-node.md](run-a-node.md) instead. To try
+it quickly, start with [../QUICKSTART.md](../QUICKSTART.md). If you do not yet know what OMI is, read
 [what-is-omi.md](what-is-omi.md) first.
 
 Every command shown here was run against the pilot node (`omi 0.2.0-pilot`) on macOS

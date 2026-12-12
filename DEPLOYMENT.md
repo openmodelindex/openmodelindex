@@ -1,6 +1,6 @@
 # Deploying three independent OMI nodes
 
-This is the runbook for putting the pilot on three public servers, each run by a different
+This is the runbook for running OMI on three public servers, each run by a different
 operator on a different provider. No node is privileged: every node peers with the other two
 (full mesh). All files referenced here are in `deploy/` (and `node/Dockerfile`).
 
@@ -233,8 +233,8 @@ A cheaper mix (OVHcloud, Akamai 2 GB, Vultr 2 GB) is about $27 per month.
 
 ## Simplest option: Docker Compose
 
-One node on any Docker host, including the first public node: [docs/run-a-node.md](docs/run-a-node.md)
-and [docs/hostinger.md](docs/hostinger.md). The rest of this page is the systemd install without Docker.
+One node on any Docker host, including the first public node: [docs/run-a-node.md](docs/run-a-node.md).
+The rest of this page is the systemd install without Docker.
 
 ## Checklist
 

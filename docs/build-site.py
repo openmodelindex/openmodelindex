@@ -21,41 +21,54 @@ OUT = os.path.join(DOCS, "site")
 REPO_URL = "https://github.com/openmodelindex/openmodelindex/blob/main/"
 TREE_URL = "https://github.com/openmodelindex/openmodelindex/tree/main/"
 
-# (source path relative to the repository root, output page, navigation label or None)
+# (source path relative to the repository root, output page, menu section). The menu has
+# four entries (see MENU); every page belongs to one of them. Pages not listed here are not
+# published: links to them point to GitHub.
 PAGES = [
-    ("docs/README.md", "index.html", "Home"),
-    ("docs/support.md", "support.html", "Support the Network"),
-    ("docs/what-is-omi.md", "what-is-omi.html", "What is OMI?"),
-    ("docs/run-a-node.md", "run-a-node.html", "Run a node"),
-    ("QUICKSTART.md", "quickstart.html", "Quickstart"),
-    ("docs/operator-guide.md", "operator-guide.html", "Operator guide"),
-    ("docs/troubleshooting.md", "troubleshooting.html", "Troubleshooting"),
-    ("docs/joining-a-network.md", "joining-a-network.html", "Joining a network"),
-    ("docs/starting-an-independent-network.md", "starting-an-independent-network.html", "Starting a network"),
-    ("docs/submitting-records.md", "submitting-records.html", "Submitting records"),
-    ("docs/metadata-format.md", "metadata-format.html", "Record format"),
-    ("docs/privacy-and-security.md", "privacy-and-security.html", "Privacy and security"),
-    ("docs/listing-policy.md", "listing-policy.html", "Listing policy (proposal)"),
-    ("DEPLOYMENT.md", "deployment.html", "Deployment"),
-    ("docs/hostinger.md", "hostinger.html", None),
-    ("docs/hosting-providers.md", "hosting-providers.html", None),
-    ("docs/cloudflare-pages.md", "cloudflare-pages.html", None),
-    ("node/TESTING.md", "testing.html", "Testing"),
-    ("node/README.md", "node-readme.html", None),
-    ("README.md", "project-readme.html", None),
-    ("PROTOCOL.md", "protocol.html", "Protocol"),
-    ("SCHEMA.md", "schema.html", "Schema"),
-    ("OPERATOR-PROFILE.md", "operator-profile.html", "Operator profile"),
-    ("ROADMAP.md", "roadmap.html", "Roadmap"),
-    ("node/PILOT-NOTES.md", "pilot-notes.html", None),
-    ("docs/review-findings.md", "review-findings.html", None),
+    ("docs/home.md", "index.html", "home"),
+    ("docs/run-a-node.md", "run-a-node.html", "run"),
+    ("docs/README.md", "documentation.html", "docs"),
+    ("docs/what-is-omi.md", "what-is-omi.html", "docs"),
+    ("QUICKSTART.md", "quickstart.html", "docs"),
+    ("docs/operator-guide.md", "operator-guide.html", "docs"),
+    ("docs/troubleshooting.md", "troubleshooting.html", "docs"),
+    ("docs/joining-a-network.md", "joining-a-network.html", "docs"),
+    ("docs/starting-an-independent-network.md", "starting-an-independent-network.html", "docs"),
+    ("docs/privacy-and-security.md", "privacy-and-security.html", "docs"),
+    ("DEPLOYMENT.md", "deployment.html", "docs"),
+    ("docs/submitting-records.md", "submitting-records.html", "docs"),
+    ("docs/metadata-format.md", "metadata-format.html", "docs"),
+    ("docs/listing-policy.md", "listing-policy.html", "docs"),
+    ("PROTOCOL.md", "protocol.html", "docs"),
+    ("SCHEMA.md", "schema.html", "docs"),
+    ("OPERATOR-PROFILE.md", "operator-profile.html", "docs"),
+    ("ROADMAP.md", "roadmap.html", "docs"),
+    ("node/TESTING.md", "testing.html", "docs"),
+    ("docs/cloudflare-pages.md", "cloudflare-pages.html", "docs"),
 ]
+
+# Pages that were merged into others. Cloudflare serves these redirects from _redirects, so
+# old links keep working.
+REDIRECTS = [
+    ("/support.html", "/run-a-node.html#other-ways-to-help"),
+    ("/hosting-providers.html", "/run-a-node.html#1-with-a-hosting-provider"),
+    ("/hostinger.html", "/run-a-node.html#one-click-on-hostinger"),
+    ("/project-readme.html", "/"),
+    ("/node-readme.html", "/documentation.html"),
+    ("/pilot-notes.html", "/documentation.html"),
+    ("/review-findings.html", "/documentation.html"),
+]
+
+SEARCH_NODE = "https://piraitebay.com/"
+SOURCE = "https://github.com/openmodelindex/openmodelindex"
+MENU = [("home", "index.html", "Home"), (None, SEARCH_NODE, "Search the index"),
+        ("run", "run-a-node.html", "Run a node"), ("docs", "documentation.html", "Documentation"),
+        (None, SOURCE, "Source code")]
 
 
 # Files published byte for byte, for machines: (source, served path). agent.md is the deployment
 # guide people hand to their AI agents, so it must stay plain Markdown at a stable URL.
 RAW_FILES = [("docs/agent.md", "agent.md")]
-REFERENCE_NODE = "https://piraitebay.com/"
 
 
 def present_pages():
@@ -134,7 +147,9 @@ def convert(md, src, link):
             while i < len(lines) and not lines[i].strip().startswith("```"):
                 buf.append(lines[i][indent:] if lines[i][:indent].strip() == "" else lines[i])
                 i += 1
-            out.append("<pre><code>%s</code></pre>" % html.escape("\n".join(buf)))
+            # ```text blocks are prose to copy (such as the agent prompt): wrap them instead of scrolling.
+            cls = ' class="wrap"' if s[3:].strip() == "text" else ""
+            out.append("<pre%s><code>%s</code></pre>" % (cls, html.escape("\n".join(buf))))
             i += 1
             continue
         m = re.match(r"^(#{1,6})\s+(.*)$", line)
@@ -209,27 +224,20 @@ TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} - Open Model Index</title>
+<title>{title}</title>
 <link rel="stylesheet" href="{prefix}style.css">
 </head>
 <body>
 <header>
-<p class="site"><a href="{prefix}index.html">Open Model Index</a> documentation</p>
-<p class="actions"><a class="support" href="{prefix}support.html">Support the Network</a>
-<a href="{prefix}run-a-node.html">Run a node</a>
-<a href="https://piraitebay.com/">Search the index</a>
-<a href="{prefix}agent.md">Guide for AI agents</a>
-<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
-<nav>{nav}</nav>
+<p class="site"><a href="{prefix}index.html">Open Model Index</a></p>
+<nav aria-label="Site">{nav}</nav>
 </header>
 <main>
 {body}
 </main>
 <footer>
-<p>Generated from <a href="{source_url}">{source}</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
-The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
-<a href="{prefix}support.html">run one of your own</a>.</p>
+<p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+Page source: <a href="{source_url}">{source}</a>.</p>
 </footer>
 </body>
 </html>
@@ -251,16 +259,16 @@ HEADERS = """/*
 """
 
 
-def nav_html(pages, current, prefix=""):
+def nav_html(section, prefix=""):
     items = []
-    for _, out, label in pages:
-        if not label:
-            continue
-        if out == current:
-            items.append("<strong>%s</strong>" % html.escape(label))
+    for key, href, label in MENU:
+        if key is None:
+            items.append('<a href="%s">%s</a>' % (href, html.escape(label)))
+        elif key == section:
+            items.append('<a href="%s%s" aria-current="page">%s</a>' % (prefix, href, html.escape(label)))
         else:
-            items.append('<a href="%s%s">%s</a>' % (prefix, out, html.escape(label)))
-    return " | ".join(items)
+            items.append('<a href="%s%s">%s</a>' % (prefix, href, html.escape(label)))
+    return " ".join(items)
 
 
 def build_examples(pages):
@@ -276,7 +284,7 @@ def build_examples(pages):
             "target id <code>aaaa...aaaa</code>; replace it with a real listing id. See "
             '<a href="../metadata-format.html">Record format</a>.</p>\n<ul>\n%s\n</ul>' % rows)
     with open(os.path.join(dst, "index.html"), "w", encoding="utf-8") as fh:
-        fh.write(TEMPLATE.format(title="Example templates", prefix="../", nav=nav_html(pages, None, "../"),
+        fh.write(TEMPLATE.format(title="Example templates - Open Model Index", prefix="../", nav=nav_html("docs", "../"),
                                  body=body, source="docs/examples/", source_url=TREE_URL + "docs/examples"))
 
 
@@ -287,10 +295,13 @@ def main():
     for name in os.listdir(OUT):
         if name.endswith(".html"):
             os.remove(os.path.join(OUT, name))
-    for src, out, _ in pages:
+    for src, out, section in pages:
         with open(os.path.join(ROOT, src), encoding="utf-8") as fh:
             body, title = convert(fh.read(), src, link)
-        page = TEMPLATE.format(title=html.escape(title or out), prefix="", nav=nav_html(pages, out),
+        title = title or out
+        if title != "Open Model Index":
+            title += " - Open Model Index"
+        page = TEMPLATE.format(title=html.escape(title), prefix="", nav=nav_html(section),
                                body=body, source=src, source_url=REPO_URL + src)
         with open(os.path.join(OUT, out), "w", encoding="utf-8") as fh:
             fh.write(page)
@@ -299,6 +310,8 @@ def main():
     # site with no scripts, cookies or third-party resources.
     with open(os.path.join(OUT, "_headers"), "w", encoding="utf-8") as fh:
         fh.write(HEADERS)
+    with open(os.path.join(OUT, "_redirects"), "w", encoding="utf-8") as fh:
+        fh.write("".join("%s %s 301\n" % pair for pair in REDIRECTS))
     for src, out in RAW_FILES:
         shutil.copyfile(os.path.join(ROOT, src), os.path.join(OUT, out))
     print("wrote %d pages and examples to %s" % (len(pages), os.path.relpath(OUT, ROOT)))

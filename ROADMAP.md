@@ -1,4 +1,4 @@
-# OMI roadmap — pilot draft 0.2
+# OMI roadmap: draft 0.2
 
 ## 0. Architecture research — completed locally
 
@@ -47,10 +47,11 @@ Resolve provisional kind 7864 and identifier conventions with upstream maintaine
 
 ## 4. Public discovery and deployment
 
-**Status 2026-12-12: built, not deployed.** The read-only search interface (`omi serve`, optional
-pirAItebay brand), the deployment kit (DEPLOYMENT.md, deploy/) and documentation with a static site
-(docs/) exist. Listing policy is a proposal awaiting a decision (docs/listing-policy.md). No public
-deployment yet.
+**Status 2026-12-12: first public node running.** Release v0.2.0 is public. piraitebay.com is
+the first public node; openmodelindex.org hosts the documentation. The read-only search interface
+(`omi serve`, optional pirAItebay brand) and the deployment kit (DEPLOYMENT.md, deploy/) exist.
+Listing policy is a proposal awaiting a decision (docs/listing-policy.md); kind 7864 is still
+provisional.
 
 After applicable gates: minimal read-only search UI, magnet/IPFS links, source/version/format/license evidence and separate verification indicators. No compulsory accounts or analytics. Publish installation docs, release checksums, optional peer addresses and snapshots. Review public listing policy, security, legal obligations and submission controls. Documentation at openmodelindex.org; independently branded node at piraitebay.com. Neither is required. Public deployment and spending require operator coordination.
 

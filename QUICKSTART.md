@@ -4,13 +4,9 @@ This takes you from nothing to two Open Model Index nodes on your own computer t
 exchange a record, in about five minutes of typing. Everything stays on your machine:
 nothing is published to the internet and no model files are downloaded.
 
-**Just want to run a node?** With Docker it is two commands; see
-[docs/run-a-node.md](docs/run-a-node.md). This page is the hands-on tour without Docker.
-
-What OMI is, in plain words: [docs/what-is-omi.md](docs/what-is-omi.md).
-The full operator guide: [docs/operator-guide.md](docs/operator-guide.md).
-
-Status: private pilot (schema draft 0.2). Do not run it as a public service yet.
+This page is a hands-on tour without Docker. To run a real node, follow
+[Run a node](docs/run-a-node.md) instead. What OMI is, in plain words:
+[docs/what-is-omi.md](docs/what-is-omi.md).
 
 ## Honest timing
 

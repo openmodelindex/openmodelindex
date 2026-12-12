@@ -8,13 +8,8 @@
 </head>
 <body>
 <header>
-<p class="site"><a href="index.html">Open Model Index</a> documentation</p>
-<p class="actions"><a class="support" href="support.html">Support the Network</a>
-<a href="run-a-node.html">Run a node</a>
-<a href="https://piraitebay.com/">Search the index</a>
-<a href="agent.md">Guide for AI agents</a>
-<a href="https://github.com/openmodelindex/openmodelindex">Source code</a></p>
-<nav><a href="index.html">Home</a> | <a href="support.html">Support the Network</a> | <strong>What is OMI?</strong> | <a href="run-a-node.html">Run a node</a> | <a href="quickstart.html">Quickstart</a> | <a href="operator-guide.html">Operator guide</a> | <a href="troubleshooting.html">Troubleshooting</a> | <a href="joining-a-network.html">Joining a network</a> | <a href="starting-an-independent-network.html">Starting a network</a> | <a href="submitting-records.html">Submitting records</a> | <a href="metadata-format.html">Record format</a> | <a href="privacy-and-security.html">Privacy and security</a> | <a href="listing-policy.html">Listing policy (proposal)</a> | <a href="deployment.html">Deployment</a> | <a href="testing.html">Testing</a> | <a href="protocol.html">Protocol</a> | <a href="schema.html">Schema</a> | <a href="operator-profile.html">Operator profile</a> | <a href="roadmap.html">Roadmap</a></nav>
+<p class="site"><a href="index.html">Open Model Index</a></p>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
 <main>
 <h1 id="what-is-open-model-index">What is Open Model Index?</h1>
@@ -22,7 +17,7 @@
 <h2 id="the-short-version">The short version</h2>
 <p>Open Model Index is a shared, searchable list of AI models that may be freely redistributed, together with information about where copies can be downloaded.</p>
 <p>It is a list, not a download site. An OMI node stores small text records ("this model, this version, this license, these files, available from this torrent or this IPFS address"). It never stores or sends the model files themselves.</p>
-<p>Anyone can run a node. Nodes copy records from each other, so the list survives even if any single node, website, company or person disappears.</p>
+<p>Anyone can run a node. Nodes copy records from each other, so the list does not depend on any single node, website, company or person. It survives as long as some nodes and copies of it do.</p>
 <h2 id="why-it-exists">Why it exists</h2>
 <p>Open AI models are usually downloaded from a few large hosting companies. If one of those services removes a model, changes its terms, goes offline or shuts down, the model can become hard to find even though copies still exist elsewhere and the license allows sharing them.</p>
 <p>OMI separates two jobs that are usually bundled together:</p>
@@ -38,15 +33,13 @@
 <p>OMI deliberately reuses existing open software and standards instead of inventing new ones:</p>
 <ul><li><a href="https://github.com/nostr-protocol/nips">Nostr</a> signed messages ("events") as the record format and transport. OMI uses only the parts it needs and does not depend on any public Nostr service.</li><li><a href="https://github.com/hoytech/strfry">strfry</a>, an existing relay program, for storage and synchronization.</li><li><a href="https://github.com/fiatjaf/nak">nak</a>, an existing command-line tool, for signing.</li><li>A small amount of OMI-specific Python code (standard library only) that checks the record format and wraps the other tools in one <code>omi</code> command.</li></ul>
 <h2 id="current-status">Current status</h2>
-<p>December 2026: a <strong>private pilot</strong>, schema draft 0.2. The node software works and passes its own test suite on a single machine. It has not yet been run as a public service, has not been tested between independent hosts over the internet, and the record format may still change. Do not rely on it for anything important yet. See <a href="roadmap.html">../ROADMAP.md</a>.</p>
+<p>The protocol and record format are draft 0.2 and may still change. The reference node software (release v0.2.0) is public, and <a href="https://piraitebay.com/">piraitebay.com</a> is the first public node. The listing kind 7864 is provisional and not yet registered, and the <a href="listing-policy.html">listing policy</a> is a proposal. See the <a href="roadmap.html">roadmap</a>.</p>
 <h2 id="where-to-go-next">Where to go next</h2>
-<ul><li>Try it on your own computer: <a href="quickstart.html">../QUICKSTART.md</a></li><li>Run a node properly: <a href="operator-guide.html">operator-guide.md</a></li><li>Understand the privacy implications: <a href="privacy-and-security.html">privacy-and-security.md</a></li><li>Add a model to the index: <a href="submitting-records.html">submitting-records.md</a></li><li>Technical specifications: <a href="protocol.html">../PROTOCOL.md</a>, <a href="schema.html">../SCHEMA.md</a>, <a href="operator-profile.html">../OPERATOR-PROFILE.md</a></li></ul>
+<ul><li>Search the index: <a href="https://piraitebay.com/">piraitebay.com</a>, the first public node</li><li>Run a node: <a href="run-a-node.html">run-a-node.md</a></li><li>Try it on your own computer: <a href="quickstart.html">../QUICKSTART.md</a></li><li>Understand the privacy implications: <a href="privacy-and-security.html">privacy-and-security.md</a></li><li>Add a model to the index: <a href="submitting-records.html">submitting-records.md</a></li><li>Technical specifications: <a href="protocol.html">../PROTOCOL.md</a>, <a href="schema.html">../SCHEMA.md</a>, <a href="operator-profile.html">../OPERATOR-PROFILE.md</a></li></ul>
 </main>
 <footer>
-<p>Generated from <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/what-is-omi.md">docs/what-is-omi.md</a> by docs/build-site.py. Pilot draft 0.2.
-OMI code is MIT licensed. This site uses no scripts, cookies or third-party resources.
-The index itself lives on independent nodes, for example <a href="https://piraitebay.com/">piraitebay.com</a>;
-<a href="support.html">run one of your own</a>.</p>
+<p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
+Page source: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/what-is-omi.md">docs/what-is-omi.md</a>.</p>
 </footer>
 </body>
 </html>

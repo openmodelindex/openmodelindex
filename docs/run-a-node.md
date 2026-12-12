@@ -1,30 +1,42 @@
-# Run your own OMI node
+# Run a node
 
-An OMI node keeps a full copy of the Open Model Index, shares it with other nodes and
-serves a search page. Every node is equal: yours does not depend on any other node once
-it has synced, and nobody can switch it off but you.
+A node keeps a full copy of the Open Model Index, shares it with other nodes and serves a search
+page. It stores signed metadata only, never model files. Once it has synced, it keeps working even
+if every other node disappears.
 
-You need a server or always-on computer: Linux on amd64 or arm64 (a small VPS, a home server,
-or a Raspberry Pi 4 or 5 with a 64-bit OS). Pick whichever way below is easiest for you.
+You need an always-on Linux server (amd64 or arm64) with 1 GB of memory (2 GB is more
+comfortable), about 10 GB of disk, a public IPv4 address and inbound TCP ports 80 and 443. A small
+VPS is the usual choice. A Raspberry Pi 4 or 5 with a 64-bit OS should work but has not been tested
+on real hardware yet.
 
-## Easiest: ask your AI agent
+There are three ways to set one up:
 
-Give this prompt to Claude Code, Codex or another agent that can work on your server:
+1. [With a hosting provider](#1-with-a-hosting-provider)
+2. [With your AI agent](#2-with-your-ai-agent)
+3. [By hand](#3-by-hand), which also covers settings and everyday commands
 
-```text
-Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.
-```
+## 1. With a hosting provider
 
-It follows [agent.md](agent.md): checks the server, gives you the DNS records to create, asks
-before anything that costs money or changes your system, then starts and verifies the node.
-
-## One click: Hostinger VPS
+### One click on Hostinger
 
 [Deploy on Hostinger](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml)
-creates a VPS running a node. You choose and pay for the plan. For your own domain with HTTPS
-afterwards, see [hostinger.md](hostinger.md). Other providers: [hosting-providers.md](hosting-providers.md).
+creates a Hostinger VPS and starts a node on it from the public Compose file. The node then answers
+on plain HTTP at the server's IP address. OMI has no arrangement with Hostinger.
 
-## Two commands on any server with Docker
+What you still do yourself:
+
+- Choose and pay for a VPS plan on Hostinger's site.
+- For your own domain with HTTPS: create the DNS records ([Your domain and HTTPS](#your-domain-and-https))
+  and set `OMI_DOMAIN`. In Hostinger's Docker Manager, open the project and add the setting as
+  an environment variable. If that does not work, connect over SSH, find the project folder with
+  `docker compose ls`, add the setting to the `.env` file there and run `docker compose up -d`.
+- If you turn on the hPanel firewall, allow TCP 22 (SSH), 80 and 443.
+
+### Any VPS with Docker
+
+Many providers sell a VPS with Docker already installed, for example DigitalOcean, Hetzner, Vultr,
+Linode and OVHcloud. On a plain Debian or Ubuntu server, install Docker first with
+`curl -fsSL https://get.docker.com | sh`. Then connect over SSH and run:
 
 ```sh
 mkdir omi && cd omi
@@ -32,50 +44,69 @@ curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/dow
 docker compose up -d
 ```
 
-Open `http://<your server's address>/` in a browser. You have a node. It copies the index
-from its first peer within a few minutes, then keeps itself up to date.
+Open `http://<your server's address>/` in a browser. The node copies the index from its first
+peer, usually within a few minutes, and then keeps itself up to date. Next, give it
+[your own domain](#your-domain-and-https).
 
-The release copy of the Compose file pins the image by digest. The copy on the `main` branch
-(`https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml`)
-follows the newest image of the 0.2 line instead.
+Server panels such as Coolify, Dokploy, CapRover and Portainer can run the same Compose file
+(untested; they usually need `OMI_HTTP_PORT` and `OMI_HTTPS_PORT` set to free ports). Container
+platforms such as Render, Railway or Fly.io do not fit yet: the node is two containers with its own
+HTTPS.
 
-## With your own domain and HTTPS
+## 2. With your AI agent
 
-1. In your DNS, point the domain (for example `omi.example.org`) at your server: an `A`
-   record with the server's IPv4 address, and an `AAAA` record if it has IPv6.
-2. Make sure ports 80 and 443 reach the server (most VPS firewalls allow them; check yours).
-3. Next to `docker-compose.yml`, create a file named `.env`:
+If you use an AI agent that can work on a server, such as Claude Code or Codex, give it this
+prompt:
 
-   ```sh
-   OMI_DOMAIN=omi.example.org
-   OMI_NAME=my-omi-node
-   ```
+```text
+Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.
+```
 
-4. `docker compose up -d`
+The agent follows the [deployment guide for agents](agent.md), which you can read first. It checks
+your server, gives you the DNS records to create, asks before anything that costs money or changes
+your system, then starts the node and verifies it.
+
+## 3. By hand
+
+Start the node with the three commands under [Any VPS with Docker](#any-vps-with-docker). Everything
+below runs in the folder that holds `docker-compose.yml`, and works the same however you started
+the node.
+
+### Your domain and HTTPS
+
+1. At your DNS provider, point the domain (for example `omi.example.org`) at the server: an `A`
+   record with its IPv4 address, and an `AAAA` record if it has IPv6. Remove other `A` and `AAAA`
+   records for that name. If the DNS is on Cloudflare, set the records to **DNS only** (grey
+   cloud): the node needs direct connections for its certificate and for other nodes.
+2. Make sure ports 80 and 443 reach the server, including in your provider's firewall.
+3. Wait until `dig +short omi.example.org` shows the server's address.
+
+Then, next to `docker-compose.yml`, create a file named `.env` and run `docker compose up -d`:
+
+```sh
+OMI_DOMAIN=omi.example.org
+OMI_NAME=my-omi-node
+```
 
 The certificate is fetched and renewed automatically. Your search page is at
-`https://omi.example.org/` and other nodes connect to `wss://omi.example.org`.
+`https://omi.example.org/`, and other nodes connect to `wss://omi.example.org`.
 
-## Choosing peers
+### Peers
 
-By default a new node starts from `wss://piraitebay.com`, the first public node. It is
-only a starting point and has no special role: any OMI node works the same. To start
-from other nodes instead, set them in `.env` (separated by spaces):
+A new node starts from `wss://piraitebay.com`, the first public node. It is only a starting point
+and has no special role. To start from other nodes, list them in `.env`, separated by spaces, or
+leave the list empty to start with none:
 
 ```sh
 OMI_PEERS=wss://omi.example.net wss://omi.example.com
 ```
 
-`OMI_PEERS=` (empty) starts with no peers. You can add one at any time:
+Add a peer at any time with `docker compose exec omi omi peer add wss://another-node.example.org`.
 
-```sh
-docker compose exec omi omi peer add wss://another-node.example.org
-```
+Every record is signed by its author and checked by your node, so a peer cannot forge or alter
+records. A peer can only offer records; your node decides what to keep.
 
-Every record is signed by its author and checked by your node, so a peer cannot forge or
-alter records. A peer can only offer records; your node decides what to keep.
-
-## Everyday commands
+### Everyday commands
 
 | What | Command |
 |---|---|
@@ -85,10 +116,10 @@ alter records. A peer can only offer records; your node decides what to keep.
 | Stop | `docker compose down` (your data stays) |
 | Snapshot now | `docker compose exec omi omi export --gzip` |
 
-The node takes a snapshot every 24 hours and keeps the newest 14. Visitors can download
-the newest one from the "Download this index" link on your search page.
+The node also takes a snapshot every 24 hours and keeps the newest 14. Visitors can download the
+newest one from your search page.
 
-## All settings
+### All settings
 
 Put any of these in `.env`. None is required.
 
@@ -103,42 +134,47 @@ Put any of these in `.env`. None is required.
 | `OMI_HTTP_PORT`, `OMI_HTTPS_PORT` | `80`, `443` | Host ports, if those are taken. |
 | `OMI_BACKUP_HOURS` | `24` | Hours between snapshots; `0` turns them off. |
 | `OMI_BACKUP_KEEP` | `14` | Snapshots kept. |
-| `OMI_WEB_DONATE_ENABLED` | `false` | Add your donation addresses to the Support the Network page (see below). |
-| `OMI_IMAGE` | `ghcr.io/openmodelindex/omi-node:0.2` | Node image. Releases also give a digest-pinned file. |
+| `OMI_WEB_DONATE_ENABLED` | `false` | Show your donation addresses (see [Donations](#donations)). |
+| `OMI_IMAGE` | `ghcr.io/openmodelindex/omi-node:0.2` | Node image. |
 
-## Optional: donation addresses
+More search page settings: [node/web/README.md](../node/web/README.md).
 
-Every node has a **Support the Network** page that asks visitors first to run a node of their own,
-since more independent nodes help the index more than money does. Operators may add their own
-donation addresses there. Off by default, and there are no default addresses: nothing from another
-node is ever shown on yours.
+### Which Compose file
 
-Each entry is `ASSET | NETWORK | ADDRESS`, separated by `;`. The network is required, so visitors
-know which chain to send on:
+The copy attached to each [GitHub release](https://github.com/openmodelindex/openmodelindex/releases)
+pins the node image by digest, so it always runs exactly the published image; the release also
+lists a `SHA256SUMS` file. The copy on the `main` branch, which the Hostinger link uses, follows
+the newest image of the 0.2 line instead.
+
+### Without Docker
+
+A node also runs directly on Linux or macOS with Python 3. Try it on your own computer with the
+[quickstart](../QUICKSTART.md); the [operator guide](operator-guide.md) covers a full install, and
+[DEPLOYMENT.md](../DEPLOYMENT.md) a hardened server install with systemd.
+
+## Other ways to help
+
+- **Keep a copy.** Every node offers its whole index as one download (for example
+  [piraitebay.com/snapshot](https://piraitebay.com/snapshot)). Keep it, or share it.
+- **Add good records** of openly redistributable models: [Submitting records](submitting-records.md).
+- **Improve the code or documentation** on [GitHub](https://github.com/openmodelindex/openmodelindex).
+
+### Donations
+
+Open Model Index has no central organization and no account that accepts money. Some node
+operators accept donations to help pay for their own server. If they do, their node's search page
+shows the addresses, and the money goes to that operator only.
+
+To accept donations on your own node, add your addresses to `.env`. Each entry is
+`ASSET | NETWORK | ADDRESS`, separated by `;`:
 
 ```sh
 OMI_WEB_DONATE_ENABLED=true
-OMI_WEB_DONATE_ADDRESSES=Bitcoin | Bitcoin | bc1q...; USDC | Base | 0x...; Monero | Monero | 4...
+OMI_WEB_DONATE_ADDRESSES=Bitcoin | Bitcoin | bc1q...; USDC | Base | 0x...
 OMI_WEB_DONATE_TEXT=Thank you for helping pay for this server.
 ```
 
-Each address is shown with its network, a copy button and a QR code. Bitcoin and Litecoin
-addresses are checked against their checksums, and Ethereum-style, Monero and Solana addresses
-against their format; entries that fail are left out and named in `docker compose logs omi`.
-Scan each QR code with your own wallet before announcing the page.
-
-## Hosting providers
-
-See [hosting-providers.md](hosting-providers.md): Hostinger's one-click link, VPS providers with
-Docker images, and server panels.
-
-## Manual installation without Docker
-
-A node also runs directly on Linux or macOS with Python 3; see the
-[quickstart](../QUICKSTART.md) and [operator guide](operator-guide.md).
-
-## Verifying what you run
-
-Each release lists the image digests for both `amd64` and `arm64` and a `SHA256SUMS`
-file. The release copy of `docker-compose.yml` pins the image by digest, so it always
-runs exactly the image that was published. See [DEPLOYMENT.md](../DEPLOYMENT.md).
+Each address is shown with its network, a copy button and a QR code. Addresses with a bad checksum
+or format are left out and named in `docker compose logs omi`. Scan each QR code with your own
+wallet before announcing the page. Donations are off by default, and a node never shows another
+node's addresses.

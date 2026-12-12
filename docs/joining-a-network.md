@@ -4,16 +4,16 @@ An OMI "network" is simply a set of nodes whose operators have added each other 
 peers. There is no registry, no sign-up and no central list. To join, you need the address
 of at least one node that is willing to sync with you.
 
-Pilot status: there are no public OMI nodes yet. Everything here works today between
-nodes you or your friends run, and will work the same way once public nodes exist.
+The first public node is `wss://piraitebay.com`; any node you or your friends run works
+the same way. With Docker, peers are set as described in
+[Run a node](run-a-node.md#peers); this page covers an install without Docker.
 
 ## 1. Find a peer
 
 You need a `wss://` address such as `wss://omi.example.org`. Ways to get one:
 
 - from someone you know who runs a node;
-- from a list published by a node operator or on [openmodelindex.org](https://openmodelindex.org)
-  (planned). Such lists are hints, not authorities: check who runs a node before you
+- from a list published by a node operator (planned). Such lists are hints, not authorities: check who runs a node before you
   rely on it;
 - later, possibly from signed relay advertisements (NIP-66). The pilot never connects to
   advertised addresses automatically.
