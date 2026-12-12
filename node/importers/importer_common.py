@@ -82,16 +82,47 @@ def sha256_hex(data):
 
 # ---------------------------------------------------------------- fetching
 
+def _retry_after(value):
+    """Seconds from a Retry-After header (delta-seconds or HTTP date), or None."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        import email.utils
+        when = email.utils.parsedate_to_datetime(value)
+        return max(0.0, when.timestamp() - time.time())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+
+
+def _write_atomic(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
 class Fetcher:
     """HTTPS GET with a cache directory and a minimum interval per host.
 
     Cached bodies live in CACHE/<host>/<sha256(url)[:24]>.body with a .meta
-    JSON file (url, fetched_at, sha256, bytes). offline=True serves only
+    JSON file (url, fetched_at, sha256, bytes, and etag / last_modified /
+    checked_at when the server sent validators). offline=True serves only
     from the cache. Refuses non-https URLs and bodies over max_bytes.
+
+    get() treats cached answers as immutable (use it for URLs that pin a full
+    commit or revision). get_fresh() revalidates a mutable pointer with a
+    conditional GET. max_requests bounds the network requests (retries
+    included) made by this Fetcher; going over raises ImportError_.
+    timeout is the per-request socket timeout in seconds.
     """
 
     def __init__(self, cache_dir, min_interval=1.0, offline=False, max_bytes=64 * 1024 * 1024,
-                 timeout=60, retries=4, refresh=False):
+                 timeout=60, retries=4, refresh=False, max_requests=None, opener=None):
         self.cache_dir = cache_dir
         self.min_interval = min_interval
         self.offline = offline
@@ -99,9 +130,15 @@ class Fetcher:
         self.timeout = timeout
         self.retries = retries
         self.refresh = refresh
+        self.max_requests = max_requests
+        self._open = opener or urllib.request.urlopen
         self._last = {}
         self.requests = 0
         self.cache_hits = 0
+        self.not_modified = 0
+
+    def stats(self):
+        return {"requests": self.requests, "cache_hits": self.cache_hits, "not_modified": self.not_modified}
 
     def _paths(self, url):
         host = urllib.parse.urlsplit(url).hostname or "unknown"
@@ -116,41 +153,49 @@ class Fetcher:
                 return json.load(fh)
         return None
 
-    def get(self, url, max_bytes=None):
-        """Return the response body (bytes). Raises ImportError_ on failure."""
+    def _cached_body(self, url):
+        _, body, meta = self._paths(url)
+        if os.path.exists(body) and os.path.exists(meta):
+            with open(body, "rb") as fh:
+                return fh.read()
+        return None
+
+    def _check(self, url):
         why = V.check_https(url)
         if why:
             raise ImportError_("refusing URL %s: %s" % (url[:120], why))
-        limit = max_bytes or self.max_bytes
-        d, body, meta = self._paths(url)
-        if os.path.exists(body) and os.path.exists(meta) and not self.refresh:
-            self.cache_hits += 1
-            with open(body, "rb") as fh:
-                return fh.read()
-        if self.offline:
-            raise ImportError_("not in cache (offline): %s" % url)
+
+    def _request(self, url, limit, headers=None):
+        """One logical GET with rate limit, retries and budget. Returns (status, body or None, headers)."""
         host = urllib.parse.urlsplit(url).hostname
         delay = 0.0
         for attempt in range(self.retries + 1):
+            if self.max_requests is not None and self.requests >= self.max_requests:
+                raise ImportError_("request budget of %d requests for this run is used up (next: %s)" % (
+                    self.max_requests, url[:120]))
             wait = self._last.get(host, 0) + self.min_interval - time.monotonic()
             if max(wait, delay) > 0:
                 time.sleep(max(wait, delay))
             self._last[host] = time.monotonic()
             self.requests += 1
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+            h = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+            h.update(headers or {})
+            req = urllib.request.Request(url, headers=h)
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with self._open(req, timeout=self.timeout) as resp:
                     declared = resp.headers.get("Content-Length")
                     if declared and declared.isdigit() and int(declared) > limit:
                         raise ImportError_("response too large (%s bytes > %d): %s" % (declared, limit, url))
                     data = resp.read(limit + 1)
                     if len(data) > limit:
                         raise ImportError_("response exceeds %d bytes: %s" % (limit, url))
-                break
+                    return getattr(resp, "status", 200), data, resp.headers
             except urllib.error.HTTPError as e:
+                if e.code == 304:
+                    return 304, None, e.headers
                 if e.code in (429, 500, 502, 503, 504) and attempt < self.retries:
-                    ra = e.headers.get("Retry-After", "") if e.headers else ""
-                    delay = min(float(ra), 120.0) if ra.isdigit() else min(2.0 * (2 ** attempt), 60.0)
+                    ra = _retry_after(e.headers.get("Retry-After", "") if e.headers else "")
+                    delay = min(ra, 120.0) if ra is not None else min(2.0 * (2 ** attempt), 60.0)
                     log("  HTTP %d for %s, retrying in %.0fs" % (e.code, url, delay))
                     continue
                 raise ImportError_("HTTP %d for %s" % (e.code, url))
@@ -159,19 +204,82 @@ class Fetcher:
                     delay = min(2.0 * (2 ** attempt), 60.0)
                     continue
                 raise ImportError_("fetch failed for %s: %s" % (url, e))
+        raise ImportError_("fetch failed for %s" % url)
+
+    def _store(self, url, data, headers, now):
+        d, body, meta = self._paths(url)
         os.makedirs(d, exist_ok=True)
-        tmp = body + ".tmp"
-        with open(tmp, "wb") as fh:
-            fh.write(data)
-        os.replace(tmp, body)
-        info = {"url": url, "fetched_at": int(time.time()), "sha256": sha256_hex(data), "bytes": len(data)}
-        with open(meta + ".tmp", "w", encoding="utf-8") as fh:
-            json.dump(info, fh, indent=1, sort_keys=True)
-        os.replace(meta + ".tmp", meta)
+        _write_atomic(body, data)
+        info = {"url": url, "fetched_at": now, "checked_at": now, "sha256": sha256_hex(data), "bytes": len(data)}
+        if headers is not None:
+            for name, key in (("ETag", "etag"), ("Last-Modified", "last_modified")):
+                v = headers.get(name)
+                if v and len(v) <= 256:
+                    info[key] = v
+        _write_atomic(meta, json.dumps(info, indent=1, sort_keys=True).encode("utf-8"))
+        return info
+
+    def get(self, url, max_bytes=None):
+        """Return the response body (bytes), from the cache when present. Raises ImportError_ on failure."""
+        self._check(url)
+        limit = max_bytes or self.max_bytes
+        if not self.refresh:
+            data = self._cached_body(url)
+            if data is not None:
+                self.cache_hits += 1
+                return data
+        if self.offline:
+            raise ImportError_("not in cache (offline): %s" % url)
+        _, data, headers = self._request(url, limit)
+        self._store(url, data, headers, int(time.time()))
         return data
 
+    def get_fresh(self, url, max_bytes=None):
+        """Revalidate a mutable URL. Returns (body, meta, changed).
+
+        Sends If-None-Match / If-Modified-Since from the cached meta when it
+        has them; a 304 answer costs one small request and returns the cached
+        body. changed is True when the body differs (by SHA-256) from the copy
+        cached before this call, or nothing was cached. Offline, the cached
+        copy is returned with changed=False (ImportError_ if there is none).
+        """
+        self._check(url)
+        limit = max_bytes or self.max_bytes
+        old_meta = self.cached_meta(url)
+        old = self._cached_body(url) if old_meta else None
+        if self.offline:
+            if old is None:
+                raise ImportError_("not in cache (offline): %s" % url)
+            self.cache_hits += 1
+            return old, old_meta, False
+        headers = {}
+        if old is not None:
+            if old_meta.get("etag"):
+                headers["If-None-Match"] = old_meta["etag"]
+            if old_meta.get("last_modified"):
+                headers["If-Modified-Since"] = old_meta["last_modified"]
+        status, data, rh = self._request(url, limit, headers)
+        now = int(time.time())
+        if status == 304:
+            if old is None:
+                raise ImportError_("HTTP 304 without a cached copy for %s" % url)
+            self.not_modified += 1
+            old_meta["checked_at"] = now
+            _, _, meta = self._paths(url)
+            _write_atomic(meta, json.dumps(old_meta, indent=1, sort_keys=True).encode("utf-8"))
+            return old, old_meta, False
+        info = self._store(url, data, rh, now)
+        return data, info, old_meta is None or old_meta.get("sha256") != info["sha256"]
+
     def get_json(self, url, max_bytes=None):
-        data = self.get(url, max_bytes)
+        return self._json(url, self.get(url, max_bytes))
+
+    def get_json_fresh(self, url, max_bytes=None):
+        data, meta, changed = self.get_fresh(url, max_bytes)
+        return self._json(url, data), meta, changed
+
+    @staticmethod
+    def _json(url, data):
         try:
             return json.loads(data.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as e:

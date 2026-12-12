@@ -1,23 +1,55 @@
-# Catalog data licensing (findings 2026-12-11)
+# Catalog data licensing (findings 2026-12-11, rechecked 2026-12-12)
 
-Status: findings behind catalog/initial and catalog/review (see catalog/README.md) and the importer in node/importers.
+Status: findings behind catalog/initial and catalog/review (see catalog/README.md), the importer in
+node/importers and the optional scheduled ingestion (`omi ingest`).
 
 ## 6529 AI
 - Data source used: GitHub repository 6529-Collections/6529-ai at commit 83078487ae701445d746e5cdd9f479d600efa459 (pins/registry/index.json, pins/registry/manifests/*.json, pins/ipfs.tsv). The repository is Apache-2.0 (LICENSE and NOTICE at the repository root). Reuse of these files is permitted under Apache-2.0 with attribution and the NOTICE.
 - The 6529.io web page (https://6529.io/ai/models/pinned) is covered by the 6529.io Terms of Service (6529 Collection LLC, last updated 2026-11-06), which grant no data license. The importer therefore reads the repository files, not the web page.
 - Registry license classes: 269 entries "permissive", 28 "conditional" (conditions bit field defined in docs/specification-numbers.tsv). 24 manifests carry a named license with no SPDX id.
 
+### Recheck on 2026-12-12
+- main resolved to commit 5a0306b044325c64c99ede1ef91cc6f9a9cb38ae (committed 2026-12-12T14:55:49Z), read through the GitHub API.
+- LICENSE at that commit: the Apache License, Version 2.0 text (terms and conditions, sections 1 to 9, without the appendix), SHA-256 074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff. Unchanged license: Apache-2.0.
+- NOTICE at that commit: SHA-256 504582dff4b94c37b8f51274214d29f1bbb0e639e90c68601a1408e94cae054d. Its first paragraph is the notice for the project itself:
+
+  > 6529 AI
+  > Copyright 2026 The 6529 AI Authors
+  >
+  > This product is licensed under the Apache License, Version 2.0 (LICENSE).
+  > The license grants no right to use 6529's names, logos or other marks,
+  > among them the 6529 glyph in crates/ai-web/static/assets/glyph-6529.svg
+  > that the page carries.
+
+  The rest of the NOTICE covers code copied from the 6529 validator, libp2p-noise, fonts, Rust crates and separately licensed programs (llama.cpp, Kubo, gVisor, the Linux guest and others). None of that is in the registry files the importer reads. The NOTICE also says model files are separate works under the licenses the registry records.
+
+### What OMI redistributes, and what Apache-2.0 asks for
+- OMI never redistributes 6529's files. It publishes listing records derived from them: names, file paths, sizes, SHA-256 values, IPFS CIDs, license ids and the upstream Hugging Face repository and revision, plus content text written by the importer. Most of these are facts (hashes, sizes, identifiers) that the importer also checks against Hugging Face; the selection and names come from the registry. The same derived records are committed in catalog/initial and catalog/review.
+- Whether such records are a "Derivative Work" of the registry under Apache-2.0 is uncertain; we treat them as one to be safe.
+- Section 4(a) (a copy of the License) and 4(c) (keep copyright and attribution notices): each 6529 listing names the source and its license in its content ("Metadata: 6529-ai registry at commit ... (Apache-2.0)") and carries `["imported_from", "6529", key, URL]`, where the URL is the manifest file in the 6529-ai repository at the pinned commit, which sits next to the LICENSE and NOTICE at the same commit. The license text is at https://raw.githubusercontent.com/6529-Collections/6529-ai/5a0306b044325c64c99ede1ef91cc6f9a9cb38ae/LICENSE and https://www.apache.org/licenses/LICENSE-2.0.
+- Section 4(b) (mark changed files): we distribute no modified copy of any 6529 file. The listings are new records, and their content says they are imported by omi-import-archive and are not a statement by 6529.
+- Section 4(d) (NOTICE): it applies only to the notices that "pertain to any part of the Derivative Works", and it is met by a readable copy of them in a NOTICE file, or "within the Source form or documentation, if provided along with the Derivative Works", or in a display the work generates. Only the first paragraph above pertains to the registry data. This file is documentation distributed with catalog/ and with the importer, and quotes that paragraph in full, so section 4(d) is met here. A separate root NOTICE file is not required, and none was added.
+- Section 6 (trademarks): the listings use the name "6529" only to say where the record came from, which section 6 allows ("reasonable and customary use in describing the origin of the Work"). No logos or glyphs are copied.
+- Operators who republish 6529-derived listings in another form (a file dump, a mirror of catalog/) should keep this file or the quoted notice with it.
+- The importer's fingerprint of a 6529 listing includes the registry commit in its content and imported_from URL. Scheduled ingestion compares `content_identity` instead, so a new registry commit with the same files does not republish anything.
+
 ## OpenFace
 - Data source: https://openface.co/api/v1/snapshot/catalog.jsonl (487 lines on 2026-12-11; 425 models, 62 datasets).
 - Software (github.com/openface-ai/openface) is MIT. The site says "MIT-licensed ... anyone can mirror it" and calls itself a "public metadata catalog", but the Terms of Use (https://openface.co/terms.html) state no explicit license for the catalog data. robots.txt allows all.
 - Treated as unclear: initial-dataset records take license, files and hashes from the upstream publisher via the public Hugging Face API, and take only the BitTorrent infohashes (identifiers, reproducible under OpenFace's published canonical packing spec) from OpenFace. Records relying on OpenFace's compilation alone go to review.
+- OpenFace's own text (the `summary` field and any description) is not copied into listings. Listing content is written by the importer from the repository id, revision, file count and where the facts were checked.
 - Witness attestations are Ed25519 signatures over a SHA-256 of Go json.Marshal output (pkg/manifest/manifest.go CanonicalDigest). They are not verified by the importer (no Ed25519 in the Python standard library) and are relayed as labels with result "unknown", never as publisher signatures.
+
+### Recheck on 2026-12-12
+- https://openface.co/terms.html ("Terms of Use & Software Disclaimer", "Last Updated: December 2026", page SHA-256 93d14163e45725da49eca92bbf8ed622e07e0e54cc50897c88289c5494234d22): still no license for the catalog data. It licenses the protocol specification and software under MIT, says every indexed model and dataset stays under its upstream license and that users must check those terms before redistributing, asks users "not to abuse or flood API endpoints", and calls OpenFace "a public editorial index (similar to a bibliography or open catalog)". Nothing grants reuse of the compilation or its text.
+- The catalog URL sends a weak ETag and `Cache-Control: public, max-age=60`, so the scheduled check uses a conditional GET and an unchanged catalog costs one small request.
+- Conclusion unchanged: OpenFace stays review-only. Scheduled ingestion refuses to auto-publish OpenFace records whatever the settings say. Nobody at OpenFace was contacted for this recheck.
 
 ## Hugging Face
 - Facts used: file paths, sizes, LFS SHA-256, git blob SHA-1 and declared license at a pinned revision, from the public API without a token. These are factual identifiers; model cards themselves are not copied.
 
 ## Recommendation
-Ask OpenFace for an explicit license (for example CC0 or ODC-By) on catalog.jsonl before importing its compilation at scale.
+Ask OpenFace for an explicit license (for example CC0 or ODC-By) on catalog.jsonl before importing its compilation at scale or allowing automatic publication of OpenFace records.
 
 ## Other sources checked
 - Ollama registry manifests (registry.ollama.ai): layer digests are SHA-256 of the files; reuse terms for bulk metadata not checked.

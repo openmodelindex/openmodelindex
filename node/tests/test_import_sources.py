@@ -12,6 +12,8 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMP = os.path.join(HERE, "..", "importers")
@@ -19,6 +21,7 @@ sys.path.insert(0, IMP)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import importer_common as C  # noqa: E402
 import source_6529 as K  # noqa: E402
+import source_openface as OF  # noqa: E402
 
 CACHE = os.path.join(IMP, "tests", "fixtures", "cache")
 COMMIT = "83078487ae701445d746e5cdd9f479d600efa459"
@@ -77,6 +80,13 @@ class ContentIdentity(unittest.TestCase):
         self.assertNotEqual(self.a["content"], self.b["content"])
         self.assertNotEqual(C.fingerprint(self.a), C.fingerprint(self.b))
         self.assertEqual(C.content_identity(self.a), C.content_identity(self.b))
+
+    def test_6529_attribution_kept(self):
+        imp = [x for x in self.a["tags"] if x[0] == "imported_from"]
+        self.assertEqual(imp[0][1], "6529")
+        self.assertEqual(imp[0][3], K.raw_url(COMMIT, K.MANIFEST % "vibevoice-1.5b"))
+        self.assertIn("Metadata: 6529-ai registry at commit %s (Apache-2.0)" % COMMIT[:12], self.a["content"])
+        self.assertIn("this is not a statement by 6529", self.a["content"])
 
     def test_prose_and_provenance_ignored(self):
         t = copy.deepcopy(self.a)
@@ -156,6 +166,218 @@ class ContentIdentity(unittest.TestCase):
 
     def test_kind_change(self):
         self._changed(lambda t: t.__setitem__("kind", 2003))
+
+
+class FakeResponse:
+    def __init__(self, status, body, headers):
+        self.status, self._body, self.headers = status, body, headers
+
+    def read(self, n=-1):
+        return self._body if n < 0 else self._body[:n]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class FakeOpener:
+    """Stands in for urllib.request.urlopen. routes: url -> list of (status, body, headers), used in order."""
+
+    def __init__(self, routes):
+        self.routes = {k: list(v) for k, v in routes.items()}
+        self.calls = []
+
+    def __call__(self, req, timeout=None):
+        url = req.full_url
+        self.calls.append((url, dict(req.header_items()), timeout))
+        queue = self.routes.get(url)
+        if not queue:
+            raise urllib.error.URLError("no route for %s" % url)
+        status, body, headers = queue.pop(0) if len(queue) > 1 else queue[0]
+        if status == "timeout":
+            raise OSError("timed out")
+        if status >= 300:
+            raise urllib.error.HTTPError(url, status, "status %d" % status, headers, None)
+        return FakeResponse(status, body, headers)
+
+
+def header(calls, i, name):
+    return {k.lower(): v for k, v in calls[i][1].items()}.get(name.lower())
+
+
+class FetcherFresh(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cache = os.path.join(self.tmp, "cache")
+        self.sleeps = []
+        p = mock.patch.object(C.time, "sleep", self.sleeps.append)
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def fetcher(self, routes, **kw):
+        op = FakeOpener(routes)
+        kw.setdefault("min_interval", 0)
+        return C.Fetcher(self.cache, opener=op, **kw), op
+
+    def test_openface_conditional_get_unchanged(self):
+        url = OF.CATALOG_URL
+        body = b'{"manifest": {}}\n'
+        f, op = self.fetcher({url: [(200, body, {"ETag": 'W/"abc"', "Last-Modified": "Sat, 12 Dec 2026 10:00:00 GMT"}),
+                                    (304, b"", {"ETag": 'W/"abc"'})]})
+        data, meta, changed = OF.fetch_fresh(f)
+        self.assertEqual((data, changed), (body, True))
+        self.assertEqual(meta["etag"], 'W/"abc"')
+        self.assertIsNone(header(op.calls, 0, "If-None-Match"))
+        data, meta, changed = OF.fetch_fresh(f)
+        self.assertEqual((data, changed), (body, False))
+        self.assertEqual(header(op.calls, 1, "If-None-Match"), 'W/"abc"')
+        self.assertEqual(header(op.calls, 1, "If-Modified-Since"), "Sat, 12 Dec 2026 10:00:00 GMT")
+        self.assertEqual((f.requests, f.not_modified), (2, 1))
+        self.assertIn("checked_at", f.cached_meta(url))
+
+    def test_openface_changed_body(self):
+        url = OF.CATALOG_URL
+        f, op = self.fetcher({url: [(200, b"one\n", {"ETag": '"1"'}), (200, b"two\n", {"ETag": '"2"'}),
+                                    (200, b"two\n", {})]})
+        self.assertTrue(OF.fetch_fresh(f)[2])
+        data, meta, changed = OF.fetch_fresh(f)
+        self.assertEqual((data, changed, meta["etag"]), (b"two\n", True, '"2"'))
+        # A server that ignores validators: same body again is not a change.
+        self.assertFalse(OF.fetch_fresh(f)[2])
+
+    def test_fresh_offline_uses_cache(self):
+        f, _ = self.fetcher({OF.CATALOG_URL: [(200, b"x\n", {})]})
+        OF.fetch_fresh(f)
+        off = C.Fetcher(self.cache, offline=True)
+        self.assertEqual(OF.fetch_fresh(off), (b"x\n", off.cached_meta(OF.CATALOG_URL), False))
+        with self.assertRaisesRegex(C.ImportError_, "offline"):
+            C.Fetcher(os.path.join(self.tmp, "empty"), offline=True).get_fresh(OF.CATALOG_URL)
+
+    def test_get_is_immutable_cache(self):
+        url = K.raw_url(COMMIT, K.INDEX)
+        f, op = self.fetcher({url: [(200, b"{}", {})]})
+        f.get(url)
+        f.get(url)
+        self.assertEqual((f.requests, f.cache_hits, len(op.calls)), (1, 1, 1))
+
+    def test_latest_commit_one_request_and_pins(self):
+        api = K.COMMIT_API % (K.REPO, "main")
+        old = C.Fetcher(CACHE, offline=True).get(K.COMMIT_API % (K.REPO, COMMIT))
+        new = json.loads(old)
+        new["sha"] = BUMPED
+        new["commit"]["committer"]["date"] = "2026-12-12T14:55:49Z"
+        f, op = self.fetcher({api: [(200, old, {"ETag": '"a"'}), (200, json.dumps(new).encode(), {"ETag": '"b"'}),
+                                    (304, b"", {})]})
+        when0 = C.iso_to_unix(json.loads(old)["commit"]["committer"]["date"])
+        self.assertEqual(K.latest_commit(f), (COMMIT, when0))
+        self.assertEqual(f.requests, 1)
+        # resolve_commit at the full sha is served from the cache: no request.
+        K.resolve_commit(f, COMMIT)
+        self.assertEqual(f.requests, 1)
+        sha, when = K.latest_commit(f)
+        self.assertEqual((sha, when), (BUMPED, C.iso_to_unix("2026-12-12T14:55:49Z")))
+        self.assertEqual(header(op.calls, 1, "If-None-Match"), '"a"')
+        self.assertEqual(K.latest_commit(f)[0], BUMPED)
+        self.assertEqual((f.requests, f.not_modified), (3, 1))
+        # resolve_commit("main") revalidates too (it used to trust the cache forever).
+        self.assertEqual(K.resolve_commit(f, "main")[0], BUMPED)
+        self.assertEqual(f.requests, 4)
+
+    def test_commit_answer_for_wrong_sha_rejected(self):
+        api = K.COMMIT_API % (K.REPO, BUMPED)
+        f, _ = self.fetcher({api: [(200, json.dumps({"sha": "2" * 40}).encode(), {})]})
+        with self.assertRaisesRegex(C.ImportError_, "answered for commit"):
+            K.resolve_commit(f, BUMPED)
+
+    def test_request_budget(self):
+        urls = [K.raw_url(COMMIT, "f%d" % i) for i in range(3)]
+        f, op = self.fetcher({u: [(200, b"x", {})] for u in urls}, max_requests=2)
+        f.get(urls[0])
+        f.get(urls[1])
+        f.get(urls[0])  # cache hit, no request
+        with self.assertRaisesRegex(C.ImportError_, "request budget of 2"):
+            f.get(urls[2])
+        self.assertEqual(len(op.calls), 2)
+
+    def test_budget_counts_retries(self):
+        url = OF.CATALOG_URL
+        f, op = self.fetcher({url: [(503, b"", {"Retry-After": "0"})]}, max_requests=3, retries=10)
+        with self.assertRaisesRegex(C.ImportError_, "request budget of 3"):
+            f.get_fresh(url)
+        self.assertEqual(len(op.calls), 3)
+
+    def test_retry_after_and_backoff(self):
+        url = OF.CATALOG_URL
+        f, op = self.fetcher({url: [(429, b"", {"Retry-After": "7"}), (503, b"", {}), (200, b"ok", {})]})
+        self.assertEqual(f.get_fresh(url)[0], b"ok")
+        self.assertEqual(self.sleeps, [7.0, 4.0])
+        self.assertEqual(f.requests, 3)
+
+    def test_retry_after_http_date(self):
+        self.assertEqual(C._retry_after("Wed, 21 Oct 2015 07:28:00 GMT"), 0.0)
+        self.assertEqual(C._retry_after("12"), 12.0)
+        self.assertIsNone(C._retry_after("soon"))
+
+    def test_gives_up_after_retries(self):
+        url = OF.CATALOG_URL
+        f, op = self.fetcher({url: [("timeout", b"", {})]}, retries=2)
+        with self.assertRaisesRegex(C.ImportError_, "fetch failed"):
+            f.get_fresh(url)
+        self.assertEqual(len(op.calls), 3)
+
+    def test_timeout_passed_and_limits_kept(self):
+        url = OF.CATALOG_URL
+        f, op = self.fetcher({url: [(200, b"x" * 20, {})]}, timeout=7, max_bytes=10)
+        with self.assertRaisesRegex(C.ImportError_, "exceeds 10 bytes"):
+            f.get_fresh(url)
+        self.assertEqual(op.calls[0][2], 7)
+        f, _ = self.fetcher({url: [(200, b"x", {"Content-Length": "999"})]}, max_bytes=10)
+        with self.assertRaisesRegex(C.ImportError_, "too large"):
+            f.get_fresh(url)
+        with self.assertRaisesRegex(C.ImportError_, "refusing URL"):
+            f.get_fresh("http://openface.co/api/v1/snapshot/catalog.jsonl")
+
+    def test_404_is_not_retried(self):
+        url = OF.CATALOG_URL
+        f, op = self.fetcher({url: [(404, b"", {})]})
+        with self.assertRaisesRegex(C.ImportError_, "HTTP 404"):
+            f.get_fresh(url)
+        self.assertEqual(len(op.calls), 1)
+
+
+class OpenFaceContent(unittest.TestCase):
+    def catalog(self):
+        data, meta = OF.fetch(C.Fetcher(CACHE, offline=True))
+        return {rec["manifest"]["repo_id"]: rec for _, rec, err in OF.parse_catalog(data) if not err}, meta
+
+    def test_summary_not_copied(self):
+        cat, meta = self.catalog()
+        for small in (True, False):
+            rec = copy.deepcopy(cat["microsoft/VibeVoice-1.5B"])
+            base = OF.convert(copy.deepcopy(rec), meta, C.Fetcher(CACHE, offline=True), small_files=small)
+            rec["manifest"]["summary"] = "OPENFACE SUMMARY TEXT that must not be copied."
+            r = OF.convert(rec, meta, C.Fetcher(CACHE, offline=True), small_files=small)
+            self.assertNotIn("OPENFACE SUMMARY", r.content)
+            t, _ = C.build_listing(r)
+            self.assertNotIn("OPENFACE SUMMARY", C.compact(t))
+            # Same listing, same classification, as without a summary.
+            self.assertEqual(C.fingerprint(t), C.fingerprint(C.build_listing(base)[0]))
+            self.assertEqual((r.cls, r.review_reasons), (base.cls, base.review_reasons))
+
+    def test_content_from_checked_facts(self):
+        cat, meta = self.catalog()
+        rec = cat["microsoft/VibeVoice-1.5B"]
+        m = rec["manifest"]
+        r = OF.convert(copy.deepcopy(rec), meta, C.Fetcher(CACHE, offline=True), small_files=True)
+        self.assertTrue(r.content.startswith("%s at revision %s:" % (m["repo_id"], m["revision"][:12])))
+        self.assertIn("(%d files)" % len(m["files"]), r.content)
+        self.assertIn("Upstream facts: Hugging Face API at this revision", r.content)
+        r = OF.convert(copy.deepcopy(rec), meta, C.Fetcher(CACHE, offline=True), use_hf=False)
+        self.assertIn("not checked upstream", r.content)
+        self.assertEqual(r.cls, "review")
 
 
 if __name__ == "__main__":

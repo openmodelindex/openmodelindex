@@ -42,7 +42,12 @@ The cache defaults to `~/.cache/omi-import` (`--cache` or `OMI_IMPORT_CACHE`).
   so their SHA-256 can be computed after their git blob SHA-1 matches the API. LFS files are never
   fetched. Requests to one host are at least `--rate` seconds apart (default 1.0); 429 and 5xx
   answers are retried with backoff and `Retry-After`. Responses over 64 MiB are refused; only https
-  URLs are fetched. Cached responses are reused unless `--refresh`.
+  URLs are fetched. `--timeout` sets the per-request timeout (default 60 s) and `--max-requests N`
+  stops with an error after N network requests. Responses at a full commit or revision sha are
+  cached as immutable and reused unless `--refresh`. The two mutable pointers are revalidated on
+  every fetch: the OpenFace catalog with a conditional GET (`If-None-Match` / `If-Modified-Since`,
+  so an unchanged catalog costs one small request), and the 6529-ai `main` branch with one GitHub
+  API request.
 - `convert` turns cached metadata into `OUT/initial.jsonl`, `OUT/review.jsonl`, `OUT/claims.jsonl`
   and `OUT/summary.json` (counts, every rejection with its reason, review reasons, notes and related
   packages). `--dry-run` prints the summary and writes nothing. `--offline` never touches the network.
@@ -81,6 +86,22 @@ Every listing carries `["imported_from", archive, key, source_url]`. The key is
 | base_model | none | `hf:<repo>@<rev>` for entries 6529 converted |
 
 Trackers and web seeds are not copied (SCHEMA.md section 3). Datasets are rejected (OMI lists models).
+
+Listing content is written by the importer. For OpenFace it names the repository, revision, file
+count and where the facts were checked; OpenFace's own text (the `summary` field and any
+description) is never copied, because the catalog has no stated reuse license
+(`catalog/LICENSING.md`). For 6529 it names the registry entry, the upstream repository and
+revision, and the registry commit with its license (Apache-2.0).
+
+## Attribution (6529 AI)
+
+The 6529-ai registry is Apache-2.0. Every 6529 listing names the source in its content
+("Metadata: 6529-ai registry at commit ... (Apache-2.0)") and carries
+`["imported_from", "6529", key, URL]`, whose URL is the manifest file at the pinned commit in the
+6529-ai repository, next to its LICENSE and NOTICE. The part of the 6529-ai NOTICE that applies
+to the registry data is quoted in `catalog/LICENSING.md`, with the reasoning for why no separate
+NOTICE file is needed. Keep that file with any copy of `catalog/` or other bulk export of
+6529-derived listings. Do not remove the attribution sentence from the content template.
 
 ## Archive attestations
 
@@ -124,6 +145,17 @@ must publish that file at the URL. Nothing is truncated without that note.
   republishing is a no-op on the relay. `--created-at now` or a unix time overrides it. A
   correction gets at least the superseded event's `created_at + 1`.
 - Fingerprint: SHA-256 of canonical JSON of kind, content and tags without the supersedes tag.
+  For 6529 listings it includes commit-specific provenance (the registry commit in the content
+  and in the `imported_from` URL), so with `convert --existing` a new registry commit turns every
+  6529 listing into a correction. That is intended for manual runs and is left as is; scheduled
+  ingestion uses `content_identity` instead (below).
+- Content identity (`content_identity(tmpl)` in importer_common.py): SHA-256 of canonical JSON of
+  the kind, the `imported_from` archive and key (upstream id, upstream revision, locator), the
+  sorted file list as (path, size, sha256), the package locators (`x`, and `i` btih/btmh/ipfs/sha256;
+  `i sha256` tags that only repeat a file digest are ignored) and the license tag. Content, titles,
+  roles, `created_at`, the source URL and supersedes tags are ignored, so a 6529 registry commit
+  bump with unchanged files keeps the identity, while any change to a file hash, size, path, a
+  locator or the license gives a new one. It works on templates and signed events alike.
 - `--existing EVENTS --author PK`: a key already on the node by that author with the same
   fingerprint is skipped; with a different fingerprint a correction is emitted with
   `["e", old_id, "", "supersedes"]`. Listings by other authors are independent statements and are
@@ -140,6 +172,26 @@ MIT, BSD, ISC, Unlicense, CC0-1.0, CC-BY-4.0, Zlib, BSL-1.0), the archive's lice
 Hugging Face, 6529 license class `permissive`, an ungated upstream repository, files not converted
 by the archive, and a complete upstream comparison. Anything else goes to `review` with reasons.
 A permissive license string is never taken as permission to redistribute; it only selects records.
+
+## Functions for scheduled ingestion
+
+`omi ingest` (node/lib/omi_ingest.py) calls these directly; all raise `ImportError_` on failure.
+
+| Function | Returns | Network |
+|---|---|---|
+| `Fetcher(cache_dir, min_interval=1.0, offline=False, max_bytes=64 MiB, timeout=60, retries=4, refresh=False, max_requests=None, opener=None)` | fetcher; `.requests`, `.cache_hits`, `.not_modified`, `.stats()` | `max_requests` bounds requests including retries ("request budget of N requests for this run is used up"); `timeout` is per request; `opener` replaces `urllib.request.urlopen` in tests |
+| `Fetcher.get(url)` / `get_json(url)` | body / parsed JSON | cache first (immutable URLs only) |
+| `Fetcher.get_fresh(url)` / `get_json_fresh(url)` | `(body, meta, changed)` / `(obj, meta, changed)` | conditional GET with the cached ETag / Last-Modified; 304 returns the cached body with `changed=False`; offline returns the cache with `changed=False` |
+| `source_openface.fetch_fresh(fetcher)` | `(data, meta, changed)` for catalog.jsonl | one request; `meta` has `sha256`, `fetched_at`, `checked_at`, `etag` |
+| `source_6529.latest_commit(fetcher, ref="main")` | `(sha, committer_time_unix)` | one GitHub API request (revalidated, not trusted from cache); also caches the answer under the full sha |
+| `source_6529.resolve_commit(fetcher, ref)` | `(sha, time)` | none for a cached full sha; a branch name goes through `latest_commit` |
+| `content_identity(tmpl)` | hex SHA-256 | none |
+
+`changed` compares with the copy cached before the call; a caller that keeps its own state should
+also compare `meta["sha256"]` (catalog) or the commit sha with what its last successful run used.
+Raw files at a full commit sha and Hugging Face API answers at a full revision sha are cached and
+never refetched, so a run whose pointers did not move makes only the pointer requests, and HF data
+is fetched only for records not seen before.
 
 ## Tests
 

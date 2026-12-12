@@ -38,14 +38,37 @@ def raw_url(commit, path):
     return RAW % (REPO, commit, path)
 
 
-def resolve_commit(fetcher, ref="main"):
-    """Return (commit sha, committer date unix). Uses the cache for full shas."""
-    info = fetcher.get_json(COMMIT_API % (REPO, ref))
-    sha = info.get("sha")
+def _commit_info(info, ref):
+    sha = info.get("sha") if isinstance(info, dict) else None
     if not isinstance(sha, str) or not HEX40.match(sha):
         raise ImportError_("GitHub API returned no commit for %s" % ref)
+    if HEX40.match(ref) and sha != ref:
+        raise ImportError_("GitHub API answered for commit %s, not %s" % (sha, ref))
     when = C.iso_to_unix(((info.get("commit") or {}).get("committer") or {}).get("date"))
     return sha, when
+
+
+def latest_commit(fetcher, ref="main"):
+    """Resolve a branch (default main) to (commit sha, committer date unix) with one GitHub API request.
+
+    The answer for a branch is a mutable pointer, so the cache is revalidated
+    (conditional GET) instead of trusted. Offline, the cached answer is used.
+    """
+    data, meta, _ = fetcher.get_fresh(COMMIT_API % (REPO, ref), max_bytes=4 * 1024 * 1024)
+    info = fetcher._json(COMMIT_API % (REPO, ref), data)
+    sha, when = _commit_info(info, ref)
+    pinned = COMMIT_API % (REPO, sha)
+    if fetcher.cached_meta(pinned) is None:
+        # Same answer, cached under the full sha (immutable), so resolve_commit(sha) needs no request.
+        fetcher._store(pinned, data, None, meta.get("fetched_at") or 0)
+    return sha, when
+
+
+def resolve_commit(fetcher, ref="main"):
+    """Return (commit sha, committer date unix). Full shas are cached as immutable; branches are revalidated."""
+    if isinstance(ref, str) and HEX40.match(ref):
+        return _commit_info(fetcher.get_json(COMMIT_API % (REPO, ref), max_bytes=4 * 1024 * 1024), ref)
+    return latest_commit(fetcher, ref)
 
 
 def raw_block_cid(data):

@@ -53,7 +53,8 @@ def selected(sel, source, ident):
 
 
 def fetcher_for(a, offline=False):
-    return C.Fetcher(a.cache, min_interval=a.rate, offline=offline or a.offline, refresh=getattr(a, "refresh", False))
+    return C.Fetcher(a.cache, min_interval=a.rate, offline=offline or a.offline, refresh=getattr(a, "refresh", False),
+                     timeout=a.timeout, max_requests=a.max_requests)
 
 
 def write_jsonl(path, items):
@@ -75,8 +76,9 @@ def cmd_fetch(a):
     sel = load_selection(a)
     src = a.source
     if src == "openface":
-        data, meta = OF.fetch(f)
-        print("openface catalog: %d bytes, sha256 %s" % (len(data), meta.get("sha256")))
+        data, meta, changed = OF.fetch_fresh(f)
+        print("openface catalog: %d bytes, sha256 %s (%s)" % (len(data), meta.get("sha256"),
+                                                            "changed" if changed else "unchanged"))
         if a.hf:
             for _, rec, err in OF.parse_catalog(data):
                 if err or rec["manifest"].get("repo_type") != "model":
@@ -95,7 +97,7 @@ def cmd_fetch(a):
     elif src == "6529":
         only = sel.get("6529") if sel else None
         sha, when = K.fetch(f, a.commit, only)
-        K.resolve_commit(f, sha)  # cache the answer under the full sha for offline convert
+        K.resolve_commit(f, sha)  # cached under the full sha by latest_commit; no extra request
         os.makedirs(a.cache, exist_ok=True)
         with open(latest_6529_path(a.cache), "w", encoding="utf-8") as fh:
             json.dump({"commit": sha, "time": when}, fh)
@@ -116,7 +118,8 @@ def cmd_fetch(a):
                         HF.fetch_info(f, *s)
                     except ImportError_ as ex:
                         print("  hf: %s" % ex)
-    print("requests: %d, cache hits: %d, cache: %s" % (f.requests, f.cache_hits, a.cache))
+    print("requests: %d, cache hits: %d, not modified: %d, cache: %s" % (f.requests, f.cache_hits, f.not_modified,
+                                                                         a.cache))
 
 
 # ---------------------------------------------------------------- convert
@@ -486,6 +489,8 @@ def main(argv=None):
         s.add_argument("--selection", help="JSON file {\"openface\": [repo ids], \"6529\": [entry names]}")
         s.add_argument("--only", action="append", help="restrict to this repo id or entry name (repeatable)")
         s.add_argument("--commit", help="6529-ai commit (default: main when fetching, last fetched when converting)")
+        s.add_argument("--timeout", type=float, default=60, help="per-request timeout in seconds (default 60)")
+        s.add_argument("--max-requests", type=int, help="stop with an error after this many network requests")
 
     s = sub.add_parser("fetch", help="fetch and cache archive metadata (never weights)")
     common(s)
