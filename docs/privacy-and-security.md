@@ -91,8 +91,7 @@ default settings, observed by running it:
   `X-Forwarded-For` (only from a proxy on loopback); leave it off unless you log clients.
 
 For a public node, consider `access_log = false`, and remember that the reverse proxy may
-log too. Configuration details: [../node/web/README.md](../node/web/README.md) (when
-present) and the example brand files in [../node/web/brands/](../node/web/brands/).
+log too. Configuration details: [../node/web/README.md](../node/web/README.md) and the example brand files in [../node/web/brands/](../node/web/brands/).
 
 ## What your peers learn about you
 

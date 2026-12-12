@@ -78,7 +78,7 @@ brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd lib
 ```
 
 Linux status: the installer and systemd units are written for Linux, and Linux is being
-tested in CI (see [../node/TESTING.md](../node/TESTING.md) when present). Check that file
+tested in CI (see [../node/TESTING.md](../node/TESTING.md)). Check that file
 for the current tested distributions and any extra packages.
 
 ## 3. Install
@@ -125,7 +125,7 @@ Installer options (from `sh node/install.sh --help`):
 | `--strfry-binary PATH` | reuse an existing strfry built at the pinned commit; skips the build |
 | `--nak-binary PATH` | reuse an existing nak of the pinned version; skips the download |
 | `--link-dir DIR` | also symlink `omi` into `DIR` |
-| `--jobs N` | parallel compile jobs for strfry; the default is chosen from CPUs and free memory (about 1 GiB per job). Use `--jobs 1` on machines with little memory |
+| `--jobs N` | parallel compile jobs for strfry; the default is chosen from CPUs and free memory (about 1.5 GiB per job). Use `--jobs 1` on machines with little memory |
 
 Measured on an Apple M-series laptop (build dependencies already installed): about 2
 seconds with both `--strfry-binary` and `--nak-binary`, and 50 seconds for a full install
@@ -483,8 +483,7 @@ from a checkout rather than the install prefix, set `OMI_STRFRY` to the installe
 Like the relay, keep it on loopback and put the reverse proxy in front of it for public
 access. By default it logs request lines, including search terms, but not client IP
 addresses: see [privacy-and-security.md](privacy-and-security.md#the-web-search-interface-omi-web).
-Configuration, branding and the demo: [../node/web/README.md](../node/web/README.md) (when
-present).
+Configuration, branding and the demo: [../node/web/README.md](../node/web/README.md).
 
 ## 12. Local policy and removing records
 
@@ -652,7 +651,7 @@ The unit tests check the validator against signed fixtures in a few seconds. The
 conformance suite builds the release tarball, installs it in a temporary directory, runs
 several nodes on loopback ports (`BASE_PORT`, default 17700) and checks synchronization,
 policy, removal, recovery and snapshots. It removes only the directory it created.
-Details: [../node/TESTING.md](../node/TESTING.md) when present, and
+Details: [../node/TESTING.md](../node/TESTING.md) and
 `node/tests/last-conformance-run.txt` for the latest recorded result.
 
 ## 17. Known limits of the pilot

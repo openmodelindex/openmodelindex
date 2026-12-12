@@ -37,7 +37,7 @@
 sudo sh node/scripts/deps-debian.sh --install</code></pre>
 <p>macOS with Homebrew:</p>
 <pre><code>brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl</code></pre>
-<p>Linux status: the installer and systemd units are written for Linux, and Linux is being tested in CI (see <a href="testing.html">../node/TESTING.md</a> when present). Check that file for the current tested distributions and any extra packages.</p>
+<p>Linux status: the installer and systemd units are written for Linux, and Linux is being tested in CI (see <a href="testing.html">../node/TESTING.md</a>). Check that file for the current tested distributions and any extra packages.</p>
 <h2 id="3-install">3. Install</h2>
 <p>You need the <code>node/</code> directory of this repository, either from a git checkout or a release tarball (<code>omi-node-&lt;version&gt;.tar.gz</code>, built by <code>node/scripts/package.sh</code>).</p>
 <p>From a checkout:</p>
@@ -57,7 +57,7 @@ cd omi-node-0.2.0-pilot
 <tr><td><code>--strfry-binary PATH</code></td><td>reuse an existing strfry built at the pinned commit; skips the build</td></tr>
 <tr><td><code>--nak-binary PATH</code></td><td>reuse an existing nak of the pinned version; skips the download</td></tr>
 <tr><td><code>--link-dir DIR</code></td><td>also symlink <code>omi</code> into <code>DIR</code></td></tr>
-<tr><td><code>--jobs N</code></td><td>parallel compile jobs for strfry; the default is chosen from CPUs and free memory (about 1 GiB per job). Use <code>--jobs 1</code> on machines with little memory</td></tr>
+<tr><td><code>--jobs N</code></td><td>parallel compile jobs for strfry; the default is chosen from CPUs and free memory (about 1.5 GiB per job). Use <code>--jobs 1</code> on machines with little memory</td></tr>
 </table>
 <p>Measured on an Apple M-series laptop (build dependencies already installed): about 2 seconds with both <code>--strfry-binary</code> and <code>--nak-binary</code>, and 50 seconds for a full install that clones and builds strfry and downloads nak. Expect several minutes on a small server or a Raspberry Pi, plus the time to install the build dependencies.</p>
 <p>Check the result:</p>
@@ -234,7 +234,7 @@ omi show &lt;event id or a prefix of at least 8 characters&gt;</code></pre>
 node/bin/omi-web --home ~/.omi --port 8080 --brand node/web/brands/archive.conf
 node/bin/omi-web --home ~/.omi --rebuild  # delete and rebuild the search index, then exit</code></pre>
 <p>It reads records from the relay's database, checks each again, and keeps a search index in <code>state/search.db</code> that it refreshes every 30 seconds and can rebuild at any time. It never writes to the node and never fetches URLs from records. It needs strfry: if <code>omi-web</code> runs from a checkout rather than the install prefix, set <code>OMI_STRFRY</code> to the installed strfry (for example <code>~/.local/omi/bin/strfry</code>).</p>
-<p>Like the relay, keep it on loopback and put the reverse proxy in front of it for public access. By default it logs request lines, including search terms, but not client IP addresses: see <a href="privacy-and-security.html#the-web-search-interface-omi-web">privacy-and-security.md</a>. Configuration, branding and the demo: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">../node/web/README.md</a> (when present).</p>
+<p>Like the relay, keep it on loopback and put the reverse proxy in front of it for public access. By default it logs request lines, including search terms, but not client IP addresses: see <a href="privacy-and-security.html#the-web-search-interface-omi-web">privacy-and-security.md</a>. Configuration, branding and the demo: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">../node/web/README.md</a>.</p>
 <h2 id="12-local-policy-and-removing-records">12. Local policy and removing records</h2>
 <p>Every record, from every path (your own publishing, sync in either direction, snapshot import), passes two checks:</p>
 <ol><li>the OMI format check (not configurable; see <a href="metadata-format.html">metadata-format.md</a>);</li><li>your <code>policy.conf</code>:</li></ol>
@@ -314,7 +314,7 @@ import complete</code></pre>
 <pre><code>cd node
 python3 -m unittest discover -s tests -p &#x27;test_*.py&#x27;
 STRFRY_BINARY=~/.local/omi/bin/strfry NAK_BINARY=~/.local/omi/bin/nak bash tests/conformance.sh</code></pre>
-<p>The unit tests check the validator against signed fixtures in a few seconds. The conformance suite builds the release tarball, installs it in a temporary directory, runs several nodes on loopback ports (<code>BASE_PORT</code>, default 17700) and checks synchronization, policy, removal, recovery and snapshots. It removes only the directory it created. Details: <a href="testing.html">../node/TESTING.md</a> when present, and <code>node/tests/last-conformance-run.txt</code> for the latest recorded result.</p>
+<p>The unit tests check the validator against signed fixtures in a few seconds. The conformance suite builds the release tarball, installs it in a temporary directory, runs several nodes on loopback ports (<code>BASE_PORT</code>, default 17700) and checks synchronization, policy, removal, recovery and snapshots. It removes only the directory it created. Details: <a href="testing.html">../node/TESTING.md</a> and <code>node/tests/last-conformance-run.txt</code> for the latest recorded result.</p>
 <h2 id="17-known-limits-of-the-pilot">17. Known limits of the pilot</h2>
 <ul><li>Tested on macOS (arm64). Linux is being tested in CI; independent hosts over the internet with TLS have not been tested yet.</li><li>No public relay, website or discovery service. Peers are configured by hand.</li><li>strfry's relay log records client IP addresses. See <a href="privacy-and-security.html">privacy-and-security.md</a>.</li><li>Kind 7864 and the <code>btmh:</code>, <code>ipfs:</code> and <code>sha256:</code> identifier prefixes are provisional. Do not send OMI records to unrelated public Nostr relays.</li><li>Specification issues found while building the node are in <a href="pilot-notes.html">../node/PILOT-NOTES.md</a>.</li><li>Problems with these instructions are listed in <a href="review-findings.html">review-findings.md</a>.</li></ul>
 </main>

@@ -17,7 +17,8 @@ download site. Status: private pilot, schema draft 0.2.
 - [Starting an independent network](starting-an-independent-network.md) Set up a group of nodes from scratch.
 - [Privacy and security](privacy-and-security.md) What a node stores, logs and exposes; keys; threat model.
 - Server deployment with TLS: [../DEPLOYMENT.md](../DEPLOYMENT.md) (when present).
-- Testing: [../node/TESTING.md](../node/TESTING.md) (when present).
+- Testing: [../node/TESTING.md](../node/TESTING.md) Linux and macOS install, test suites, CI and Raspberry Pi notes.
+- Web search page: [../node/web/README.md](../node/web/README.md) `omi-web` configuration, branding and demo.
 
 ## Writing records
 
