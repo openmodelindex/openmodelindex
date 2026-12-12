@@ -129,8 +129,13 @@ else
   # can make two builds of the same commit differ (seen in the release workflow); a per-object seed
   # is the usual remedy (Debian reproducible-builds practice).
   # (Not on macOS, where the Makefile sets XCXXFLAGS itself for Homebrew paths.)
+  # The Makefile lists sources with `find`, whose order follows the file system and changed the
+  # link order (and so the code layout) between two otherwise identical builds can change; pass the same
+  # list sorted.
   if [ "$OS" = linux ]; then SEED_FLAGS='-frandom-seed=$@'; else SEED_FLAGS=""; fi
-  ( cd "$DIR" && make setup-golpe && if [ -n "$SEED_FLAGS" ]; then make -j"$JOBS" XCXXFLAGS="$SEED_FLAGS"; else make -j"$JOBS"; fi ) \
+  ( cd "$DIR" && make setup-golpe \
+    && SRCS_SORTED="golpe/logging.cpp build/main.cpp $(golpe/if-feature.pl config build/config.cpp) $(find src/ -name '*.cpp' -type f | LC_ALL=C sort | tr '\n' ' ')" \
+    && if [ -n "$SEED_FLAGS" ]; then make -j"$JOBS" SRCS="$SRCS_SORTED" XCXXFLAGS="$SEED_FLAGS"; else make -j"$JOBS" SRCS="$SRCS_SORTED"; fi ) \
     > "$PREFIX/src/strfry-build.log" 2>&1 \
     || { tail -n 15 "$PREFIX/src/strfry-build.log" >&2
          fail "strfry build failed; install the build dependencies (see the top of install.sh), try --jobs 1 on machines with little memory, and see $PREFIX/src/strfry-build.log"; }
