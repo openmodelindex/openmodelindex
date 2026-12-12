@@ -1,9 +1,7 @@
 # Why open weights matter
 
-An open-weight model is one whose trained weights are published, so anyone can download it, run it
-on their own computer, study it and build on it. (How that differs from a fully open-source model:
-[What is Open Model Index?](what-is-omi.md#open-weight-and-open-source-models)) This page explains
-why it matters that such models stay available, and why Open Model Index exists.
+An [open-weight](what-is-omi.md#open-weight-and-open-source-models) model can be downloaded, run,
+studied and built on by anyone. This page explains why it matters that such models stay available.
 
 ## Expression
 
@@ -11,11 +9,12 @@ People use AI models to write, translate, research and make art. A hosted model 
 provider, who decides what it will and will not help with, and those rules can change at any time.
 A model you run yourself does not need anyone's permission for each request.
 
-These rules also travel across borders. The Oversight Board tested commercial chatbots and found
-that they refused politically critical requests about restrictive countries more often than similar
-requests about other countries. It warns that AI tools could end up exporting the speech norms of
-restrictive governments, and calls for more transparency and independent oversight. Open weights
-add another check: anyone can inspect, compare and adjust a model they can download.
+These rules also travel across borders. [The Oversight Board tested](https://www.oversightboard.com/news/an-export-we-dont-want-how-ai-models-may-be-globalizing-restrictions-on-our-speech/) commercial chatbots and
+found that they refused about a third of politically critical requests about five restrictive
+countries, against one in seven for five free countries. It warns that AI tools could end up
+exporting the speech norms of restrictive governments, and calls for more transparency and
+independent oversight. Open weights add a check the Board did not discuss: anyone can inspect,
+compare and adjust a model they can download.
 
 ## Autonomy
 
@@ -45,11 +44,12 @@ running nodes and keeping copies.
 
 This is debated and unsettled, and laws differ from country to country.
 
-- Coin Center argues that, under the US First Amendment, publishing an open model is protected
+- [Coin Center argues](https://p2p.coincenter.org/p/publishing-an-open-ai-model-is-protected) that, under the US First Amendment, publishing an open model is protected
   speech in the same way as publishing open-source software: it makes information available for
   others to use. It adds that the law usually regulates professionals acting for a client, not people
-  who publish information.
-- An article in Lawfare does not decide whether weights are speech. It argues that any US system for
+  who publish information. It notes that some lower courts have given less protection to code
+  because it is functional; the Supreme Court has not ruled on this.
+- [An article in Lawfare](https://www.lawfaremedia.org/article/a-first-amendment-approach-to-regulating-ai-model-weights) does not decide whether weights are speech. It argues that any US system for
   licensing the publication of weights, such as export controls, should include First Amendment
   safeguards anyway: written standards, deadlines for decisions and review by courts.
 
@@ -61,12 +61,6 @@ claimed what, and leaves each node operator to decide what their node lists.
 
 ## Further reading
 
-- Coin Center:
-  [Publishing an open AI model is protected speech](https://p2p.coincenter.org/p/publishing-an-open-ai-model-is-protected).
-  The case that publishing models is protected speech, by comparison with open-source software.
-- Lawfare:
-  [A First Amendment Approach to Regulating AI Model Weights](https://www.lawfaremedia.org/article/a-first-amendment-approach-to-regulating-ai-model-weights).
-  Procedural safeguards for any licensing of model weights, whether or not weights are speech.
-- Oversight Board:
-  [An Export We Don't Want: How AI Models May Be Globalizing Restrictions On Our Speech](https://www.oversightboard.com/news/an-export-we-dont-want-how-ai-models-may-be-globalizing-restrictions-on-our-speech/).
-  A test of commercial chatbots that found more refusals of criticism aimed at restrictive countries.
+- [Publishing an open AI model is protected speech](https://p2p.coincenter.org/p/publishing-an-open-ai-model-is-protected) (Coin Center)
+- [A First Amendment Approach to Regulating AI Model Weights](https://www.lawfaremedia.org/article/a-first-amendment-approach-to-regulating-ai-model-weights) (Lawfare)
+- [An Export We Don't Want: How AI Models May Be Globalizing Restrictions On Our Speech](https://www.oversightboard.com/news/an-export-we-dont-want-how-ai-models-may-be-globalizing-restrictions-on-our-speech/) (Oversight Board)

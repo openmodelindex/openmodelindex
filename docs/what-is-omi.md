@@ -29,10 +29,8 @@ copies.
 
 ## Why it exists
 
-Open-weight models are usually downloaded from a few large hosting companies. If one of those
-services removes a model, changes its terms, goes offline or shuts down, the model can
-become hard to find even though copies still exist elsewhere and the license allows
-sharing them.
+Open-weight models are usually downloaded from a few large platforms, so they can become hard
+to find if a platform removes them. More in [Why open weights matter](why-open-weights.md).
 
 OMI separates two jobs that are usually bundled together:
 
@@ -103,7 +101,7 @@ ones:
 ## Current status
 
 The protocol and record format are draft 0.2 and may still change. The reference node
-software (release v0.2.0) is public, and [piraitebay.com](https://piraitebay.com/) is the first
+software (release v0.2.1) is public, and [piraitebay.com](https://piraitebay.com/) is the first
 public node. The listing kind 7864 is provisional and not yet registered, and the
 [listing policy](listing-policy.md) is a proposal. See the [roadmap](../ROADMAP.md).
 

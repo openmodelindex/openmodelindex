@@ -1595,7 +1595,8 @@ never fetches the links inside listings. Any node can sync with any other; none 
 <li>Related packages share at least one declared weight digest. Only a signed package equivalence label claims two packages are interchangeable, and this page says who signed it.</li>
 <li>Labels from different signers can disagree. Nothing here is a global safety rating.</li>
 </ul>
-{why}""".format(why=('<h2>Why this exists</h2><p><a href="%s" rel="noopener noreferrer">Why open weights matter</a></p>'
+{why}""".format(why=('<p><a href="%s" rel="noopener noreferrer">Why open weights matter</a>: expression, autonomy, '
+                     'privacy and infrastructure no single platform controls.</p>'
                      % h(self.cfg["why_url"])) if self.cfg["why_url"] else "", omi=self.omi_link(), name=h(d["name"]), relay=relay, nip_rows=nip_rows, listings=st["listings"], withdrawn=st["withdrawn"],
            superseded=st["superseded"], labels=st["labels"], bad=st["not_indexed"], peers=d["peers"], peer_list=peer_list,
            refreshed=h(when(st["last_refresh"])), software=h(d["software"]),
