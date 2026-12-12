@@ -9,6 +9,7 @@ Main pieces:
 - Record: one package description in neutral form, built by a source module.
 - build_listing(): Record -> listing template that fits the event limits.
 - fingerprint(), State: deduplication against earlier runs and a node.
+- content_identity(): package/file-set identity that ignores prose and provenance.
 """
 
 import hashlib
@@ -447,6 +448,46 @@ def fingerprint(tmpl):
     """
     tags = [t for t in tmpl.get("tags", []) if not (t and t[0] == "e" and len(t) >= 4 and t[3] == "supersedes")]
     return sha256_hex(canonical_json({"kind": tmpl.get("kind"), "content": tmpl.get("content", ""), "tags": tags}))
+
+
+IDENTITY_LOCATOR_PREFIXES = ("btih:", "btmh:", "ipfs:", "sha256:")
+
+
+def content_identity(tmpl):
+    """Package and file-set identity of a listing template or signed listing (hex SHA-256).
+
+    Covers: kind, the archive and key of the imported_from tag (upstream id,
+    upstream revision and package locator; for 6529 the key does not contain
+    the registry commit), the sorted file list as (path, size, sha256), the
+    package locators (x, and i tags btih/btmh/ipfs/sha256) and the license tag.
+
+    Excludes everything that can change while the package stays the same:
+    content (prose), the imported_from source URL (which for 6529 names the
+    registry commit), created_at, supersedes tags, titles, roles, manifest
+    references and other descriptive tags. A 6529 registry commit bump with
+    unchanged files therefore keeps the identity. `i sha256:` tags that only
+    repeat a listed file digest are dropped, so an index tag that was left out
+    to fit the size limit does not change the identity.
+    """
+    tags = [t for t in tmpl.get("tags", []) if isinstance(t, list) and t and isinstance(t[0], str)]
+    imp = next(([str(x) for x in t[1:3]] for t in tags if t[0] == "imported_from" and len(t) >= 3), None)
+    files = sorted(([str(t[1]), str(t[2]), str(t[3]) if len(t) > 3 else ""]
+                    for t in tags if t[0] == "file" and len(t) >= 3),
+                   key=lambda f: (f[0].encode("utf-8"), f[1], f[2]))
+    digests = {f[2] for f in files if f[2]}
+    locs = set()
+    for t in tags:
+        if t[0] == "x" and len(t) > 1:
+            locs.add("btih:" + str(t[1]).lower())
+        elif t[0] == "i" and len(t) > 1 and str(t[1]).startswith(IDENTITY_LOCATOR_PREFIXES):
+            v = str(t[1])
+            if v.startswith("sha256:") and v[len("sha256:"):] in digests:
+                continue
+            locs.add(v)
+    lic = next((str(t[1]) for t in tags if t[0] == "license" and len(t) > 1), "")
+    doc = {"v": 1, "kind": tmpl.get("kind"), "imported_from": imp, "files": files,
+           "locators": sorted(locs), "license": lic}
+    return sha256_hex(canonical_json(doc))
 
 
 def import_key(ev):
