@@ -95,6 +95,7 @@ if grep -q 'OMI_TLS' "$COMPOSE"; then
   docker exec -u 0 "$OMI_B" sh -c "echo '$IP_A node-a.test' >> /etc/hosts"
   check "B resolves node-a.test to A's Caddy" "$(docker exec "$OMI_B" python3 -c 'import socket;print(socket.gethostbyname("node-a.test"))')" "$IP_A"
   docker cp "$WORK/a-root.crt" "$OMI_B:/data/node/a-root.crt"
+  docker exec -u 0 "$OMI_B" sh -c 'chown omi:omi /data/node/a-root.crt && chmod 644 /data/node/a-root.crt'   # docker cp leaves it root-owned
   dc omib exec -T omi sh -c 'sed -i "s|^ca_file =.*|ca_file = a-root.crt|" /data/node/omi.conf && grep -q "^ca_file = a-root.crt" /data/node/omi.conf && omi peer add wss://node-a.test' >/dev/null 2>&1
   dc omib exec -T omi omi sync > "$WORK/b-sync.log" 2>&1; RC=$?
   cat "$WORK/b-sync.log" | sed 's/^/    /'
