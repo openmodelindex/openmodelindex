@@ -8,8 +8,9 @@ standards findings with draft upstream proposals, and operator documentation wit
 Everything is on `main` (no other branches; all work was integrated). Nothing has been deployed, no
 infrastructure was purchased, and nothing was sent to public relays or submitted upstream.
 
-The node is ready for a private deployment on three servers once three decisions are made (operators,
-providers, DNS names) and the remaining CI job for the server setup scripts is green. Public launch is
+The node is ready for a private deployment once the hosting approach is chosen and the remaining CI
+job for the server setup scripts is green. Domains are already bought. Hosting is deliberately still
+open, to avoid single points of failure; see "Dependencies to weigh" below. Public launch is
 blocked by two items: registering the provisional listing kind 7864, and a decision on public listing
 policy.
 
@@ -127,6 +128,26 @@ Demo with sample data and the pirAItebay brand:
 `OMI_STRFRY=<strfry> OMI_NAK=<nak> sh node/web/demo.sh --brand node/web/brands/piraitebay.conf`,
 then open http://127.0.0.1:18580/.
 
+## Dependencies to weigh when choosing hosting
+
+The node design has no central service: any node can be lost and rebuilt from peers or a snapshot.
+The deployment kit, as written, still relies on these outside services. None is needed once a node
+runs, but each affects installing, renewing or recovering nodes:
+
+| Dependency | Used for | Impact if unavailable | Ways to remove or spread it |
+|---|---|---|---|
+| GitHub (`--repo` default) | `bootstrap.sh` and upgrades fetch the code | no new installs or upgrades; running nodes unaffected | `--repo` accepts any git URL: mirror the repository elsewhere (another forge, a node operator's server) and point some nodes there |
+| Caddy apt repository (Cloudsmith) | installing Caddy | no new installs with Caddy | Debian's own `caddy` package, or `--proxy none` with nginx from the distribution (`deploy/nginx/omi.conf`) |
+| ACME certificate authority (Let's Encrypt, with ZeroSSL as Caddy's fallback) | TLS certificates and renewal | renewals fail after about 60 days without either CA | Caddy already tries two CAs; nodes can also use different CAs from each other |
+| Debian/Ubuntu package mirrors | build tools, updates | no new installs | many independent mirrors exist; servers can use different ones |
+| Domain registrar and DNS host, per node | reaching that node by name | only that node becomes unreachable | already spread if each node's domain uses a different registrar and DNS provider |
+| Hosting provider, per node | the server itself | only that node is lost; rebuild from peers or a snapshot | one provider (and ideally one jurisdiction) per node |
+| Snapshot copies | recovery if every node is lost | full loss only if all nodes and all copies are gone | each operator keeps off-host copies in a different place; snapshots can also be shared over BitTorrent or IPFS (`standards/drafts/snapshot-distribution.md`) |
+
+The pinned strfry and nak sources are fetched from GitHub at install time. To remove that dependency,
+keep a copy of the pinned sources or binaries (checksums are in `node/VERSIONS`) alongside each
+operator's snapshots.
+
 ## Recommended initial production topology
 
 Three nodes, each run by a different operator on a different provider and domain, in a full mesh
@@ -137,19 +158,19 @@ from the others or from a snapshot. Details: `DEPLOYMENT.md`.
 ## Estimated infrastructure costs
 
 Each node needs 2 vCPU, 2 to 4 GB RAM and 40 GB disk. Prices were read from public pages on
-2026-12-12; nothing was purchased.
+2026-12-12; nothing was purchased. These are examples only; the hosting approach is still undecided.
 
 - A mix such as OVHcloud VPS-1 ($4.54) + Hetzner CPX22 (about $19) + DigitalOcean 2 GB ($18) costs
   about $42 per month for three nodes.
 - A cheaper mix costs about $27 per month.
-- Add a domain per operator, typically $10 to $20 per year.
+- Domains are already bought.
 
 Bandwidth needs are small.
 
 ## Exact deployment steps, in order
 
 1. Confirm the server setup CI job is green; create a release tag on that commit.
-2. Decide operators, providers, DNS names and SSH keys (below).
+2. Choose the hosting approach and operators (below). The domains already exist.
 3. Create three servers (Debian 13 recommended, or Debian 12, Ubuntu 24.04/26.04).
 4. Point each DNS name (A, and AAAA if IPv6) at its server.
 5. On each server:
@@ -169,9 +190,9 @@ Bandwidth needs are small.
 
 ## Decisions or credentials required from Sean
 
-1. Three operators and a contact address for each.
-2. Three hosting providers (one account per operator).
-3. Three DNS names, with A/AAAA records.
+1. The hosting approach (still under discussion), weighing the dependencies listed above.
+2. Who operates each node, with a contact address.
+3. Which of the already-bought domains each node uses, and the A/AAAA records pointing at it.
 4. SSH public keys for each operator.
 5. Which commit or tag to release.
 6. Public listing policy (`docs/listing-policy.md`, a proposal with "Decision needed" items).
