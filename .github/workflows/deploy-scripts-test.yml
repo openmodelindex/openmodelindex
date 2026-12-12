@@ -9,6 +9,7 @@ on:
     paths:
       - "deploy/**"
       - "node/**"
+      - "!node/**/*.md"
       - ".github/workflows/deploy-scripts-test.yml"
   pull_request:
     paths:

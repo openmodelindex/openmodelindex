@@ -9,6 +9,7 @@ on:
       - "deploy/compose/**"
       - "deploy/container-entrypoint.sh"
       - "node/**"
+      - "!node/**/*.md"
       - ".github/workflows/compose-test.yml"
   pull_request:
     paths:

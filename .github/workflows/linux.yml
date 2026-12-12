@@ -7,11 +7,13 @@ on:
     branches: [main]
     paths:
       - "node/**"
+      - "!node/**/*.md"
       - ".github/workflows/linux.yml"
       - "research/experiments/claude/gen-events/**"
   pull_request:
     paths:
       - "node/**"
+      - "!node/**/*.md"
       - ".github/workflows/linux.yml"
   schedule:
     - cron: "17 5 * * 1"   # weekly: rebuild strfry from source without the cache
