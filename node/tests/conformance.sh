@@ -32,6 +32,8 @@ cleanup() {
 trap cleanup EXIT
 
 sha() { if command -v sha256sum >/dev/null; then sha256sum | cut -c1-16; else shasum -a 256 | cut -c1-16; fi; }
+# GNU coreutils `timeout` is missing on older macOS; fall back to perl's alarm (same exit on expiry: killed).
+with_timeout() { if command -v timeout >/dev/null; then timeout "$@"; else perl -e 'alarm shift; exec @ARGV or die' "$@"; fi; }
 check() { # name actual expected
   if [ "$2" = "$3" ]; then PASS=$((PASS+1)); echo "  PASS $1"; else FAIL=$((FAIL+1)); FAILED+=("$1"); echo "  FAIL $1 (got '$2', want '$3')"; fi
 }
@@ -79,7 +81,8 @@ check "validator unit tests (fixtures)" "$?" 0
 section "I init and configuration safety"
 newnode A; check "doctor passes on a new node" "$(omi A doctor >/dev/null 2>&1; echo $?)" 0
 check "init refuses existing node" "$(omi A init --port 1 >/dev/null 2>&1; echo $?)" 1
-check "keys dir is private" "$(stat -f '%Lp' "$ROOT/homes/A/keys" 2>/dev/null || stat -c '%a' "$ROOT/homes/A/keys")" 700
+# GNU stat first: GNU `stat -f` means file-system status and would print junk before failing.
+check "keys dir is private" "$(stat -c '%a' "$ROOT/homes/A/keys" 2>/dev/null || stat -f '%Lp' "$ROOT/homes/A/keys")" 700
 check "NIP-11 advertises 1,11,77" "$(python3 -c 'import json,urllib.request as u;r=u.Request("http://127.0.0.1:'"$(port A)"'",headers={"Accept":"application/nostr+json"});print(json.load(u.urlopen(r))["supported_nips"])')" "[1, 11, 77]"
 check "ws:// peer on non-loopback refused" "$(omi A peer add ws://203.0.113.5:7777 >/dev/null 2>&1; echo $?)" 1
 check "peer with credentials refused" "$(omi A peer add wss://u:p@example.invalid >/dev/null 2>&1; echo $?)" 1
@@ -100,7 +103,7 @@ check "import admitted exactly the valid fixtures" "$(ids F | sha)" "$(sha < "$V
 # `strfry upload` then waits forever (upstream tool behavior; omi import pre-filters it).
 newnode B
 grep -v '"content":"duplicate key"' "$PKG/fixtures/events.jsonl" > "$ROOT/no-dup.jsonl"
-timeout 120 "$PREFIX/bin/strfry" --config="$ROOT/homes/B/strfry.conf" upload "$(url B)" < "$ROOT/no-dup.jsonl" > "$ROOT/B-upload.log" 2>&1
+with_timeout 120 "$PREFIX/bin/strfry" --config="$ROOT/homes/B/strfry.conf" upload "$(url B)" < "$ROOT/no-dup.jsonl" > "$ROOT/B-upload.log" 2>&1
 check "raw WebSocket upload admitted exactly the valid fixtures" "$(ids B | sha)" "$(sha < "$VALID")"
 # F3 sync path: a foreign relay without the OMI plugin holds every fixture
 mkdir -p "$ROOT/foreign/db"

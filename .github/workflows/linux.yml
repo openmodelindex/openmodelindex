@@ -1,0 +1,304 @@
+# Linux CI for the OMI pilot node: amd64 and arm64 (GitHub-hosted Ubuntu 24.04 runners).
+# What each job proves is described in node/TESTING.md.
+name: linux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "node/**"
+      - ".github/workflows/linux.yml"
+      - "research/experiments/claude/gen-events/**"
+  pull_request:
+    paths:
+      - "node/**"
+      - ".github/workflows/linux.yml"
+  schedule:
+    - cron: "17 5 * * 1"   # weekly: rebuild strfry from source without the cache
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: "Ignore the strfry build cache and build from source"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: false   # several people push to main; let a started run finish
+
+env:
+  REBUILD: ${{ github.event_name == 'schedule' || inputs.rebuild == true }}
+
+jobs:
+  build:
+    name: install (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build dependencies (node/scripts/deps-debian.sh)
+        run: |
+          sudo sh node/scripts/deps-debian.sh --install
+          sudo apt-get install -y -q time
+      - name: Cache key
+        id: key
+        run: |
+          . node/VERSIONS
+          echo "commit=$STRFRY_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "key=strfry-${{ matrix.arch }}-ubuntu24.04-$STRFRY_COMMIT-${{ hashFiles('node/install.sh', 'node/scripts/deps-debian.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore strfry build
+        id: cache
+        if: env.REBUILD != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: strfry-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Install from source with install.sh (builds strfry at the pinned commit)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set +e
+          start=$(date +%s)
+          /usr/bin/time -v sh node/install.sh --prefix "$RUNNER_TEMP/omi" 2> time.log
+          rc=$?
+          tail -n 25 time.log
+          echo "### install.sh from source (${{ matrix.arch }}): $(( $(date +%s) - start )) s, $(nproc) CPUs, peak RSS of the largest process $(awk '/Maximum resident/ {print $6}' time.log) KiB" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" -eq 0 ] || { tail -n 60 "$RUNNER_TEMP/omi/src/strfry-build.log"; exit 1; }
+          mkdir -p strfry-cache && cp "$RUNNER_TEMP/omi/bin/strfry" strfry-cache/strfry
+      - name: Install with the cached strfry
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: sh node/install.sh --prefix "$RUNNER_TEMP/omi" --strfry-binary strfry-cache/strfry
+      - name: Save strfry build
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: strfry-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Installed versions
+        run: |
+          "$RUNNER_TEMP/omi/bin/omi" --version
+          "$RUNNER_TEMP/omi/bin/strfry" --version
+          "$RUNNER_TEMP/omi/bin/nak" --version </dev/null
+          ldd "$RUNNER_TEMP/omi/bin/strfry"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: research/experiments/claude/gen-events/go.mod
+          cache-dependency-path: research/experiments/claude/gen-events/go.sum
+      - name: Build the 0.2 event generator
+        run: |
+          mkdir -p tools
+          cd research/experiments/claude/gen-events && go build -o "$GITHUB_WORKSPACE/tools/gen-events" .
+          cp "$RUNNER_TEMP/omi/bin/strfry" "$GITHUB_WORKSPACE/tools/strfry"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tools-${{ matrix.arch }}
+          path: tools/
+          retention-days: 7
+
+  unit:
+    name: unit (python ${{ matrix.python }}, ${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, python: "3.8" }
+          - { runner: ubuntu-24.04, python: "3.10" }
+          - { runner: ubuntu-24.04, python: "3.13" }
+          - { runner: ubuntu-24.04, python: "3.14" }
+          - { runner: ubuntu-24.04, python: system }
+          - { runner: ubuntu-24.04-arm, python: system }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.python != 'system'
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests (standard library unittest)
+        working-directory: node
+        run: |
+          python3 --version
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+
+  conformance:
+    name: conformance (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tools-${{ matrix.arch }}
+          path: tools
+      - name: Full conformance suite (nak downloaded and checksum-verified by install.sh)
+        run: |
+          set +e
+          chmod +x tools/*
+          start=$(date +%s)
+          STRFRY_BINARY="$PWD/tools/strfry" BASE_PORT=17700 bash node/tests/conformance.sh | tee conformance.log
+          rc=${PIPESTATUS[0]}
+          echo "### conformance (${{ matrix.arch }}): $(grep '^== RESULT' conformance.log) in $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  scale:
+    name: scale ${{ matrix.size }} (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        size: [10000, 100000]
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tools-${{ matrix.arch }}
+          path: tools
+      - name: Install
+        run: |
+          chmod +x tools/*
+          sh node/install.sh --prefix "$RUNNER_TEMP/omi" --strfry-binary tools/strfry
+      - name: Generate ${{ matrix.size }} valid 0.2 events
+        run: GEN_EVENTS_BIN="$PWD/tools/gen-events" sh node/tests/ci/gen-events.sh ${{ matrix.size }} "$RUNNER_TEMP/events.jsonl" 7
+      - name: Scale test
+        run: |
+          set +e
+          bash node/tests/scale.sh "$RUNNER_TEMP/omi" "$RUNNER_TEMP/events.jsonl" 17800 | tee scale.log
+          rc=${PIPESTATUS[0]}
+          { echo "### scale ${{ matrix.size }} (${{ matrix.arch }}, $(nproc) CPUs)"; echo '```'; cat scale.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  systemd:
+    name: systemd (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tools-${{ matrix.arch }}
+          path: tools
+      - name: Install to the default prefix (~/.local/omi)
+        run: |
+          chmod +x tools/*
+          sh node/install.sh --strfry-binary tools/strfry
+      - name: Start the user's systemd manager (linger)
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          for i in $(seq 1 30); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
+          systemctl --version | head -n 1
+          XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user is-system-running || true
+      - name: systemd user-unit test
+        run: |
+          set +e
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          OMI_SYSTEMD_TEST=1 BASE_PORT=17860 bash node/tests/ci/systemd-test.sh | tee systemd.log
+          rc=${PIPESTATUS[0]}
+          echo "### systemd (${{ matrix.arch }}): $(grep '^== RESULT' systemd.log)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  clean-image:
+    name: clean ${{ matrix.image }} (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "ubuntu:22.04", "debian:12", "debian:13"]
+        arch: [amd64, arm64]
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Documented dependencies + install.sh from source + conformance, in a clean container
+        run: |
+          set +e
+          mkdir -p out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" "${{ matrix.image }}" \
+            bash /src/node/tests/ci/in-container.sh build
+          rc=$?
+          { echo "### clean ${{ matrix.image }} (${{ matrix.arch }})"; echo '```'; cat out/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: clean-${{ matrix.arch }}-${{ strategy.job-index }}
+          path: out/*.log
+          retention-days: 7
+
+  constrained:
+    name: limits ${{ matrix.memory }} ${{ matrix.cpus }}cpu ${{ matrix.mode }} (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Install from source (the strfry C++ build is the memory-heavy part)
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 1g, cpus: "1", image: "debian:13" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 2g, cpus: "2", image: "debian:13" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 4g, cpus: "4", image: "debian:13" }
+          - { arch: amd64, runner: ubuntu-24.04, mode: build, memory: 1g, cpus: "1", image: "ubuntu:24.04" }
+          # Operation with a prebuilt strfry: full conformance and a 10k scale test
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 256m, cpus: "1", image: "debian:13" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 512m, cpus: "1", image: "debian:13" }
+          - { arch: amd64, runner: ubuntu-24.04, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04" }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tools-${{ matrix.arch }}
+          path: tools
+      - name: Generate 10k events for the run mode
+        if: matrix.mode == 'run'
+        run: |
+          chmod +x tools/*
+          mkdir -p ev && GEN_EVENTS_BIN="$PWD/tools/gen-events" sh node/tests/ci/gen-events.sh 10000 ev/events.jsonl 11
+      - name: Run under --memory=${{ matrix.memory }} --memory-swap=${{ matrix.memory }} --cpus=${{ matrix.cpus }}
+        run: |
+          set +e
+          mkdir -p out
+          extra=""
+          [ "${{ matrix.mode }}" = run ] && extra="-v $PWD/tools/strfry:/strfry:ro -v $PWD/ev:/ev:ro -e SCALE_EVENTS=/ev/events.jsonl"
+          docker run --rm --memory=${{ matrix.memory }} --memory-swap=${{ matrix.memory }} --cpus=${{ matrix.cpus }} \
+            -v "$PWD:/src:ro" -v "$PWD/out:/out" $extra "${{ matrix.image }}" \
+            bash /src/node/tests/ci/in-container.sh ${{ matrix.mode }}
+          rc=$?
+          { echo "### ${{ matrix.mode }} under ${{ matrix.memory }} RAM (no swap), ${{ matrix.cpus }} CPU, ${{ matrix.image }} ${{ matrix.arch }}: exit $rc"; echo '```'; cat out/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: limits-${{ matrix.arch }}-${{ strategy.job-index }}
+          path: out/*.log
+          retention-days: 7

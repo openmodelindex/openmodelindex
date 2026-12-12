@@ -7,10 +7,10 @@
 #   ./install.sh --strfry-binary PATH    # reuse an existing strfry built at the pinned commit
 #   ./install.sh --nak-binary PATH       # reuse an existing nak of the pinned version
 #   ./install.sh --link-dir ~/.local/bin # also symlink `omi` there
+#   ./install.sh --jobs N                # parallel compile jobs for strfry (default: by CPU and memory)
 #
-# Build dependencies for strfry (install them yourself first):
-#   Debian/Ubuntu: sudo apt install -y git g++ make libssl-dev zlib1g-dev liblmdb-dev \
-#                    libflatbuffers-dev libsecp256k1-dev libzstd-dev
+# Build dependencies for strfry (install them yourself first; see TESTING.md):
+#   Debian/Ubuntu/Raspberry Pi OS: sh scripts/deps-debian.sh   (prints the apt command; --install runs it)
 #   macOS (Homebrew): brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl
 set -eu
 
@@ -20,7 +20,7 @@ PREFIX="$HOME/.local/omi"
 STRFRY_BIN=""
 NAK_BIN=""
 LINK_DIR=""
-JOBS="$( (getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) | tr -d ' ')"
+JOBS="${OMI_BUILD_JOBS:-}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -28,7 +28,8 @@ while [ $# -gt 0 ]; do
     --strfry-binary) STRFRY_BIN="$2"; shift 2 ;;
     --nak-binary) NAK_BIN="$2"; shift 2 ;;
     --link-dir) LINK_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --jobs) JOBS="$2"; shift 2 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "install.sh: unknown option $1" >&2; exit 1 ;;
   esac
 done
@@ -41,13 +42,55 @@ case "$PREFIX" in /|/usr|/usr/local|/etc|/bin|/sbin|"$HOME") fail "refusing pref
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
-case "$ARCH" in x86_64|amd64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; *) fail "unsupported architecture $ARCH" ;; esac
+case "$ARCH" in
+  x86_64|amd64) ARCH=amd64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+  armv7l|armv6l|armhf|i386|i686) fail "unsupported architecture $ARCH: the node needs a 64-bit system (strfry maps a 64 GiB LMDB file); on a Raspberry Pi install the 64-bit Raspberry Pi OS" ;;
+  *) fail "unsupported architecture $ARCH" ;;
+esac
 case "$OS" in linux|darwin) ;; *) fail "unsupported OS $OS" ;; esac
 
 command -v python3 >/dev/null || fail "python3 (3.8 or newer) is required"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || fail "python3 3.8 or newer is required"
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+# Parallel compile jobs. strfry's larger C++ files need close to 1 GiB each to compile, so the
+# default is the smaller of the CPUs available to us and the memory available divided by 1 GiB.
+# Both read the cgroup limits on Linux (containers, systemd slices), not just the host totals.
+default_jobs() {
+  cpus="$( (getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2) | tr -d ' ')"
+  cg=/sys/fs/cgroup
+  if [ -r /proc/self/cgroup ]; then
+    rel="$(sed -n 's/^0:://p' /proc/self/cgroup | head -n 1)"
+    [ -n "$rel" ] && [ -d "$cg$rel" ] && cg="$cg$rel"
+  fi
+  if [ -r "$cg/cpu.max" ]; then
+    q="$(cut -d' ' -f1 "$cg/cpu.max")"; p="$(cut -d' ' -f2 "$cg/cpu.max")"
+    if [ "$q" != max ] && [ -n "$p" ] && [ "$p" -gt 0 ]; then
+      c=$(( (q + p - 1) / p )); [ "$c" -lt "$cpus" ] && cpus=$c
+    fi
+  fi
+  mem_kib=""
+  [ -r /proc/meminfo ] && mem_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+  if [ -r "$cg/memory.max" ]; then
+    m="$(cat "$cg/memory.max")"
+    if [ "$m" != max ]; then
+      cur="$(cat "$cg/memory.current" 2>/dev/null || echo 0)"
+      cg_kib=$(( (m - cur) / 1024 ))
+      if [ -z "$mem_kib" ] || [ "$cg_kib" -lt "$mem_kib" ]; then mem_kib=$cg_kib; fi
+    fi
+  fi
+  j=$cpus
+  if [ -n "$mem_kib" ]; then
+    by_mem=$(( mem_kib / 1048576 )); [ "$by_mem" -lt 1 ] && by_mem=1
+    [ "$by_mem" -lt "$j" ] && j=$by_mem
+  fi
+  [ "$j" -lt 1 ] && j=1
+  echo "$j"
+}
+[ -n "$JOBS" ] || JOBS="$(default_jobs)"
+case "$JOBS" in ''|*[!0-9]*|0) fail "--jobs needs a positive number (got '$JOBS')" ;; esac
 
 mkdir -p "$PREFIX/bin" "$PREFIX/lib/omi" "$PREFIX/share/omi" "$PREFIX/src"
 SHORT="$(printf '%s' "$STRFRY_COMMIT" | cut -c1-7)"
@@ -59,21 +102,23 @@ if [ -n "$STRFRY_BIN" ]; then
 else
   command -v git >/dev/null || fail "git is required to build strfry"
   command -v make >/dev/null || fail "make is required to build strfry"
+  command -v perl >/dev/null || fail "perl is required to build strfry"
   DIR="$PREFIX/src/strfry"
   if [ ! -d "$DIR/.git" ]; then
     say "cloning strfry"
-    git clone --quiet "$STRFRY_REPO" "$DIR"
+    git clone --quiet "$STRFRY_REPO" "$DIR" || fail "could not clone $STRFRY_REPO"
   fi
   ( cd "$DIR" && git fetch --quiet origin && git checkout --quiet "$STRFRY_COMMIT" && git submodule update --init --quiet ) \
     || fail "could not check out strfry $STRFRY_COMMIT"
-  say "building strfry $SHORT (several minutes; log: $PREFIX/src/strfry-build.log)"
+  say "building strfry $SHORT with $JOBS parallel jobs (several minutes; log: $PREFIX/src/strfry-build.log)"
   ( cd "$DIR" && make setup-golpe && make -j"$JOBS" ) > "$PREFIX/src/strfry-build.log" 2>&1 \
-    || fail "strfry build failed; install the build dependencies listed at the top of install.sh and see $PREFIX/src/strfry-build.log"
+    || { tail -n 15 "$PREFIX/src/strfry-build.log" >&2
+         fail "strfry build failed; install the build dependencies (see the top of install.sh), try --jobs 1 on machines with little memory, and see $PREFIX/src/strfry-build.log"; }
   cp "$DIR/strfry" "$PREFIX/bin/strfry.new"
 fi
 chmod 755 "$PREFIX/bin/strfry.new"
 "$PREFIX/bin/strfry.new" --version 2>/dev/null | grep -q "g$SHORT" \
-  || fail "strfry binary is not the pinned commit $SHORT (got: $("$PREFIX/bin/strfry.new" --version 2>/dev/null))"
+  || fail "strfry binary is not the pinned commit $SHORT (got: $("$PREFIX/bin/strfry.new" --version 2>&1 | head -n 3))"
 mv "$PREFIX/bin/strfry.new" "$PREFIX/bin/strfry"
 
 # --- nak ----------------------------------------------------------------------
@@ -85,7 +130,10 @@ else
   [ -n "$WANT" ] || fail "no pinned nak checksum for $OS/$ARCH"
   URL="https://github.com/fiatjaf/nak/releases/download/$NAK_VERSION/nak-nodb-$NAK_VERSION-$OS-$ARCH"
   say "downloading nak $NAK_VERSION"
-  if command -v curl >/dev/null; then curl -fsSL -o "$PREFIX/bin/nak.new" "$URL"; else wget -q -O "$PREFIX/bin/nak.new" "$URL"; fi
+  if command -v curl >/dev/null; then curl -fsSL --retry 3 -o "$PREFIX/bin/nak.new" "$URL"
+  elif command -v wget >/dev/null; then wget -q -O "$PREFIX/bin/nak.new" "$URL"
+  else fail "curl or wget is required to download nak"; fi \
+    || fail "could not download $URL"
   GOT="$(sha256 "$PREFIX/bin/nak.new")"
   [ "$GOT" = "$WANT" ] || { rm -f "$PREFIX/bin/nak.new"; fail "nak checksum mismatch (got $GOT, want $WANT)"; }
 fi
@@ -102,6 +150,7 @@ chmod 755 "$PREFIX/bin/omi"
 cp "$SRC/VERSIONS" "$SRC/README.md" "$PREFIX/share/omi/"
 cp -R "$SRC/systemd" "$SRC/fixtures" "$PREFIX/share/omi/" 2>/dev/null || true
 [ -f "$SRC/../LICENSE" ] && cp "$SRC/../LICENSE" "$PREFIX/share/omi/LICENSE"
+[ -f "$SRC/LICENSE" ] && cp "$SRC/LICENSE" "$PREFIX/share/omi/LICENSE"
 cat > "$PREFIX/share/omi/THIRD-PARTY.txt" <<EOF
 strfry $STRFRY_COMMIT, GPL-3.0, source: $STRFRY_REPO (copy in src/strfry when built here)
 nak $NAK_VERSION, Unlicense (public domain), source: https://github.com/fiatjaf/nak
