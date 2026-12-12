@@ -444,6 +444,11 @@ class Dedup(Base):
         from unittest import mock
         self.run_ingest()
         [old] = self.relay.listings()
+        # An earlier approval of the package itself must not count as approving the correction.
+        st = self.state()
+        st.setdefault("decisions", {})[G.import_key(old)] = {
+            "decision": "approved", "identity": G.content_identity(old), "base_model": None}
+        G.write_json(os.path.join(self.home, "ingest", "state.json"), st)
         C = G.imp()["C"]
         orig = C.build_listing
 

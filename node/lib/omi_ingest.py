@@ -986,7 +986,10 @@ class Ingest:
         reasons = [_r("lineage", "upstream states this package is quantized from %s; the listing on this node "
                                  "(%s) does not say so. Approving publishes a corrected listing that supersedes it"
                                  % (base[:200], target["id"][:16]))]
-        cls = "approved" if dec and dec.get("decision") == "approved" and dec.get("identity") == ident else "review"
+        # Only an approval of this correction counts (the same base model), never an earlier approval of
+        # the package itself.
+        cls = "approved" if (dec and dec.get("decision") == "approved" and dec.get("identity") == ident
+                             and dec.get("base_model") == base) else "review"
         return Item(src, rec.key, cls, reasons, rec=rec, tmpl=tmpl, info=info, identity=ident, prev=target)
 
     def _missing_labels(self, target_id, claims):
@@ -1123,7 +1126,9 @@ class Ingest:
             e.update({"key": it.key, "id": short_id(it.key), "source": src, "class": it.cls, "reasons": it.reasons,
                       "identity": it.identity, "title": r.title, "publisher": r.publisher, "license": r.license,
                       "upstream": r.r, "revision": r.revision, "last_seen": now, "run": self.summary["run_id"],
-                      "changes": it.prev["id"] if it.prev else None})
+                      "changes": it.prev["id"] if it.prev else None,
+                      "base_model": (V.tag_value(it.tmpl, "base_model")
+                                     if it.tmpl and any(r["code"] == "lineage" for r in it.reasons) else None)})
             dec = self.state["decisions"].get(it.key)
             e["decision"] = dec.get("decision") if dec and dec.get("identity") == it.identity else None
             q[it.key] = e
@@ -1520,6 +1525,7 @@ def _decide(node, keys, decision, note=None):
                     bad += 1
                     continue
                 state["decisions"][e["key"]] = {"decision": decision, "identity": e.get("identity"),
+                                                "base_model": e.get("base_model"),
                                                 "note": " ".join((note or "").split())[:500] or None,
                                                 "at": int(time.time())}
                 if decision == "rejected":
