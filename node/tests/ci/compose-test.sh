@@ -93,7 +93,7 @@ if grep -q 'OMI_TLS' "$COMPOSE"; then
   docker network connect --alias node-a.test "$NET_A" "$CADDY_A" 2>/dev/null || true
   docker network connect "$NET_A" "$OMI_B"
   docker cp "$WORK/a-root.crt" "$OMI_B:/data/node/a-root.crt"
-  dc omib exec -T omi sh -c 'printf "\n[sync]\nca_file = a-root.crt\n" >> /data/node/omi.conf; omi peer add wss://node-a.test' >/dev/null 2>&1
+  dc omib exec -T omi sh -c 'sed -i "s|^ca_file =.*|ca_file = a-root.crt|" /data/node/omi.conf && grep -q "^ca_file = a-root.crt" /data/node/omi.conf && omi peer add wss://node-a.test' >/dev/null 2>&1
   dc omib exec -T omi omi sync > "$WORK/b-sync.log" 2>&1; RC=$?
   cat "$WORK/b-sync.log" | sed 's/^/    /'
   check "B syncs from A through A's Caddy (exit 0)" "$RC" 0

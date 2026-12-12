@@ -12,9 +12,9 @@
 #                     (wss://OMI_DOMAIN) unless OMI_WEB_RELAY_URL is set
 #   OMI_WEB_PORT      search page port (default 8090)
 #   OMI_WEB_*         search page settings (see node/web/README.md), e.g. OMI_WEB_BRAND
-#   OMI_ALLOW_AUTHORS if set, only these authors (64-hex pubkeys, space separated) are accepted,
-#                     from peers and from local publishing; empty accepts every valid author.
-#                     Written to policy.conf on every start.
+#   OMI_ALLOW_AUTHORS 64-hex pubkeys (space separated): only these authors are accepted, from
+#                     peers and from local publishing. `*` accepts every valid author. Unset or
+#                     empty leaves policy.conf as it is (so hand edits are never overwritten).
 #   OMI_BACKUP_HOURS  hours between snapshots (default 24; 0 disables)
 #   OMI_BACKUP_KEEP   snapshots kept (default 14)
 #   OMI_BACKUP_FIRST_DELAY  seconds before the first snapshot (default 600)
@@ -33,26 +33,35 @@ if [ ! -f "$OMI_HOME/omi.conf" ]; then
 fi
 if [ $# -gt 0 ]; then exec $OMI "$@"; fi
 
-# Admission: OMI_ALLOW_AUTHORS replaces the allow_authors line of policy.conf on every start.
-OMI_ALLOW_AUTHORS="${OMI_ALLOW_AUTHORS-}" OMI_POLICY="$OMI_HOME/policy.conf" python3 - <<'PY'
+# Admission: a non-empty OMI_ALLOW_AUTHORS sets the allow_authors line of policy.conf.
+if [ -n "${OMI_ALLOW_AUTHORS:-}" ]; then
+OMI_ALLOW_AUTHORS="$OMI_ALLOW_AUTHORS" OMI_POLICY="$OMI_HOME/policy.conf" python3 - <<'PY'
 import os, re, sys
-want = os.environ["OMI_ALLOW_AUTHORS"].lower().split()
+raw = os.environ["OMI_ALLOW_AUTHORS"].strip()
+want = [] if raw == "*" else raw.lower().split()
 bad = [w for w in want if not re.fullmatch(r"[0-9a-f]{64}", w)]
-if bad:
-    sys.exit("omi: OMI_ALLOW_AUTHORS must be 64-hex public keys; not valid: %s" % " ".join(bad)[:200])
+if bad or not (want or raw == "*"):
+    sys.exit("omi: OMI_ALLOW_AUTHORS must be 64-hex public keys, or * for everyone; not valid: %s"
+             % " ".join(bad)[:200])
 path = os.environ["OMI_POLICY"]
 with open(path, encoding="utf-8") as fh:
     lines = fh.read().split("\n")
 new = "allow_authors = " + " ".join(want)
-lines = [new if re.match(r"\s*allow_authors\s*=", l) else l for l in lines]
-if new not in lines:
+old = [l for l in lines if re.match(r"\s*allow_authors\s*=", l)]
+if not old:
     sys.exit("omi: policy.conf has no allow_authors line; edit it by hand")
+if old[0].split("=", 1)[1].strip() and not want:
+    print("omi: WARNING: OMI_ALLOW_AUTHORS=* removes this node's author allow list; every validly "
+          "signed record is now accepted", file=sys.stderr)
+lines = [new if re.match(r"\s*allow_authors\s*=", l) else l for l in lines]
 tmp = path + ".tmp"
 with open(tmp, "w", encoding="utf-8") as fh:
     fh.write("\n".join(lines))
 os.replace(tmp, path)
-print("omi: admission: %s" % ("only %d listed author(s)" % len(want) if want else "every valid author"), file=sys.stderr)
+print("omi: admission: %s" % ("only %d listed author(s)" % len(want) if want else "every valid author"),
+      file=sys.stderr)
 PY
+fi
 
 for p in ${OMI_PEERS:-}; do
   if [ -n "${OMI_DOMAIN:-}" ] && { [ "$p" = "wss://$OMI_DOMAIN" ] || [ "$p" = "wss://$OMI_DOMAIN/" ]; }; then

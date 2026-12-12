@@ -22,8 +22,11 @@
 #   OMI_PEERS        space-separated wss:// peers. Default: wss://piraitebay.com, the first public
 #                    node, used only as a starting point. Any OMI node works; none is privileged.
 #                    Set it empty (OMI_PEERS=) to start with no peers.
-#   OMI_ALLOW_AUTHORS  space-separated 64-hex pubkeys; if set, only their records are accepted
-#                    (from peers too). Empty accepts every validly signed OMI record.
+#   OMI_ALLOW_AUTHORS  space-separated 64-hex pubkeys: only their records are accepted (from peers
+#                    too). `*` accepts every validly signed record. Unset leaves the node's policy.conf
+#                    as it is (the default policy accepts every validly signed record).
+#   OMI_TLS          `internal`: certificate from Caddy's own local CA instead of a public one
+#                    (private networks and tests; peers then need that CA, see [sync] ca_file)
 #   OMI_WEB_BRAND    bundled look for the search page: default, archive or piraitebay
 #   OMI_HTTP_PORT / OMI_HTTPS_PORT   host ports (default 80 / 443)
 #   OMI_BACKUP_HOURS hours between snapshots (default 24); OMI_BACKUP_KEEP snapshots kept (default 14)
@@ -79,6 +82,7 @@ services:
     environment:
       OMI_DOMAIN: ${OMI_DOMAIN:-}
       OMI_ACME_EMAIL: ${OMI_ACME_EMAIL:-}
+      OMI_TLS: ${OMI_TLS:-}
     volumes:
       - caddy-data:/data
       - caddy-config:/config
@@ -95,7 +99,13 @@ services:
         case "$${OMI_ACME_EMAIL}" in
           *[!A-Za-z0-9.@_+-]*) echo "OMI_ACME_EMAIL must be a plain e-mail address" >&2; exit 2 ;;
         esac
+        case "$${OMI_TLS}" in
+          ""|internal) ;;
+          *) echo "OMI_TLS must be empty or internal" >&2; exit 2 ;;
+        esac
         if [ -n "$${OMI_DOMAIN}" ]; then SITE="$${OMI_DOMAIN}"; else SITE=":80"; fi
+        TLS=""
+        if [ -n "$${OMI_DOMAIN}" ] && [ "$${OMI_TLS}" = internal ]; then TLS="tls internal"; fi
         GLOBAL=""
         if [ -n "$${OMI_ACME_EMAIL}" ]; then GLOBAL="email $${OMI_ACME_EMAIL}"; fi
         cat > /etc/caddy/Caddyfile <<CADDY
@@ -104,6 +114,7 @@ services:
         	$${GLOBAL}
         }
         $${SITE} {
+        	$${TLS}
         	@relay header_regexp Upgrade (?i)^websocket\$$
         	@nip11 header_regexp Accept (?i)application/nostr\+json
         	handle @relay {

@@ -77,7 +77,7 @@ Put any of these in `.env`. None is required.
 | `OMI_ACME_EMAIL` | empty | Address for certificate expiry notices. |
 | `OMI_NAME` | `omi-node` | Name shown on your pages. |
 | `OMI_PEERS` | `wss://piraitebay.com` | Starting peers, space separated. |
-| `OMI_ALLOW_AUTHORS` | empty | If set (64-hex public keys, space separated), only records by these authors are accepted, from peers too. Empty accepts every validly signed OMI record. |
+| `OMI_ALLOW_AUTHORS` | unset | 64-hex public keys, space separated: only records by these authors are accepted, from peers too. `*` accepts every validly signed record. Unset leaves the node's own `policy.conf` as it is. |
 | `OMI_WEB_BRAND` | `default` | Look of the search page: `default`, `archive` or `piraitebay`. |
 | `OMI_HTTP_PORT`, `OMI_HTTPS_PORT` | `80`, `443` | Host ports, if those are taken. |
 | `OMI_BACKUP_HOURS` | `24` | Hours between snapshots; `0` turns them off. |

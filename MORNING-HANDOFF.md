@@ -1,4 +1,145 @@
-# Morning handoff: parallel development sprint (2026-12-12)
+# Handoff: OMI node and simplified deployment (2026-12-12)
+
+## Update, afternoon: one sample node, easy replication
+
+The deployment plan is now: GitHub for source, releases and snapshots; `openmodelindex.org` as a
+static docs site deployed from GitHub by Cloudflare Pages; `piraitebay.com` as the first node, on a
+Hostinger VPS. No other paid services or required dependencies. What was built for that:
+
+| Item | Result | Where |
+|---|---|---|
+| Container images | Release workflow builds amd64 and arm64 natively, compares two builds for reproducibility, pushes to `ghcr.io/openmodelindex/omi-node` by digest with tags `<version>`, `0.2` and the commit, and creates a GitHub release with the node tarball, `SHA256SUMS`, image digests and a digest-pinned `docker-compose.yml`. Runs for real only when a `v*` tag is pushed. | `.github/workflows/release.yml` |
+| One-file Compose node | Node plus Caddy (pinned by digest), config written inline, so the single file is all a host needs. Persistent volumes, restart policies, bounded logs, automatic HTTPS when `OMI_DOMAIN` is set (plain HTTP on 80 otherwise), sync, daily snapshots with retention, admission allow list, optional donations. Malformed domain or e-mail is refused. | `deploy/compose/` |
+| Deploy on Hostinger | Link in Hostinger's documented format (`hostinger.com/docker-hosting?compose_url=<raw compose URL>`) in the README, docs and the node's "Run your own node" page (text link on node pages; badge image only on GitHub). | `README.md`, `docs/run-a-node.md` |
+| Plain Docker hosts | Same file, two commands. CI runs it on amd64 and arm64. | `.github/workflows/compose-test.yml` |
+| Joining | Any OMI node can be the first peer: `OMI_PEERS=` in Compose or `omi init --peer URL`. `wss://piraitebay.com` is only the default starting point; set `OMI_PEERS=` empty to start alone. A node never adds itself. | entrypoint, `omi init` |
+| Search page links | Every page has **Run your own node** (/run), **Download this index** (/snapshot), **Connect to this node** (/connect) and **Source code**. `/api/snapshot` gives mirrors the newest snapshot. | `node/lib/omi_web.py` |
+| Snapshot publishing | `omi publish-snapshot`: canonical JSONL named by its SHA-256, timestamp-free gzip, manifest, `SHA256SUMS`; optional hybrid BitTorrent v1+v2 torrent, IPFS add (local kubo), OpenTimestamps (local `ots`), unsigned announcement listing, GitHub release upload (operator's `gh`). None required. | `node/lib/omi_snapshot.py` |
+| Donations | Off by default. When on, the /support page asks first for an independent node, then lists validated, escaped addresses with a "verify before sending" warning. | `OMI_WEB_DONATE_*` |
+| Docs site | Builds to `docs/site/` with a strict `_headers` file; CI fails if the site is stale or loads any outside resource. | `docs/cloudflare-pages.md`, `.github/workflows/docs-site.yml` |
+| Guides | Docker-first "Run a node" guide and a step-by-step Hostinger walkthrough for piraitebay.com. | `docs/run-a-node.md`, `docs/hostinger.md` |
+
+Verified by actual runs (macOS unless noted):
+
+- The Compose file's generated Caddy config validates with real Caddy in both modes; bad domains and
+  e-mail addresses are refused.
+- The container entrypoint, run against a real install: bad peer URLs skipped, own address skipped,
+  sync works, snapshots taken and pruned to the configured count, relay address derived from the
+  domain, admission allow list written and invalid keys refused, clean shutdown.
+- Compose file on Linux amd64 and arm64 (CI run 49004336261, green): up, healthy, search page and
+  relay information through Caddy, restart with data kept, snapshot, a second stack peering.
+- Torrents: infohashes (v1 and v2) equal libtorrent 2.1.3's at seven edge-case sizes; kept as unit
+  test vectors. IPFS: the CID equals kubo 0.43.2's own computation. Two publishes of the same events
+  are byte-identical; the published release imports into a fresh node (27/27).
+- All unit tests pass; web tests against a real relay pass.
+
+Not verified, and why:
+
+- **The Hostinger screens.** Needs a Hostinger account and VPS. The link follows Hostinger's
+  documented format; whether Docker Manager lets you set environment variables before the first
+  start is not documented. The walkthrough gives an SSH path that needs no Hostinger features.
+- **The published image.** `ghcr.io/openmodelindex/omi-node:0.2` exists only after the first `v*`
+  tag. Until then the Compose file and the Hostinger link cannot pull an image. The release
+  workflow has been run in dry-run mode only.
+- **A newcomer running the documented commands end to end.** Docker is not installed on this Mac;
+  the CI Compose test runs the same file with a locally built image instead.
+- **OpenTimestamps and GitHub upload** in `publish-snapshot`: code paths tested only for clear errors
+  when the tools are missing.
+
+## Launch readiness review (security, admission, standards)
+
+Ready: running piraitebay.com as a public, read-only sample node that accepts only its operator's
+records (`OMI_ALLOW_AUTHORS`), plus the docs site.
+
+Security, reviewed for this round:
+
+- Only Caddy is published (80/443); the relay and search page are reachable only on the internal
+  Compose network. Caddy's admin API is off and no access log is kept.
+- Search page: escaped output, request size limit, connection cap (64), no scripts from elsewhere.
+  There is no per-address rate limit; a busy public node may need one later (Caddy has no built-in
+  rate limiter; a provider firewall or a Caddy plugin would be needed).
+- Snapshot publishing runs outside tools with argument lists, never a shell; GitHub upload uses only
+  the operator's own `gh` login.
+- Still open from the sprint: strfry's sync client does not itself verify certificates (omi checks
+  first; small window remains), forged log lines can mislabel one peer's sync status, client IPs in
+  strfry logs (7-day retention enforced). The Caddy container runs as root (official image default).
+
+Admission policy:
+
+- By default a node accepts any validly signed OMI record from anyone, including over its public
+  relay. That is the protocol's design, but without an adopted listing policy the first public node
+  should set `OMI_ALLOW_AUTHORS` to the operator's key (walkthrough step 5). Records from peers go
+  through the same rules.
+- `docs/listing-policy.md` is still a proposal with open decisions.
+
+Standards:
+
+- **Kind 7864 is unregistered.** The initial catalog uses kind 2003 (compatible with existing
+  torrent clients) where a torrent exists; do not send 7864 events to relays OMI does not run until
+  the registration draft is accepted. The node itself serves them only to OMI peers and its own page.
+- Normative proposals S1, S2, S4, S5, S6, O1 in `standards/proposed-schema-changes.md` still need a
+  decision. O2 (reproducible snapshots) is implemented; S5 (snapshot listings) is implemented as an
+  optional template in `publish-snapshot` but not adopted in SCHEMA.md.
+- Legal review of redistribution and erasure requests is not done.
+
+Conclusion: fine to deploy the docs site and piraitebay.com as a sample node now. Not yet a public
+open-write index: that waits for the listing policy, kind 7864 registration and legal review.
+
+## Deploying the two sites
+
+### openmodelindex.org (docs, Cloudflare Pages)
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** →
+   authorize GitHub for `openmodelindex/openmodelindex`.
+2. Production branch `main`; framework preset **None**; build command empty; build output directory
+   `docs/site`; root directory empty. **Save and Deploy**.
+3. **Custom domains** → add `openmodelindex.org` (and `www.openmodelindex.org` if wanted). If the
+   domain's DNS is on Cloudflare the records are added for you; otherwise create the CNAME it shows.
+4. Check: https://openmodelindex.org/ shows the docs home page.
+
+Details: `docs/cloudflare-pages.md`.
+
+### piraitebay.com (first node, Hostinger VPS)
+
+First, once, on GitHub:
+
+1. Wait for green CI on `main` (Actions tab: linux, test compose file, docs site).
+2. Create the first release from the project folder:
+   `git tag -a v0.2.0 -m "OMI 0.2.0" && git push origin v0.2.0`. The release workflow builds and
+   pushes the images and creates the GitHub release (about 20 minutes).
+3. GitHub → the `openmodelindex` organization → **Packages** → `omi-node` → **Package settings** →
+   **Change visibility** → **Public**. (New packages start private; until this is done nobody,
+   including Hostinger, can pull the image.)
+
+Then the server (full walkthrough with checks: `docs/hostinger.md`):
+
+4. Hostinger hPanel: VPS with the **Docker** OS template. Note its IPv4 (and IPv6) address.
+5. DNS for `piraitebay.com`: `A @ <IPv4>` (and `AAAA @ <IPv6>`); if the DNS is on Cloudflare, set
+   them to **DNS only**. Wait until `dig +short piraitebay.com` shows the address.
+6. SSH in and start it:
+   ```sh
+   mkdir -p /opt/omi && cd /opt/omi
+   curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/download/v0.2.0/docker-compose.yml
+   cat > .env <<'EOF'
+   OMI_DOMAIN=piraitebay.com
+   OMI_NAME=piraitebay
+   OMI_WEB_BRAND=piraitebay
+   OMI_PEERS=
+   OMI_ACME_EMAIL=<address for certificate notices>
+   EOF
+   docker compose up -d
+   ```
+   (Or use the Deploy on Hostinger link and set the same variables in Docker Manager; untested.)
+7. Operator key and catalog: `docker compose exec omi omi key new`, put the printed key in `.env`
+   as `OMI_ALLOW_AUTHORS=<key>`, `docker compose up -d`, then load `catalog/initial/listings.jsonl`
+   as in `docs/hostinger.md` step 5. Copy `keys/author.key` off the server.
+8. Check: https://piraitebay.com/ shows the search page with the four links;
+   `curl -s -H 'Accept: application/nostr+json' https://piraitebay.com/` returns the relay document.
+
+Anyone can then run a replica with the two commands in `docs/run-a-node.md`; it starts from
+piraitebay.com unless they choose another peer.
+
+# Earlier: parallel development sprint (morning of 2026-12-12)
 
 ## Executive summary
 
@@ -167,7 +308,7 @@ Each node needs 2 vCPU, 2 to 4 GB RAM and 40 GB disk. Prices were read from publ
 
 Bandwidth needs are small.
 
-## Exact deployment steps, in order
+## Alternative: systemd install on three servers (no Docker)
 
 1. Confirm the server setup CI job is green; create a release tag on that commit.
 2. Choose the hosting approach and operators (below). The domains already exist.
