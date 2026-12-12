@@ -31,6 +31,9 @@ fi
 if [ $# -gt 0 ]; then exec $OMI "$@"; fi
 
 for p in ${OMI_PEERS:-}; do
+  if [ -n "${OMI_DOMAIN:-}" ] && { [ "$p" = "wss://$OMI_DOMAIN" ] || [ "$p" = "wss://$OMI_DOMAIN/" ]; }; then
+    echo "omi: not adding $p as a peer: it is this node" >&2; continue
+  fi
   $OMI peer add "$p" || echo "omi: skipping peer '$p' (see the message above)" >&2
 done
 if [ -z "${OMI_WEB_RELAY_URL:-}" ] && [ -n "${OMI_DOMAIN:-}" ]; then

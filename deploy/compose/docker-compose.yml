@@ -86,6 +86,12 @@ services:
     command:
       - |
         set -eu
+        case "$${OMI_DOMAIN}" in
+          *[!A-Za-z0-9.-]*|.*|*..*) echo "OMI_DOMAIN must be a plain host name such as omi.example.org" >&2; exit 2 ;;
+        esac
+        case "$${OMI_ACME_EMAIL}" in
+          *[!A-Za-z0-9.@_+-]*) echo "OMI_ACME_EMAIL must be a plain e-mail address" >&2; exit 2 ;;
+        esac
         if [ -n "$${OMI_DOMAIN}" ]; then SITE="$${OMI_DOMAIN}"; else SITE=":80"; fi
         GLOBAL=""
         if [ -n "$${OMI_ACME_EMAIL}" ]; then GLOBAL="email $${OMI_ACME_EMAIL}"; fi
