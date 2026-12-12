@@ -1,0 +1,27 @@
+# Run 1 (overlapping the conformance suite; machine slept during restore)
+events: 100000 (divergence 1000 per side)
+import 98000 into A through admission: 124.7 s (exit 0)
+  lines read: 98000, invalid before upload: 0, uploaded: 98000, accepted (new or already present): 98000, rejected by policy: 0
+bootstrap empty B from A (omi sync):          55.3 s (exit 0)
+  ws://127.0.0.1:17851                     complete have 0 need 98000, added 98000
+divergence sync (1000 each side):               1.1 s (exit 0)
+  ws://127.0.0.1:17851                     complete have 1000 need 1000, added 1000
+no-change sync:                               0.2 s (exit 0)
+complete ID sets equal: yes (100000 events)
+db size A: 272M
+export + verified import into a third node:
+  827.9 s (exit 0)
+
+# Run 2 (machine in maintenance sleep during import and bootstrap; restore step awake)
+events: 100000 (divergence 1000 per side)
+import 98000 into A through admission: 2309.2 s (exit 0)
+  lines read: 98000, invalid before upload: 0, uploaded: 98000, accepted (new or already present): 98000, rejected by policy: 0
+bootstrap empty B from A (omi sync):          481.5 s (exit 0)
+  ws://127.0.0.1:17851                     complete have 0 need 98000, added 98000
+divergence sync (1000 each side):               1.1 s (exit 0)
+  ws://127.0.0.1:17851                     complete have 1000 need 1000, added 1000
+no-change sync:                               0.2 s (exit 0)
+complete ID sets equal: yes (100000 events)
+db size A: 272M
+export + verified import into a third node:
+  123.6 s (exit 0)

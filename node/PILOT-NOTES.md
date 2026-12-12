@@ -151,15 +151,22 @@ snapshot compressed in different ways has one identity.
 
 | Operation | 10,000 events | 100,000 events |
 |---|---|---|
-| `omi import` through full admission | 11.5 s | see `tests/last-scale-100k.txt` |
-| bootstrap an empty node with `omi sync` | 5.3 s | |
-| sync with 1% divergence on each side | 0.3 s | |
-| sync with no changes | 0.2 s | |
-| database size | 32 MB | |
+| `omi import` through full admission | 11.5 s | 125 s |
+| restore a snapshot into an empty node (manifest + full admission) | 11.8 s | 124 s |
+| bootstrap an empty node with `omi sync` | 5.3 s | 55 s |
+| sync with 1% divergence on each side | 0.3 s | 1.1 s |
+| sync with no changes | 0.2 s | 0.2 s |
+| database size | 32 MB | 272 MB |
 
-Import and bootstrap speed is limited by the per-event Python policy plugin. It is still
-fast enough for the pilot. A rewrite in a compiled language would be the first
-optimization if needed.
+Complete ID sets matched in every run. Raw output is in `tests/last-scale-100k.txt`. Two
+of the 100k steps took 7 to 20 times longer in some runs. The macOS power log shows the
+laptop in maintenance sleep during those windows, so those runs measure the machine, not
+the node. The figures above are from steps run while the machine was awake. They should be
+re-measured on an always-on Linux host.
+
+Import and bootstrap speed (about 800 events per second) is limited by the per-event
+Python policy plugin. That is fast enough for the pilot. A compiled plugin would be the
+first optimization if needed.
 
 ## 13. Not yet tested
 

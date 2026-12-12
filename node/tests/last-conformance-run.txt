@@ -21,7 +21,7 @@
   PASS sync from a non-OMI relay admitted only valid fixtures
   PASS ...and every valid fixture the foreign relay holds
   PASS sync status reports policy differences, not success
-node/tests/conformance.sh: line 42: 40221 Terminated: 15          "$PREFIX/bin/strfry" --config="$ROOT/foreign/strfry.conf" relay > "$ROOT/foreign.log" 2>&1
+node/tests/conformance.sh: line 42: 43556 Terminated: 15          "$PREFIX/bin/strfry" --config="$ROOT/foreign/strfry.conf" relay > "$ROOT/foreign.log" 2>&1
 == S1 three nodes A-B-C converge (B schedules sync with A and C)
   PASS omi sync exit 0
   PASS A = B
