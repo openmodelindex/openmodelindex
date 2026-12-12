@@ -509,6 +509,16 @@ class TakePart(Base):
         self.assertIn('&lt;i&gt;My&lt;/i&gt; index. Powered by <a href="https://docs.example.org/"', body)
         self.assertNotIn("<i>My</i>", body)
 
+    def test_footer_omi_placeholder_and_empty_relay_sections(self):
+        self.start([listing("One")], footer="<b>x</b> is an {omi} node")
+        _, _, body = self.get("/")
+        self.assertIn('&lt;b&gt;x&lt;/b&gt; is an <a href="https://openmodelindex.org/" rel="noopener noreferrer">Open Model Index</a> node', body)
+        _, _, run = self.get("/run")
+        self.assertNotIn("Start from this node", run)
+        _, _, con = self.get("/connect")
+        self.assertNotIn("Relay address", con)
+        self.assertNotIn("relay_url", con)
+
     def test_run_page_links_to_the_guide_instead_of_repeating_it(self):
         self.start([listing("One")], guide_url="https://guide.example.org/run")
         _, _, run = self.get("/run")

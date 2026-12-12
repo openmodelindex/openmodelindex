@@ -1,7 +1,6 @@
 # Documentation
 
-New to the project? Start with [What is Open Model Index?](what-is-omi.md) To set up a node, follow
-[Run a node](run-a-node.md).
+New to the project? Start with [What is Open Model Index?](what-is-omi.md)
 
 ## Operator guides
 

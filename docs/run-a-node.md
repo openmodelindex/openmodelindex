@@ -28,25 +28,15 @@ What you still do yourself:
 - Choose and pay for a VPS plan on Hostinger's site.
 - For your own domain with HTTPS: create the DNS records ([Your domain and HTTPS](#your-domain-and-https))
   and set `OMI_DOMAIN`. In Hostinger's Docker Manager, open the project and add the setting as
-  an environment variable. If that does not work, connect over SSH, find the project folder with
+  an environment variable. Adding settings in Hostinger's Docker Manager has not been tested. If it
+  does not work, connect over SSH, find the project folder with
   `docker compose ls`, add the setting to the `.env` file there and run `docker compose up -d`.
 - If you turn on the hPanel firewall, allow TCP 22 (SSH), 80 and 443.
 
 ### Any VPS with Docker
 
-Many providers sell a VPS with Docker already installed, for example DigitalOcean, Hetzner, Vultr,
-Linode and OVHcloud. On a plain Debian or Ubuntu server, install Docker first with
-`curl -fsSL https://get.docker.com | sh`. Then connect over SSH and run:
-
-```sh
-mkdir omi && cd omi
-curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
-docker compose up -d
-```
-
-Open `http://<your server's address>/` in a browser. The node copies the index from its first
-peer, usually within a few minutes, and then keeps itself up to date. Next, give it
-[your own domain](#your-domain-and-https).
+Many providers sell a VPS with Docker already installed (DigitalOcean, Hetzner, Vultr, Linode,
+OVHcloud). Then follow [By hand](#3-by-hand).
 
 Server panels such as Coolify, Dokploy, CapRover and Portainer can run the same Compose file
 (untested; they usually need `OMI_HTTP_PORT` and `OMI_HTTPS_PORT` set to free ports). Container
@@ -56,7 +46,7 @@ HTTPS.
 ## 2. With your AI agent
 
 If you use an AI agent that can work on a server, such as Claude Code or Codex, give it this
-prompt:
+prompt. Select and copy:
 
 ```text
 Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.
@@ -68,9 +58,20 @@ your system, then starts the node and verifies it.
 
 ## 3. By hand
 
-Start the node with the three commands under [Any VPS with Docker](#any-vps-with-docker). Everything
-below runs in the folder that holds `docker-compose.yml`, and works the same however you started
-the node.
+On a server with Docker (on a plain Debian or Ubuntu server, install it first with
+`curl -fsSL https://get.docker.com | sh`), connect over SSH and run:
+
+```sh
+mkdir omi && cd omi
+curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
+docker compose up -d
+```
+
+Open `http://<your server's address>/` in a browser. The node copies the index from another node
+(its first peer), usually within a few minutes, and then keeps itself up to date.
+
+Everything below runs in the folder that holds `docker-compose.yml`, and works the same however
+you started the node.
 
 ### Your domain and HTTPS
 
@@ -89,7 +90,8 @@ OMI_NAME=my-omi-node
 ```
 
 The certificate is fetched and renewed automatically. Your search page is at
-`https://omi.example.org/`, and other nodes connect to `wss://omi.example.org`.
+`https://omi.example.org/`, and other nodes connect to `wss://omi.example.org` (the address
+other nodes use to connect).
 
 ### Peers
 

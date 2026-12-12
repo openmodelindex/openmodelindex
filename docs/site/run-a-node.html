@@ -21,26 +21,27 @@
 <h3 id="one-click-on-hostinger">One click on Hostinger</h3>
 <p><a href="https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/openmodelindex/openmodelindex/main/deploy/compose/docker-compose.yml">Deploy on Hostinger</a> creates a Hostinger VPS and starts a node on it from the public Compose file. The node then answers on plain HTTP at the server's IP address. OMI has no arrangement with Hostinger.</p>
 <p>What you still do yourself:</p>
-<ul><li>Choose and pay for a VPS plan on Hostinger's site.</li><li>For your own domain with HTTPS: create the DNS records (<a href="#your-domain-and-https">Your domain and HTTPS</a>) and set <code>OMI_DOMAIN</code>. In Hostinger's Docker Manager, open the project and add the setting as an environment variable. If that does not work, connect over SSH, find the project folder with <code>docker compose ls</code>, add the setting to the <code>.env</code> file there and run <code>docker compose up -d</code>.</li><li>If you turn on the hPanel firewall, allow TCP 22 (SSH), 80 and 443.</li></ul>
+<ul><li>Choose and pay for a VPS plan on Hostinger's site.</li><li>For your own domain with HTTPS: create the DNS records (<a href="#your-domain-and-https">Your domain and HTTPS</a>) and set <code>OMI_DOMAIN</code>. In Hostinger's Docker Manager, open the project and add the setting as an environment variable. Adding settings in Hostinger's Docker Manager has not been tested. If it does not work, connect over SSH, find the project folder with <code>docker compose ls</code>, add the setting to the <code>.env</code> file there and run <code>docker compose up -d</code>.</li><li>If you turn on the hPanel firewall, allow TCP 22 (SSH), 80 and 443.</li></ul>
 <h3 id="any-vps-with-docker">Any VPS with Docker</h3>
-<p>Many providers sell a VPS with Docker already installed, for example DigitalOcean, Hetzner, Vultr, Linode and OVHcloud. On a plain Debian or Ubuntu server, install Docker first with <code>curl -fsSL https://get.docker.com | sh</code>. Then connect over SSH and run:</p>
-<pre><code>mkdir omi &amp;&amp; cd omi
-curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
-docker compose up -d</code></pre>
-<p>Open <code>http://&lt;your server&#x27;s address&gt;/</code> in a browser. The node copies the index from its first peer, usually within a few minutes, and then keeps itself up to date. Next, give it <a href="#your-domain-and-https">your own domain</a>.</p>
+<p>Many providers sell a VPS with Docker already installed (DigitalOcean, Hetzner, Vultr, Linode, OVHcloud). Then follow <a href="#3-by-hand">By hand</a>.</p>
 <p>Server panels such as Coolify, Dokploy, CapRover and Portainer can run the same Compose file (untested; they usually need <code>OMI_HTTP_PORT</code> and <code>OMI_HTTPS_PORT</code> set to free ports). Container platforms such as Render, Railway or Fly.io do not fit yet: the node is two containers with its own HTTPS.</p>
 <h2 id="2-with-your-ai-agent">2. With your AI agent</h2>
-<p>If you use an AI agent that can work on a server, such as Claude Code or Codex, give it this prompt:</p>
+<p>If you use an AI agent that can work on a server, such as Claude Code or Codex, give it this prompt. Select and copy:</p>
 <pre class="wrap"><code>Set up an Open Model Index node for me by following https://openmodelindex.org/agent.md exactly. Ask me before spending money, changing anything already running on a server, opening network ports or changing DNS. When it is running, show me how you verified it.</code></pre>
 <p>The agent follows the <a href="agent.md">deployment guide for agents</a>, which you can read first. It checks your server, gives you the DNS records to create, asks before anything that costs money or changes your system, then starts the node and verifies it.</p>
 <h2 id="3-by-hand">3. By hand</h2>
-<p>Start the node with the three commands under <a href="#any-vps-with-docker">Any VPS with Docker</a>. Everything below runs in the folder that holds <code>docker-compose.yml</code>, and works the same however you started the node.</p>
+<p>On a server with Docker (on a plain Debian or Ubuntu server, install it first with <code>curl -fsSL https://get.docker.com | sh</code>), connect over SSH and run:</p>
+<pre><code>mkdir omi &amp;&amp; cd omi
+curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
+docker compose up -d</code></pre>
+<p>Open <code>http://&lt;your server&#x27;s address&gt;/</code> in a browser. The node copies the index from another node (its first peer), usually within a few minutes, and then keeps itself up to date.</p>
+<p>Everything below runs in the folder that holds <code>docker-compose.yml</code>, and works the same however you started the node.</p>
 <h3 id="your-domain-and-https">Your domain and HTTPS</h3>
 <ol><li>At your DNS provider, point the domain (for example <code>omi.example.org</code>) at the server: an <code>A</code> record with its IPv4 address, and an <code>AAAA</code> record if it has IPv6. Remove other <code>A</code> and <code>AAAA</code> records for that name. If the DNS is on Cloudflare, set the records to <strong>DNS only</strong> (grey cloud): the node needs direct connections for its certificate and for other nodes.</li><li>Make sure ports 80 and 443 reach the server, including in your provider's firewall.</li><li>Wait until <code>dig +short omi.example.org</code> shows the server's address.</li></ol>
 <p>Then, next to <code>docker-compose.yml</code>, create a file named <code>.env</code> and run <code>docker compose up -d</code>:</p>
 <pre><code>OMI_DOMAIN=omi.example.org
 OMI_NAME=my-omi-node</code></pre>
-<p>The certificate is fetched and renewed automatically. Your search page is at <code>https://omi.example.org/</code>, and other nodes connect to <code>wss://omi.example.org</code>.</p>
+<p>The certificate is fetched and renewed automatically. Your search page is at <code>https://omi.example.org/</code>, and other nodes connect to <code>wss://omi.example.org</code> (the address other nodes use to connect).</p>
 <h3 id="peers">Peers</h3>
 <p>A new node starts from <code>wss://piraitebay.com</code>, the first public node. It is only a starting point and has no special role. To start from other nodes, list them in <code>.env</code>, separated by spaces, or leave the list empty to start with none:</p>
 <pre><code>OMI_PEERS=wss://omi.example.net wss://omi.example.com</code></pre>

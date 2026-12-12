@@ -2,9 +2,9 @@
 
 ## 0. Architecture research — completed locally
 
-See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the CLAUDE reports. Existing software passed 27 local survival checks. Adopt Nostr NIP-01/77, NIP-35 where compatible, NIP-32, strfry/LMDB and transport-neutral package metadata. SCHEMA.md and OPERATOR-PROFILE.md are the revised implementation target, not yet validated. Preserve research and results.
+See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the research reports. Existing software passed 27 local survival checks. Adopt Nostr NIP-01/77, NIP-35 where compatible, NIP-32, strfry/LMDB and transport-neutral package metadata. SCHEMA.md and OPERATOR-PROFILE.md are the revised implementation target, not yet validated. Preserve research and results.
 
-## 1. Next deliverable: installable private pilot
+## 1. Installable node (done: v0.2.0, public)
 
 **Status 2026-12-12: complete.** `node/` holds the package (installer, `omi` CLI, policy plugin,
 snapshots, fixtures, systemd units). Hardened in the sprint: bounded memory, locks, disk-full
@@ -33,7 +33,7 @@ see standards/STATUS.md).
 
 Use separate data/config/key directories for A/B/C with topology A–B–C. Verify exact ID-set convergence, partition/reconnect, old and same-second events, out-of-order corrections/labels, malformed IDs/signatures and locators, expiration and NIP-09 rejection, size limits, independent policies and idempotence. Destroy A; B/C continue. D joins knowing only C, recovers the index and contributes back. E restores a validated snapshot offline and reconciles later events. Test import policy bypass, corrupted snapshots, unsafe URLs, complete-set-or-error reconciliation, scheduler recovery, IPFS-only/v2-only listings, shared weights versus complete package equality and conflicting labels.
 
-Run locally first, then on separately administered Linux hosts over TLS. Measure 10k/100k records and ARM64/Pi-class resources when available. Report exact versions, commands, outcomes and untested cases. Test independent implementation interoperability; Khatru is not certified until silent truncation is resolved. A new relay implementation is unnecessary for the private pilot.
+Run locally first, then on separately administered Linux hosts over TLS. Measure 10k/100k records and ARM64/Pi-class resources when available. Report exact versions, commands, outcomes and untested cases. Test independent implementation interoperability; Khatru is not certified until silent truncation is resolved. A new relay implementation is unnecessary for this release.
 
 ## 3. Interoperability and metadata imports
 

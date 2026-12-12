@@ -1053,7 +1053,7 @@ class Pages:
 </body>
 </html>
 """.format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=self.tagline(), maxq=MAX_QUERY,
-           q=h(q), notice=notice, body=body, footer=h(c["footer"]), name=h(c["name"]), nav=self.nav(current),
+           q=h(q), notice=notice, body=body, footer=self.with_omi(c["footer"]), name=h(c["name"]), nav=self.nav(current),
            source=h(c["source_url"] or DEFAULTS["source_url"]),
            support=' <a href="/support">Support this node</a>.' if c.get("donations") else "")
 
@@ -1070,11 +1070,15 @@ class Pages:
             return '<a href="%s" rel="noopener noreferrer">Open Model Index</a>' % h(url)
         return "Open Model Index"
 
+    def with_omi(self, value):
+        """Escape an operator text and turn its first {omi} into the Open Model Index link."""
+        return h(value).replace("{omi}", self.omi_link(), 1).replace("{omi}", "Open Model Index")
+
     def tagline(self):
         """The operator's tagline, always followed by a visible link to Open Model Index."""
         text = h(self.cfg["tagline"])
         if "{omi}" in text:
-            return text.replace("{omi}", self.omi_link(), 1).replace("{omi}", "Open Model Index")
+            return self.with_omi(self.cfg["tagline"])
         sep = " " if not text or text[-1] in ".!?" else ". "
         return (text + sep if text else "") + "Powered by %s." % self.omi_link()
 
@@ -1449,22 +1453,22 @@ policy) and reports anything it rejected. Repeating an import is harmless.</p>
             support = ('<h2>Support this node</h2><p>If you cannot run a node, you can help pay for this one: '
                        '<a href="/support">donation addresses</a> of this node\'s operator.</p>')
         body = """<h1>Run a node</h1>
-<p class="lead">Open Model Index has no central server. The index lasts only as long as independent nodes keep
+<p class="lead">{omi} has no central server. The index lasts only as long as independent nodes keep
 copies of it, so running a node of your own is the most useful way to help. A node stores signed metadata only,
 never model files, and you decide what it lists.</p>
 <p>{guide}: with a hosting provider, with your AI agent, or by hand.</p>
-<h2>Start from this node</h2>
-<p>Any node can be your peer, and none is privileged. {relay} You can also start from a copy:
-<a href="/snapshot">download this index</a>.</p>
-{support}""".format(guide=self.guide_link("How to run a node"), support=support,
-                    relay=("This node's relay address is %s." % self.relay_display()) if c["relay_url"]
-                    else "This operator has not published a relay address.")
+{start}
+{support}""".format(omi=self.omi_link(), guide=self.guide_link("How to run a node"), support=support, start=(
+            """<h2>Start from this node</h2>
+<p>Your node copies the index from other nodes, called peers. You can use this one: its address is {relay}
+No node has a special role. You can also start from a copy: <a href="/snapshot">download this index</a>.</p>""".format(
+                relay=self.relay_display()) if c["relay_url"] else ""))
         return self.page("Run a node", body, current="/run")
 
     def connect(self):
         r = self.cfg["relay_url"]
         body = """<h1>Connect to this node</h1>
-<p>Relay address: {relay}</p>
+{relay}
 <h2>From your own OMI node</h2>
 <pre>omi peer add {peer}
 omi sync</pre>
@@ -1476,7 +1480,7 @@ and the provisional kind 7864; labels use kind 1985 (NIP-32).</p>
 <h2>JSON API</h2>
 <p><a href="/api/search?q=">/api/search?q=...</a>, <code>/api/listing/&lt;event id&gt;</code>,
 <code>/api/about</code> and <code>/api/snapshot</code> return plain JSON. The whole index is also a
-<a href="/snapshot">single download</a>.</p>""".format(relay=self.relay_display(), peer=h(r or "wss://this-node.example.org"))
+<a href="/snapshot">single download</a>.</p>""".format(relay=("<p>Relay address: %s</p>" % self.relay_display()) if r else "", peer=h(r or "wss://this-node.example.org"))
         return self.page("Connect to this node", body, current="/connect")
 
     def support(self):
@@ -1497,13 +1501,13 @@ address; anything sent on another network may be lost.</p>
 </li>""".format(asset=h(d["asset"]), network=h(d["network"]), addr=h(d["address"]), copy=copy_button(d["address"]),
                 qr=qr))
         body = """<h1>Support this node</h1>
-<p class="lead">The most useful way to help Open Model Index is to run a node of your own: {guide}.</p>
+<p class="lead">The most useful way to help {omi} is to run a node of your own: {guide}.</p>
 <h2 id="donate">Donate to this node's operator</h2>
 {text}
 <p>These addresses were set by the operator of this node. Money sent here goes to them only, not to Open Model
 Index as a whole (it has no central account) or to other nodes. This page cannot prove who controls an address:
 check it through another channel you trust before sending anything.</p>
-<ul class="donations">{items}</ul>""".format(guide=self.guide_link("how to run a node"),
+<ul class="donations">{items}</ul>""".format(omi=self.omi_link(), guide=self.guide_link("how to run a node"),
                                              text=("<p>%s</p>" % h(c["donate_text"])) if c["donate_text"] else "",
                                              items="".join(items))
         return self.page("Support this node", body)

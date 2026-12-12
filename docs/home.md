@@ -5,8 +5,8 @@ node, share records and help keep models discoverable without relying on a singl
 
 ## Search the index
 
-[piraitebay.com](https://piraitebay.com/) is the first public node. Every node offers the same
-kind of search page over its own copy of the index.
+[piraitebay.com](https://piraitebay.com/) is the first public node. Other nodes run their own
+search pages, each over its own copy of the index.
 
 ## Run a node
 
@@ -19,18 +19,8 @@ hosting provider, with your AI agent, or by hand.
 [Technical specifications and operator guides](README.md), starting with
 [What is Open Model Index?](what-is-omi.md)
 
-## In short
-
-- The index holds short signed records: which model, which version, which license, which files,
-  and where copies can be downloaded (BitTorrent, IPFS or the web). Nodes never store or send
-  model files.
-- A signature shows who made a record, not that the record is true.
-- Nodes copy records from each other, and each operator decides what their node accepts and
-  shows. The index survives only as long as nodes and copies of it survive.
-
 ## Status
 
-The protocol and record format are draft 0.2. The reference node software (release v0.2.0) is
-public, and piraitebay.com is the first public node. The listing kind 7864 is provisional and not
-yet registered, and the [listing policy](listing-policy.md) is a proposal. See the
-[roadmap](../ROADMAP.md).
+The protocol and record format are draft 0.2. Release v0.2.0 of the node software is public. The
+listing kind 7864 is provisional and not yet registered, and the [listing policy](listing-policy.md)
+is a proposal. See the [roadmap](../ROADMAP.md).

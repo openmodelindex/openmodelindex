@@ -432,7 +432,7 @@ relay {{
     realIpHeader = ""
     info {{
         name = {name}
-        description = "Open Model Index node (pilot draft 0.2). Limits: event 65536 bytes, 256 tags, tag value 4096 bytes, short labels 256 bytes, created_at at most 900 s in the future, no lower bound."
+        description = "Open Model Index node (draft 0.2). Limits: event 65536 bytes, 256 tags, tag value 4096 bytes, short labels 256 bytes, created_at at most 900 s in the future, no lower bound."
         nips = "[1,11,77]"
     }}
     maxWebsocketPayloadSize = 131072

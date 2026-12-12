@@ -46,7 +46,7 @@ th, td { text-align: left; vertical-align: top; padding: .3rem .45rem; border-bo
 thead th { background: var(--head); white-space: nowrap; }
 .results td:first-child { min-width: 14rem; overflow-wrap: anywhere; }
 .facts th { width: 13rem; background: var(--head); font-weight: normal; }
-.facts td { overflow-wrap: anywhere; }
+.facts td, .facts td a, .facts td code { overflow-wrap: anywhere; }
 .num { text-align: right; white-space: nowrap; }
 .mono, code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
 .small { font-size: .8em; }
@@ -55,7 +55,7 @@ thead th { background: var(--head); white-space: nowrap; }
 pre { background: var(--head); padding: .6rem; overflow-x: auto; }
 pre.raw { max-height: 30rem; }
 code.copytext { overflow-wrap: anywhere; word-break: break-all; }
-.locators li { margin-bottom: .6rem; }
+.locators li { margin-bottom: .6rem; overflow-wrap: anywhere; }
 .badge { display: inline-block; font-size: .8em; padding: 0 .35rem; border: 1px solid; white-space: nowrap; }
 .bad { color: var(--bad); }
 .badge.bad, .alert.bad { background: var(--badbg); }
