@@ -519,6 +519,10 @@ class TakePart(Base):
         self.assertNotIn("Relay address", con)
         self.assertNotIn("relay_url", con)
 
+    def test_about_links_why_open_weights(self):
+        self.start([listing("One")])
+        self.assertIn('href="https://openmodelindex.org/why-open-weights.html"', self.get("/about")[2])
+
     def test_run_page_links_to_the_guide_instead_of_repeating_it(self):
         self.start([listing("One")], guide_url="https://guide.example.org/run")
         _, _, run = self.get("/run")

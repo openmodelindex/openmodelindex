@@ -5,7 +5,7 @@ Open Model Index (OMI) node. This file tells you exactly how. Follow it step by 
 commands given here to your own variations. Plain-language docs for humans: https://openmodelindex.org/
 
 What an OMI node is: a small service that keeps a full, signed copy of a shared index of
-openly redistributable AI models, syncs it with other nodes, and serves a search page. It stores
+open-weight AI models that may be freely redistributed, syncs it with other nodes, and serves a search page. It stores
 metadata only, never model files. Every node is equal.
 
 What you will produce: a running node in Docker on a server the user controls, reachable at

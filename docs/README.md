@@ -1,6 +1,7 @@
 # Documentation
 
-New to the project? Start with [What is Open Model Index?](what-is-omi.md)
+New to the project? Start with [What is Open Model Index?](what-is-omi.md) and
+[Why open weights matter](why-open-weights.md).
 
 ## Operator guides
 

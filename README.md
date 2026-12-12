@@ -2,8 +2,9 @@
 
 **Open models need open distribution.**
 
-Open Model Index is a decentralized index of openly redistributable AI models. Anyone can run a
-node, share records and help keep models discoverable without relying on a single platform.
+Open Model Index is a decentralized index of open-weight AI models that may be freely
+redistributed. Anyone can run a node, share records and help keep models discoverable without
+relying on a single platform. [Why open weights matter](https://openmodelindex.org/why-open-weights.html).
 
 Nodes exchange signed metadata about models: versions, licenses, files, and where copies can be
 downloaded through BitTorrent, IPFS or the web. No node stores model weights.

@@ -5,7 +5,7 @@ Nostr, BitTorrent, IPFS or AI model distribution.
 
 ## The short version
 
-Open Model Index is a shared, searchable list of AI models that may be freely
+Open Model Index is a shared, searchable list of open-weight AI models that may be freely
 redistributed, together with information about where copies can be downloaded.
 
 It is a list, not a download site. An OMI node stores small text records ("this model,
@@ -16,9 +16,20 @@ Anyone can run a node. Nodes copy records from each other, so the list does not 
 any single node, website, company or person. It survives as long as some nodes and copies
 of it do.
 
+## Open-weight and open-source models
+
+An **open-weight** model is one whose trained weights (the files that make up the model) are
+published, so anyone can download and run it. A **fully open-source** model goes further: its
+training code and training data are published too, all under an open license. Many models are
+open-weight without being fully open-source.
+
+OMI lists open-weight models, whether or not they are fully open-source, but only releases whose
+license allows them to be redistributed. Published weights alone do not mean that anyone may share
+copies.
+
 ## Why it exists
 
-Open AI models are usually downloaded from a few large hosting companies. If one of those
+Open-weight models are usually downloaded from a few large hosting companies. If one of those
 services removes a model, changes its terms, goes offline or shuts down, the model can
 become hard to find even though copies still exist elsewhere and the license allows
 sharing them.
@@ -98,6 +109,7 @@ public node. The listing kind 7864 is provisional and not yet registered, and th
 
 ## Where to go next
 
+- Why this matters: [Why open weights matter](why-open-weights.md)
 - Search the index: [piraitebay.com](https://piraitebay.com/), the first public node
 - Run a node: [run-a-node.md](run-a-node.md)
 - Try it on your own computer: [../QUICKSTART.md](../QUICKSTART.md)

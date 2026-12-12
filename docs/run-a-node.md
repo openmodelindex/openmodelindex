@@ -158,7 +158,7 @@ A node also runs directly on Linux or macOS with Python 3. Try it on your own co
 
 - **Keep a copy.** Every node offers its whole index as one download (for example
   [piraitebay.com/snapshot](https://piraitebay.com/snapshot)). Keep it, or share it.
-- **Add good records** of openly redistributable models: [Submitting records](submitting-records.md).
+- **Add good records** of open-weight models that may be redistributed: [Submitting records](submitting-records.md).
 - **Improve the code or documentation** on [GitHub](https://github.com/openmodelindex/openmodelindex).
 
 ### Donations

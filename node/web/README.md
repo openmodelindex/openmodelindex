@@ -23,7 +23,7 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 | `/listing/<id>` | detail: fields, locators, files, claims, withdrawal, supersession, related and claimed-interchangeable packages, raw event |
 | `/snapshot` | "Download": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
 | `/connect` | relay address, `omi peer add`, Nostr kinds, JSON API |
-| `/about` | node name, public relay URL (if configured), NIP-11 from the local relay, counts, peer count, how to read the site |
+| `/about` | node name, public relay URL (if configured), NIP-11 from the local relay, counts, peer count, how to read the site, a link to Why open weights matter (`why_url`) |
 | `/run` | why to run a node, a link to the setup guide (`guide_url`), this node as a starting peer |
 | `/support` | the operator's donation addresses, only when `donate_enabled` is on and at least one address is valid; otherwise a redirect to `/run` |
 | `/api/search`, `/api/listing/<id>`, `/api/about` | the same data as JSON |
@@ -52,7 +52,7 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 Settings come from, in order: built-in defaults, `<home>/omi.conf` (node name, relay port),
 `<home>/web.conf`, the `--brand` file, then command-line flags. Files use a `[web]` section; see
 `brands/default.conf` for the keys (`title`, `tagline`, `footer`, `theme` = plain|pirate|archive,
-`relay_url`, `docs_url`, `guide_url`, `source_url`, `releases_url`, `donate_enabled`, `donate_addresses`,
+`relay_url`, `docs_url`, `guide_url`, `why_url`, `source_url`, `releases_url`, `donate_enabled`, `donate_addresses`,
 `donate_text`, `show_peers`, `trusted_verifiers`, `trust_forwarded`, `log_clients`, `access_log`,
 `search_db`, `snapshot_dir`, `refresh_seconds`, `reconcile_seconds`, `query_timeout`, `page_size`,
 `max_connections`). Any key can also be set as an environment variable

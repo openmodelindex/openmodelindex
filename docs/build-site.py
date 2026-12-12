@@ -29,6 +29,7 @@ PAGES = [
     ("docs/run-a-node.md", "run-a-node.html", "run"),
     ("docs/README.md", "documentation.html", "docs"),
     ("docs/what-is-omi.md", "what-is-omi.html", "docs"),
+    ("docs/why-open-weights.md", "why-open-weights.html", "docs"),
     ("QUICKSTART.md", "quickstart.html", "docs"),
     ("docs/operator-guide.md", "operator-guide.html", "docs"),
     ("docs/troubleshooting.md", "troubleshooting.html", "docs"),

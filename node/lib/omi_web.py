@@ -60,13 +60,14 @@ DEFAULTS = {
     "title": "Open Model Index node",
     # {omi} becomes a link to docs_url named "Open Model Index". Without it, the page adds
     # "Powered by Open Model Index" after the tagline.
-    "tagline": "Search openly redistributable AI models, powered by {omi}.",
+    "tagline": "Search open-weight AI models that may be freely redistributed, powered by {omi}.",
     "footer": "Metadata only. Every field is a signed claim by its author, not a verified fact. "
               "This node hosts no model files.",
     "theme": "plain",
     "relay_url": "",
     "docs_url": "https://openmodelindex.org/",
     "guide_url": "https://openmodelindex.org/run-a-node.html",
+    "why_url": "https://openmodelindex.org/why-open-weights.html",
     "source_url": "https://github.com/openmodelindex/openmodelindex",
     "releases_url": "https://github.com/openmodelindex/openmodelindex/releases",
     "donate_enabled": "false",
@@ -260,7 +261,7 @@ def load_config(home, brand=None, overrides=None):
         cfg[k] = cfg[k][:300]
     if cfg["relay_url"] and not re.match(r"^wss?://[^\s<>\"']+$", cfg["relay_url"]):
         cfg["relay_url"] = ""
-    for k in ("docs_url", "guide_url", "source_url", "releases_url"):
+    for k in ("docs_url", "guide_url", "why_url", "source_url", "releases_url"):
         if cfg[k] and V.check_https(cfg[k]):
             cfg[k] = DEFAULTS[k] if not V.check_https(DEFAULTS[k]) else ""
     cfg["donations"] = parse_donations(cfg) if cfg.bool("donate_enabled") else []
@@ -1573,8 +1574,8 @@ check it through another channel you trust before sending anything.</p>
         if "peer_urls" in d and d["peer_urls"]:
             peer_list = "<ul>%s</ul>" % "".join("<li><code>%s</code></li>" % h(u) for u in d["peer_urls"])
         body = """<h1>About this node</h1>
-<p>This is an {omi} node: a Nostr relay that stores signed listings and labels about openly redistributable
-AI models, plus this search page. It holds metadata only. It never downloads, seeds or hosts model files, and it
+<p>This is an {omi} node: a Nostr relay that stores signed listings and labels about open-weight AI models
+that may be freely redistributed, plus this search page. It holds metadata only. It never downloads, seeds or hosts model files, and it
 never fetches the links inside listings. Any node can sync with any other; none is privileged.</p>
 <table class="facts"><tbody>
 <tr><th scope="row">Node name</th><td>{name}</td></tr>
@@ -1594,7 +1595,8 @@ never fetches the links inside listings. Any node can sync with any other; none 
 <li>Related packages share at least one declared weight digest. Only a signed package equivalence label claims two packages are interchangeable, and this page says who signed it.</li>
 <li>Labels from different signers can disagree. Nothing here is a global safety rating.</li>
 </ul>
-""".format(omi=self.omi_link(), name=h(d["name"]), relay=relay, nip_rows=nip_rows, listings=st["listings"], withdrawn=st["withdrawn"],
+{why}""".format(why=('<h2>Why this exists</h2><p><a href="%s" rel="noopener noreferrer">Why open weights matter</a></p>'
+                     % h(self.cfg["why_url"])) if self.cfg["why_url"] else "", omi=self.omi_link(), name=h(d["name"]), relay=relay, nip_rows=nip_rows, listings=st["listings"], withdrawn=st["withdrawn"],
            superseded=st["superseded"], labels=st["labels"], bad=st["not_indexed"], peers=d["peers"], peer_list=peer_list,
            refreshed=h(when(st["last_refresh"])), software=h(d["software"]),
            )

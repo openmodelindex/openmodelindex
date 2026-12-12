@@ -1,7 +1,8 @@
 # Open Model Index
 
-Open Model Index is a decentralized index of openly redistributable AI models. Anyone can run a
-node, share records and help keep models discoverable without relying on a single platform.
+Open Model Index is a decentralized index of [open-weight](what-is-omi.md#open-weight-and-open-source-models)
+AI models that may be freely redistributed. Anyone can run a node, share records and help keep
+models discoverable without relying on a single platform. [Why open weights matter](why-open-weights.md).
 
 ## Search the index
 
