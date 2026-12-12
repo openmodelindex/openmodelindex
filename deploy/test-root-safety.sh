@@ -1,7 +1,7 @@
 #!/bin/sh
 # Root-safety test for bootstrap.sh and lib.sh on a Linux host already set up by
 # bootstrap.sh (run as root; used by CI). The omi user owns /var/lib/omi and /opt/omi/build,
-# so it can plant symbolic links there. This test plants links pointing at root-owned
+# so it can plant symbolic links there, but must never be able to change installed software. This test plants links pointing at root-owned
 # canaries in /etc and reruns the root code paths; the canaries must stay untouched and
 # nothing under /var/lib/omi may end up owned by root.
 #
@@ -46,7 +46,23 @@ r="$(find /opt/omi/releases -maxdepth 1 -name '5c3141a*' | head -n 1)"
 [ -n "$r" ] && [ "$(stat -c %U "$r")" = root ] && [ -z "$(find "$r" ! -user root | head -n 1)" ] \
   && ok "installed release is entirely root-owned" || bad "release $r not entirely root-owned"
 
-# 4. nothing root-owned inside the omi data tree
+# 4. the omi user cannot modify any installed release, the current link or the units
+cur="$(readlink -f /opt/omi/current)"
+as_omi touch "$cur/bin/omi-tamper" 2>/dev/null && bad "omi can write into the current release" || ok "omi cannot write into the current release"
+as_omi touch "$cur/.complete" 2>/dev/null && bad "omi can touch .complete" || ok "omi cannot touch .complete"
+as_omi ln -sfn /tmp /opt/omi/current 2>/dev/null && bad "omi can replace the current link" || ok "omi cannot replace the current link"
+[ -z "$(find /opt/omi/releases /etc/systemd/system/omi-* ! -user root 2>/dev/null | head -n 1)" ] \
+  && ok "releases and units are root-owned" || bad "non-root-owned files in releases or units"
+
+# 5. a release with unexpected modes is not trusted: it is rebuilt
+( OMI_REPO_URL="${OMI_REPO_URL:-}"; PROG=rs; . "$HERE/lib.sh"
+  r="$(find /opt/omi/releases -maxdepth 1 -name '5c3141a*' | head -n 1)"
+  chmod g+w "$r/bin/omi"
+  install_release 5c3141a "$OMI_ROOT/current/bin/strfry" "$OMI_ROOT/current/bin/nak" > /tmp/omi-rs-5.log 2>&1
+  grep -q "reinstalling" /tmp/omi-rs-5.log && release_trusted "$r" ) \
+  && ok "group-writable release detected and reinstalled" || bad "group-writable release was trusted (see /tmp/omi-rs-5.log)"
+
+# 6. nothing root-owned inside the omi data tree
 left="$(find /var/lib/omi ! -user omi | head -n 5)"
 [ -z "$left" ] && ok "no root-owned files under /var/lib/omi" || bad "root-owned files under /var/lib/omi: $left"
 

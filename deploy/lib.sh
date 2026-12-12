@@ -58,61 +58,93 @@ resolve_ref() {  # prints the full commit hash of a tag, branch or commit
     || fail "ref '$1' not found in $OMI_REPO_URL (use a tag or a full commit hash)"
 }
 
+# release_trusted DIR: the release and everything in it is owned by the installing user
+# (root on a server), nothing is writable by group or others, there are no symbolic links
+# or special files, and .complete exists. Anything else is rebuilt.
+release_trusted() {
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -f "$1/.complete" ] || return 1
+  python3 - "$1" "$(id -u)" <<'PY'
+import os, stat, sys
+top, uid = sys.argv[1], int(sys.argv[2])
+for root, dirs, files in os.walk(top):
+    for name in [""] + dirs + files:
+        st = os.lstat(os.path.join(root, name) if name else root)
+        if st.st_uid != uid or st.st_mode & 0o022 or not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)):
+            sys.exit(1)
+PY
+}
+
 # install_release REF [STRFRY_BINARY] [NAK_BINARY]
-# Builds REF into $OMI_ROOT/releases/<first 12 hex of commit> with node/install.sh, as the
-# omi user. Reuses strfry and nak from the current release when the pins are unchanged,
-# so an upgrade that does not change node/VERSIONS takes seconds instead of a rebuild.
-# Sets RELEASE_DIR. Idempotent: a completed release is never rebuilt.
+# Installs REF as $OMI_ROOT/releases/<first 12 hex of commit>. Sets RELEASE_DIR.
+#
+# Trust boundary (when run as root): the omi user builds, but never owns, an installed
+# release. node/install.sh runs as omi into a staging prefix under $OMI_ROOT/build (omi
+# owned). Root then copies the staged files through a tar stream into a new root-owned
+# directory, rejects symbolic links and special files, sets modes 755/644, adds deploy/
+# and the RELEASE file straight from the root-owned git mirror, writes .complete, and
+# renames the directory into place. A partial release is removed on any failure. Root never
+# executes, sources or writes into anything the omi user can modify.
+# Reuses strfry and nak from the current release when the pins in node/VERSIONS are unchanged.
 install_release() {
   ref="$1"; strfry_bin="${2:-}"; nak_bin="${3:-}"
   sha="$(resolve_ref "$ref")"
   rel="$(printf '%.12s' "$sha")"
   RELEASE_DIR="$OMI_ROOT/releases/$rel"
-  if [ -f "$RELEASE_DIR/.complete" ]; then
+  if release_trusted "$RELEASE_DIR"; then
     say "release $rel ($ref) already installed"
     return 0
   fi
+  if [ -e "$RELEASE_DIR" ] || [ -L "$RELEASE_DIR" ]; then
+    warn "release $rel is incomplete or has unexpected ownership or modes; reinstalling"
+    rm -rf "$RELEASE_DIR"
+  fi
   build="$OMI_ROOT/build/$rel"
-  # Safety when running as root: $OMI_ROOT/build is writable by the omi user, so root never
-  # reads, writes or executes anything there. The source tree is extracted and built as omi;
-  # root takes the pins and deploy/ straight from the root-owned git mirror, and takes
-  # ownership of the release (without following links) before writing into it.
-  rm -rf "$RELEASE_DIR"
+  partial="$OMI_ROOT/releases/.partial-$rel"
+  rm -rf "$partial"
+  trap 'rm -rf "$partial"' EXIT
   as_omi rm -rf "$build"
-  as_omi mkdir -p "$build"
-  mkdir -p "$RELEASE_DIR"
-  git --git-dir="$OMI_ROOT/repo.git" archive "$sha" | as_omi tar -x -C "$build"
+  as_omi mkdir -p "$build/src" "$build/prefix"
+  git --git-dir="$OMI_ROOT/repo.git" archive "$sha" | as_omi tar -x -C "$build/src"
   git --git-dir="$OMI_ROOT/repo.git" cat-file -e "$sha:node/install.sh" 2>/dev/null || fail "commit $sha has no node/install.sh"
   pins="$(git --git-dir="$OMI_ROOT/repo.git" show "$sha:node/VERSIONS" | sh -c '. /dev/stdin; printf "%s %s" "$STRFRY_COMMIT" "$NAK_VERSION"')"
   want_strfry="$(printf '%.7s' "${pins% *}")"
   want_nak="${pins#* }"
   cur="$OMI_ROOT/current/bin"
-  if [ -z "$strfry_bin" ] && [ -x "$cur/strfry" ] && "$cur/strfry" --version 2>/dev/null | grep -q "g$want_strfry"; then
+  if [ -z "$strfry_bin" ] && [ -x "$cur/strfry" ] && as_omi "$cur/strfry" --version 2>/dev/null | grep -q "g$want_strfry"; then
     strfry_bin="$cur/strfry"
     say "reusing strfry $want_strfry from the current release"
   fi
-  if [ -z "$nak_bin" ] && [ -x "$cur/nak" ] && "$cur/nak" --version </dev/null 2>/dev/null | grep -q "$want_nak"; then
+  if [ -z "$nak_bin" ] && [ -x "$cur/nak" ] && as_omi "$cur/nak" --version </dev/null 2>/dev/null | grep -q "$want_nak"; then
     nak_bin="$cur/nak"
   fi
-  if is_root; then chown -h "$OMI_USER:$OMI_USER" "$RELEASE_DIR"; fi
-  set -- --prefix "$RELEASE_DIR"
+  set -- --prefix "$build/prefix"
   [ -n "$strfry_bin" ] && set -- "$@" --strfry-binary "$strfry_bin"
   [ -n "$nak_bin" ] && set -- "$@" --nak-binary "$nak_bin"
   [ -z "$strfry_bin" ] && say "building strfry $want_strfry (5 to 15 minutes on a small server)"
-  as_omi sh "$build/node/install.sh" "$@" || fail "node/install.sh failed for $rel"
-  if is_root; then
-    chown -hR root:root "$RELEASE_DIR"
-    chmod -R go-w "$RELEASE_DIR"
-  fi
-  rm -rf "$RELEASE_DIR/deploy" "$RELEASE_DIR/RELEASE"
+  as_omi sh "$build/src/node/install.sh" "$@" || fail "node/install.sh failed for $rel"
+
+  mkdir -m 0700 "$partial"
+  # The omi user writes the stream; root extracts it without taking owners from it.
+  # src/ (the strfry build tree, with symbolic links) stays out of the release; the
+  # source is the pinned upstream commit recorded in share/omi/VERSIONS.
+  as_omi tar -C "$build/prefix" --exclude ./src -cf - . | tar -x -o -C "$partial" -f - || fail "could not copy the staged release"
+  bad="$(find "$partial" ! -type f ! -type d | head -n 3)"
+  [ -z "$bad" ] || fail "staged release contains links or special files, refusing: $bad"
+  if is_root; then chown -R root:root "$partial"; fi
+  chmod -R u=rwX,go=rX "$partial"
   if git --git-dir="$OMI_ROOT/repo.git" cat-file -e "$sha:deploy" 2>/dev/null; then
-    git --git-dir="$OMI_ROOT/repo.git" archive "$sha" deploy | tar -x -C "$RELEASE_DIR"
+    git --git-dir="$OMI_ROOT/repo.git" archive "$sha" deploy | tar -x -C "$partial" -f - -o
   else
     warn "commit $rel has no deploy/ directory"
   fi
-  printf 'ref=%s\ncommit=%s\ninstalled=%s\n' "$ref" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RELEASE_DIR/RELEASE"
-  touch "$RELEASE_DIR/.complete"
+  printf 'ref=%s\ncommit=%s\ninstalled=%s\n' "$ref" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$partial/RELEASE"
+  touch "$partial/.complete"
+  chmod -R u=rwX,go=rX "$partial"
+  chmod 0755 "$partial"
+  mv "$partial" "$RELEASE_DIR"
+  trap - EXIT
   as_omi rm -rf "$build"
+  release_trusted "$RELEASE_DIR" || fail "installed release $rel failed the ownership check"
   say "installed release $rel ($ref)"
 }
 

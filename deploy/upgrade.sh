@@ -79,7 +79,8 @@ FROM="$(link_target "$OMI_ROOT/current")"
 
 if [ "$MODE" = rollback ]; then
   TO="$(link_target "$OMI_ROOT/previous")"
-  [ -n "$TO" ] && [ -f "$TO/.complete" ] || fail "no previous release to roll back to"
+  [ -n "$TO" ] || fail "no previous release to roll back to"
+  release_trusted "$TO" || fail "previous release $TO is incomplete or not root-owned and read-only; reinstall it with --ref"
   snapshot
   activate "$TO" || fail "relay did not come up after rollback; see journalctl -u omi-relay"
   set_link "$FROM" "$OMI_ROOT/previous"

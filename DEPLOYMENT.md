@@ -10,14 +10,15 @@ operator on a different provider. No node is privileged: every node peers with t
 |---|---|
 | Caddyfile routing (WebSocket and NIP-11 to strfry, everything else to the search page, 503 fallback, HTTP to HTTPS redirect) | Tested locally (macOS, Caddy 2.11.9, `tls internal`) |
 | nginx alternative (`deploy/nginx/omi.conf`) | Tested locally (nginx 1.31, `nginx -t`, NIP-11, wss sync) |
-| Peering over `wss://` through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning | Tested locally by `deploy/test-local-topology.sh` (40 of 41 checks passed on the first run; the one failure was a health check threshold, fixed since) |
+| Peering over `wss://` through the proxy, full mesh, interrupted sync, frozen peer, node down, fourth node joining, node returning | Tested locally by `deploy/test-local-topology.sh` with 20,000 synthetic events (42 of 42 checks passed at commit 5ec6dcb) |
 | `deploy/backup.sh`, restore into a fresh node, `deploy/healthcheck.sh` | Tested locally |
 | Release layout, `deploy/upgrade.sh` upgrade, `--rollback`, no-op re-upgrade | Tested locally without systemd (`--no-systemd`) |
 | `deploy/bootstrap.sh` (apt, omi user, hardened system units, Caddy apt repo, ufw, swap) | **Not run yet.** Needs Linux with systemd. A CI job that runs it as root on Ubuntu 24.04 runners is drafted for Agent 1 |
 | systemd hardening options in `deploy/systemd/*.service` | **Not run yet** (same CI job) |
+| Root never follows links planted by the omi user (`deploy/test-root-safety.sh`) | **Not run yet** (needs root on Linux; in the drafted CI job) |
 | `node/Dockerfile` and `deploy/container-entrypoint.sh` | **Not run yet** (no Docker locally; CI job drafted) |
 | Search page behind Caddy (`omi-web` on loopback, route `/`, search query) | Tested locally with the checkout's `omi-web`. On a deployed release it appears once `node/install.sh` installs `omi-web` (requested from Agent 1); until then `omi-web.service` exits quietly and Caddy shows a 503 page naming the relay address |
-| Hosting price comparison | **Not done** (sprint stopped early). Check current prices yourself |
+| Hosting price comparison | Read from public pricing pages on 2026-12-12; nothing purchased |
 
 ## Security finding: strfry does not verify peer TLS certificates
 
@@ -94,7 +95,7 @@ Peers show `failed` until the other nodes exist; they are retried with backoff a
 
 | Path | Contents |
 |---|---|
-| `/opt/omi/releases/<commit>` | one installed release (read-only, owned by root) |
+| `/opt/omi/releases/<commit>` | one installed release: owned by root, modes 755/644, no links. Built by `omi` in `/opt/omi/build` (staging), then copied in by root; a release that fails this check is rebuilt. The strfry build tree is not kept |
 | `/opt/omi/current`, `/opt/omi/previous` | symlinks used by services and rollback |
 | `/var/lib/omi/node` | node home: `omi.conf`, `policy.conf`, `peers.txt`, `db/`, `keys/`, `logs/` |
 | `/var/lib/omi/backups` | daily snapshots |
@@ -203,10 +204,29 @@ brew install caddy nginx      # or apt
 STRFRY_BINARY=... NAK_BINARY=... sh deploy/test-local-topology.sh
 ```
 
-## Cost
+## Hosting options and cost
 
-Not researched in this sprint. Plan for one small VPS (2 vCPU, 2 to 4 GB, 40 GB) per operator
-and a domain each; check the providers' current price pages before deciding.
+Prices read from the providers' public pages on 2026-12-12 (excluding VAT; not verified by
+purchase; check again before ordering). Pick three different providers, one per operator.
+
+| Provider | Plan | vCPU / RAM / disk | Traffic | Price per month | Notes |
+|---|---|---|---|---|---|
+| OVHcloud | VPS-1 | 2 / 4 GB / 40 GB NVMe | unlimited, 500 Mbps | from $4.54 | cheapest fit found. [source](https://www.ovhcloud.com/en/vps/) |
+| Hetzner | CPX22 (AMD) | 2 / 4 GB / 80 GB | 20 TB (EU) | EUR 16.99 (Helsinki), 19.99 (Nuremberg) | [source](https://www.hetzner.com/cloud/regular-performance/) |
+| Hetzner | CX23 (x86) / CAX11 (ARM) | 2 / 4 GB / 40 GB | 20 TB | EUR 5.99 / 6.49 | listed "currently unavailable" on 2026-12-12. [source](https://www.hetzner.com/cloud/cost-optimized/) |
+| DigitalOcean | Basic | 2 / 2 GB / 60 GB, or 2 / 4 GB / 80 GB | 3 TB / 4 TB | $18 / $24 | [source](https://www.digitalocean.com/pricing/droplets) |
+| Akamai (Linode) | Shared | 1 / 2 GB / 50 GB, or 2 / 4 GB / 80 GB | 2 TB / 4 TB | $12 / $24 | [source](https://www.akamai.com/cloud/pricing/cpu) |
+| Vultr | Regular | 1 / 2 GB / 55 GB, or 2 / 4 GB / 80 GB | 2 TB / 3 TB | $10 / $20 | official page refused automated reading; figures from search results quoting it, unverified. [source](https://www.vultr.com/pricing/) |
+| BuyVM | KVM Slice 2048 | 1 / 2 GB / 40 GB | unmetered | $7 | page shows an out-of-stock banner. [source](https://buyvm.net/kvm-dedicated-server-slices/) |
+| Oracle Cloud | Always Free Ampere A1 | up to 2 OCPU / 12 GB, 200 GB block | 10 TB out | $0 | not recommended: instances idle below 20% CPU, network and memory for 7 days may be reclaimed, and an OMI node is mostly idle. [source](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) |
+| Scaleway | | | | | pricing page refused automated reading; not compared |
+
+Every listed plan is enough for the pilot (bandwidth needs are tiny: a full bootstrap of
+100,000 events is a few hundred MB). 1 vCPU plans work but the strfry build takes longer.
+
+Example: OVHcloud VPS-1 ($4.54) + Hetzner CPX22 (about $19) + DigitalOcean 2 GB ($18) is about
+$42 per month for three nodes, plus a domain per operator (typically $10 to $20 per year).
+A cheaper mix (OVHcloud, Akamai 2 GB, Vultr 2 GB) is about $27 per month.
 
 ## Checklist
 
