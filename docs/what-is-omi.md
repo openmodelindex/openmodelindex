@@ -1,0 +1,106 @@
+# What is Open Model Index?
+
+This page explains Open Model Index (OMI) without assuming you know anything about
+Nostr, BitTorrent, IPFS or AI model distribution.
+
+## The short version
+
+Open Model Index is a shared, searchable list of AI models that may be freely
+redistributed, together with information about where copies can be downloaded.
+
+It is a list, not a download site. An OMI node stores small text records ("this model,
+this version, this license, these files, available from this torrent or this IPFS
+address"). It never stores or sends the model files themselves.
+
+Anyone can run a node. Nodes copy records from each other, so the list survives even if
+any single node, website, company or person disappears.
+
+## Why it exists
+
+Open AI models are usually downloaded from a few large hosting companies. If one of those
+services removes a model, changes its terms, goes offline or shuts down, the model can
+become hard to find even though copies still exist elsewhere and the license allows
+sharing them.
+
+OMI separates two jobs that are usually bundled together:
+
+1. **Finding** a model: knowing that it exists, who published it, which version it is,
+   what license it has and which files belong to it.
+2. **Getting** the model: downloading the actual files.
+
+OMI only does the first job. The second job is left to existing, well-tested systems:
+BitTorrent, IPFS and ordinary web downloads. Many people and archives already share
+model files that way. OMI makes those copies findable.
+
+## How it works, in plain words
+
+- **A record** is a short statement such as "Example Lab's Tiny Model 1B, version v1.0.0,
+  Apache-2.0 license, 1 GB, available as this torrent". Records are written in a
+  documented format (see [metadata-format.md](metadata-format.md)).
+- **Every record is signed.** The author's software attaches a digital signature, made
+  with a private key only the author holds. Anyone can check that the record was not
+  altered and that it came from the holder of that key. A signature does not prove the
+  record is true. It proves who said it.
+- **A node** is a small program (and a folder of data) that stores records, checks every
+  incoming record against the format and the operator's own rules, and answers searches.
+- **Peers** are other nodes that a node operator has chosen to exchange records with.
+  When two peers synchronize, each sends the other whatever it is missing. Both still
+  apply their own checks.
+- **Labels** are signed comments about a record from anyone: "I downloaded this torrent
+  and it was complete", "this file contains code that runs when loaded", "I, the author,
+  withdraw this record". Labels never change or delete the original record. Readers and
+  operators decide whose labels they trust.
+
+## What OMI does not do
+
+- It does not host, download, seed or scan model files.
+- It does not guarantee that a model is safe, that a download link still works, or that
+  a publisher name is genuine. It shows who claimed what and when.
+- It has no central server, no account system, no company or foundation that controls
+  the list, and no single "official" copy of the index.
+- It does not force any node to carry any record. Each operator decides what to accept
+  and what to show. Different nodes may show different lists.
+- It does not erase records across the network. An operator can remove a record from
+  their own node, and an author can publish a withdrawal, but nobody can reach into
+  other people's nodes.
+
+## Who is it for?
+
+- **People looking for models** who want to know what exists, under what license, and
+  where copies are, without depending on one company.
+- **Archivists and mirrors** who already keep copies and want them to be discoverable.
+- **Model publishers** who want their releases listed in a form that cannot be quietly
+  taken down by an intermediary.
+- **Node operators** who want to run a piece of independent infrastructure cheaply. A
+  node runs on a small computer and needs no GPU and no model storage.
+
+## What it is built from
+
+OMI deliberately reuses existing open software and standards instead of inventing new
+ones:
+
+- [Nostr](https://github.com/nostr-protocol/nips) signed messages ("events") as the
+  record format and transport. OMI uses only the parts it needs and does not depend on
+  any public Nostr service.
+- [strfry](https://github.com/hoytech/strfry), an existing relay program, for storage and
+  synchronization.
+- [nak](https://github.com/fiatjaf/nak), an existing command-line tool, for signing.
+- A small amount of OMI-specific Python code (standard library only) that checks the
+  record format and wraps the other tools in one `omi` command.
+
+## Current status
+
+December 2026: a **private pilot**, schema draft 0.2. The node software works and passes
+its own test suite on a single machine. It has not yet been run as a public service, has
+not been tested between independent hosts over the internet, and the record format may
+still change. Do not rely on it for anything important yet. See
+[../ROADMAP.md](../ROADMAP.md).
+
+## Where to go next
+
+- Try it on your own computer: [../QUICKSTART.md](../QUICKSTART.md)
+- Run a node properly: [operator-guide.md](operator-guide.md)
+- Understand the privacy implications: [privacy-and-security.md](privacy-and-security.md)
+- Add a model to the index: [submitting-records.md](submitting-records.md)
+- Technical specifications: [../PROTOCOL.md](../PROTOCOL.md), [../SCHEMA.md](../SCHEMA.md),
+  [../OPERATOR-PROFILE.md](../OPERATOR-PROFILE.md)

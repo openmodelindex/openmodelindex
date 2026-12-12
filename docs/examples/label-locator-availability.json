@@ -1,0 +1,39 @@
+{
+  "kind": 1985,
+  "content": "Complete copy available from 3 seeders at the observation time.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "L",
+      "org.openmodelindex"
+    ],
+    [
+      "l",
+      "locator_availability",
+      "org.openmodelindex"
+    ],
+    [
+      "e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      "result",
+      "confirmed"
+    ],
+    [
+      "observed_at",
+      "1797000000"
+    ],
+    [
+      "method",
+      "Downloaded the complete torrent with a BitTorrent client and checked every piece"
+    ],
+    [
+      "locator",
+      "urn:btih:1111111111111111111111111111111111111111"
+    ]
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "kind": 1985,
+  "content": "The package contains a pickle file that runs code when loaded. Use the safetensors package instead.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "L",
+      "org.openmodelindex"
+    ],
+    [
+      "l",
+      "security_warning",
+      "org.openmodelindex"
+    ],
+    [
+      "e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      "result",
+      "confirmed"
+    ],
+    [
+      "observed_at",
+      "1797000000"
+    ],
+    [
+      "method",
+      "Opened the package in an isolated VM and inspected the files"
+    ],
+    [
+      "evidence",
+      "https://example.invalid/reports/tiny-model-1b-pickle.txt"
+    ]
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "kind": 2003,
+  "content": "A quantized GGUF build with partial file list. Synthetic example.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "title",
+      "Example Tiny Model 1B Q4_K_M (synthetic)"
+    ],
+    [
+      "publisher",
+      "Example Lab"
+    ],
+    [
+      "r",
+      "https://example.invalid/example-lab/tiny-model-1b"
+    ],
+    [
+      "revision",
+      "v1.0.0"
+    ],
+    [
+      "license",
+      "Apache-2.0"
+    ],
+    [
+      "license_url",
+      "https://example.invalid/example-lab/tiny-model-1b/LICENSE"
+    ],
+    [
+      "format",
+      "gguf"
+    ],
+    [
+      "quantization",
+      "Q4_K_M"
+    ],
+    [
+      "architecture",
+      "llama"
+    ],
+    [
+      "params",
+      "1000000000"
+    ],
+    [
+      "base_model",
+      "https://example.invalid/example-lab/tiny-model-1b"
+    ],
+    [
+      "size",
+      "650000000"
+    ],
+    [
+      "x",
+      "7777777777777777777777777777777777777777"
+    ],
+    [
+      "file",
+      "tiny-model-1b.Q4_K_M.gguf",
+      "649999000",
+      "8888888888888888888888888888888888888888888888888888888888888888",
+      "weights"
+    ],
+    [
+      "i",
+      "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+    ],
+    [
+      "t",
+      "text-generation"
+    ]
+  ]
+}

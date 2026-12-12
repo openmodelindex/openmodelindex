@@ -1,0 +1,55 @@
+{
+  "kind": 7864,
+  "content": "Large package whose complete file list is in an external manifest. Synthetic example.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "title",
+      "Example Tiny Model 1B (synthetic)"
+    ],
+    [
+      "publisher",
+      "Example Lab"
+    ],
+    [
+      "r",
+      "https://example.invalid/example-lab/tiny-model-1b"
+    ],
+    [
+      "revision",
+      "v1.0.0"
+    ],
+    [
+      "license",
+      "Apache-2.0"
+    ],
+    [
+      "license_url",
+      "https://example.invalid/example-lab/tiny-model-1b/LICENSE"
+    ],
+    [
+      "format",
+      "safetensors"
+    ],
+    [
+      "size",
+      "40000000000"
+    ],
+    [
+      "i",
+      "ipfs:bafybeidmhdaoh23qj4qswhxvofzf4ecdoiwktyoiu6yx2nwzz52kstapua"
+    ],
+    [
+      "manifest",
+      "9999999999999999999999999999999999999999999999999999999999999999",
+      "https://example.invalid/example-lab/tiny-model-1b/omi-manifest.json"
+    ],
+    [
+      "files_complete",
+      "false"
+    ]
+  ]
+}

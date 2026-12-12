@@ -1,0 +1,39 @@
+{
+  "kind": 1985,
+  "content": "Weights match but config.json differs, so these are different packages.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "L",
+      "org.openmodelindex"
+    ],
+    [
+      "l",
+      "package_equivalence",
+      "org.openmodelindex"
+    ],
+    [
+      "e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      "e",
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    [
+      "result",
+      "rejected"
+    ],
+    [
+      "observed_at",
+      "1797000000"
+    ],
+    [
+      "method",
+      "Compared both complete manifests file by file"
+    ]
+  ]
+}

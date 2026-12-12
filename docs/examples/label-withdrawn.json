@@ -1,0 +1,35 @@
+{
+  "kind": 1985,
+  "content": "Withdrawn by the author: the revision tag pointed at the wrong release.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "L",
+      "org.openmodelindex"
+    ],
+    [
+      "l",
+      "withdrawn",
+      "org.openmodelindex"
+    ],
+    [
+      "e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      "result",
+      "confirmed"
+    ],
+    [
+      "observed_at",
+      "1797000000"
+    ],
+    [
+      "method",
+      "Author withdrawal"
+    ]
+  ]
+}

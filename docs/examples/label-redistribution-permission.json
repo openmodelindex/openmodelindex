@@ -1,0 +1,39 @@
+{
+  "kind": 1985,
+  "content": "Apache-2.0 permits redistribution with notice. License text matches the upstream file.",
+  "tags": [
+    [
+      "t",
+      "omi-v0.2"
+    ],
+    [
+      "L",
+      "org.openmodelindex"
+    ],
+    [
+      "l",
+      "redistribution_permission",
+      "org.openmodelindex"
+    ],
+    [
+      "e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      "result",
+      "confirmed"
+    ],
+    [
+      "observed_at",
+      "1797000000"
+    ],
+    [
+      "method",
+      "Read the license file at the pinned upstream revision"
+    ],
+    [
+      "evidence",
+      "https://example.invalid/example-lab/tiny-model-1b/blob/v1.0.0/LICENSE"
+    ]
+  ]
+}
