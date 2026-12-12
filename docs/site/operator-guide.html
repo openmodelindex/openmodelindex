@@ -216,8 +216,9 @@ omi publish my-listing.json</code></pre>
 <pre><code>OMI_INGEST=review omi ingest run
 omi ingest status            # last runs, counts, queue size by reason
 omi ingest review            # queued items with their reasons
-omi ingest approve KEY       # publish this item on the next run (after the same checks)
-omi ingest reject KEY --note &quot;why&quot;   # never queue this item again</code></pre>
+omi ingest approve KEY --publish-now   # check this item again and publish it now
+omi ingest reject KEY --note &quot;why&quot;     # never queue this item again</code></pre>
+<p>Without <code>--publish-now</code>, an approved item is published by the next run in publish mode.</p>
 <p><code>status</code> and <code>review</code> take <code>--json</code>. The queue, the run summaries and the fetch cache live in <code>ingest/</code> inside the node directory. They are not shown on the search page.</p>
 <p>With Docker Compose, set <code>OMI_INGEST=review</code> in <code>.env</code> and the container runs an import every <code>OMI_INGEST_HOURS</code> (default 1, with a little random spread), first about 15 minutes after it starts. Run the same commands with <code>docker compose exec omi omi ingest status</code>. Without Docker, run <code>omi ingest run</code> from cron or a systemd timer; it reads the same settings from the environment, and a second run started while one is still going exits with status 3 and does nothing.</p>
 <p>To let 6529 packages publish automatically once you have looked at a few review runs:</p>

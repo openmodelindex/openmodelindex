@@ -30,6 +30,8 @@
 #                     extra of up to 10% so nodes do not all ask the sources at the same moment
 #   OMI_INGEST_FIRST_DELAY  seconds before the first run (default 900, plus the random extra)
 #   OMI_INGEST_TEST_INTERVAL  seconds between runs, overriding OMI_INGEST_HOURS (tests only)
+#   OMI_INGEST_OFFLINE  1: runs use only source data already in the import cache, no network
+#                     (tests and machines without internet access)
 #
 # The relay listens on 0.0.0.0:7777 inside the container. Do not publish that port
 # directly; put Caddy in front (the Compose file does). Any arguments are run as an omi
@@ -143,11 +145,13 @@ ingest() {
   case "$interval" in ''|*[!0-9]*|0) interval=$((hours * 3600)) ;; esac
   first="${OMI_INGEST_FIRST_DELAY:-900}"
   case "$first" in ''|*[!0-9]*) first=900 ;; esac
-  echo "omi: automatic catalog import on ($mode mode), every ${interval}s, sources: ${OMI_INGEST_SOURCES:-6529 openface}" >&2
+  offline=""
+  case "${OMI_INGEST_OFFLINE:-}" in 1|true|yes) offline="--offline" ;; esac
+  echo "omi: automatic catalog import on ($mode mode${offline:+, offline}), every ${interval}s, sources: ${OMI_INGEST_SOURCES:-6529 openface}" >&2
   sleep $((first + $(rand_upto $((interval / 10)))))
   while :; do
     rc=0
-    $OMI ingest run || rc=$?
+    $OMI ingest run $offline || rc=$?
     case "$rc" in
       0) ;;
       3) echo "omi: catalog import skipped: another run is in progress" >&2 ;;

@@ -5,7 +5,12 @@
 #   OMI_IMAGE=omi-node:ci BASE_PORT=17780 bash node/tests/ci/compose-test.sh
 #
 # Stack A (plain HTTP, OMI_DOMAIN empty): healthy, search page and NIP-11 through Caddy,
-# publish + find, restart and persistence, scheduled snapshot shown on /snapshot.
+# publish + find, restart and persistence, scheduled snapshot shown on /snapshot. Then automatic
+# catalog import: the import cache is seeded from the offline test fixtures (one review run inside
+# the container, node/tests/ci/ingest-seed.py), the stack is recreated with OMI_INGEST=review,
+# OMI_INGEST_OFFLINE=1, the piraitebay brand and donation addresses, and the scheduled run, the
+# unchanged signing key, events, wordmark and /support page are checked. Nothing is published and
+# nothing is fetched from the network.
 # Stack D (OMI_DOMAIN set): Caddy accepts the domain configuration and redirects HTTP to HTTPS.
 # Peering (stack B syncing with stack A through A's Caddy over wss with `tls internal`) runs only
 # when the compose file supports OMI_TLS=internal; otherwise it is reported as SKIP.
@@ -21,12 +26,16 @@ PASS=0; FAIL=0; SKIP=0; FAILED=()
 check() { if [ "$2" = "$3" ]; then PASS=$((PASS+1)); echo "  PASS $1"; else FAIL=$((FAIL+1)); FAILED+=("$1"); echo "  FAIL $1 (got '$2', want '$3')"; fi; }
 skip() { SKIP=$((SKIP+1)); echo "  SKIP $1"; }
 
-# Test-only override: first snapshot after 5 s instead of 10 minutes.
+# Test-only override: first snapshot after 5 s instead of 10 minutes; catalog import (when
+# OMI_INGEST is set) first after 5 s, then every 20 s, from the import cache only (no network).
 cat > "$WORK/override.yml" <<'EOF'
 services:
   omi:
     environment:
       OMI_BACKUP_FIRST_DELAY: "5"
+      OMI_INGEST_FIRST_DELAY: "5"
+      OMI_INGEST_TEST_INTERVAL: "20"
+      OMI_INGEST_OFFLINE: "1"
 EOF
 dc() { local p="$1"; shift; docker compose -p "$p" -f "$COMPOSE" -f "$WORK/override.yml" "$@"; }
 cleanup() {
@@ -43,6 +52,13 @@ pub() { python3 "$REPO/node/tests/make_template.py" listing "$2" > "$WORK/tmpl.j
   dc "$1" exec -T omi sh -c 'omi key show >/dev/null 2>&1 || omi key new >/dev/null; omi publish -' < "$WORK/tmpl.json" 2>&1 |
     sed -n 's/^published \([0-9a-f]*\).*/\1/p'; }
 count() { dc "$1" exec -T omi omi status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["events"])'; }
+keysum() { dc "$1" exec -T omi sha256sum /data/node/keys/author.key | cut -d' ' -f1; }
+# ingest_runs STACK -> "<runs> <newest ok> <listings published by all runs> <mode> <queue size>"
+ingest_runs() { dc "$1" exec -T omi omi ingest status --json | python3 -c 'import json,sys
+d = json.load(sys.stdin); r = d["runs"]
+print(len(r), bool(r and r[0]["ok"]), sum((x.get("counts") or {}).get("published_listings") or 0 for x in r),
+      d["settings"].get("mode"), d["queue"]["size"])' 2>/dev/null || echo ERROR; }
+scheduled_run_done() { set -- $(ingest_runs omia); [ "${1:-0}" -ge 2 ] && [ "${2:-}" = True ]; }
 
 HA=$BASE_PORT; SA=$((BASE_PORT+1)); HB=$((BASE_PORT+2)); SB=$((BASE_PORT+3)); HD=$((BASE_PORT+4)); SD=$((BASE_PORT+5))
 docker compose version
@@ -71,8 +87,44 @@ check "healthy after down and up (volumes kept)" "$(wait_for 120 healthy omia)" 
 check "events persisted across down/up" "$(count omia)" "$BEFORE"
 check "listing still found after down/up" "$(wait_for 60 sh -c "curl -fsS 'http://127.0.0.1:$HA/search?q=compose-test-listing' | grep -q compose-test-listing")" yes
 
+echo "== A: automatic catalog import (review mode, offline fixtures); settings kept across a recreate"
+BTC=bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4
+OMI_A="$(dc omia ps -q omi)"
+docker exec -u 0 "$OMI_A" sh -c 'rm -rf /data/ci-ingest && mkdir -p /data/ci-ingest/fixtures'
+docker cp "$REPO/node/tests/test_ingest.py" "$OMI_A:/data/ci-ingest/test_ingest.py"
+docker cp "$REPO/node/tests/ci/ingest-seed.py" "$OMI_A:/data/ci-ingest/ingest-seed.py"
+docker cp "$REPO/node/tests/fixtures/ingest" "$OMI_A:/data/ci-ingest/fixtures/ingest"
+docker exec -u 0 "$OMI_A" chmod -R a+rX /data/ci-ingest
+SEED="$(dc omia exec -T omi python3 /data/ci-ingest/ingest-seed.py /data/node /data/ci-ingest 2>&1 | tail -n 1)"
+echo "    seed: $SEED"
+check "fixture review run fills the import cache, publishes nothing" "$(printf '%s' "$SEED" | python3 -c 'import json,sys
+try: d = json.loads(sys.stdin.read()); print(d["ok"] is True and d["counts"]["published_listings"] == 0)
+except Exception: print("ERROR")')" True
+KEY_BEFORE="$(keysum omia)"
+BEFORE="$(count omia)"
+check "signing key exists before the recreate" "$([ ${#KEY_BEFORE} -eq 64 ] && echo yes || echo no)" yes
+OMI_PEERS= OMI_NAME=omi-ci-a OMI_DOMAIN= OMI_HTTP_PORT=$HA OMI_HTTPS_PORT=$SA OMI_WEB_BRAND=piraitebay \
+  OMI_WEB_DONATE_ENABLED=true OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | $BTC" OMI_INGEST=review \
+  dc omia up -d --force-recreate >/dev/null 2>&1
+check "healthy after recreate with OMI_INGEST=review" "$(wait_for 120 healthy omia)" yes
+check "scheduler announces review mode, offline" "$(wait_for 60 sh -c "docker compose -p omia -f '$COMPOSE' logs omi 2>&1 | grep -q 'automatic catalog import on (review mode, offline)'")" yes
+check "scheduled run completed (omi ingest status --json)" "$(wait_for 120 scheduled_run_done)" yes
+set -- $(ingest_runs omia)
+check "status shows review mode" "${4:-}" review
+check "review queue holds the fixture items" "$([ "${5:-0}" -gt 0 ] && echo yes || echo no)" yes
+check "review runs published nothing (run summaries)" "${3:-}" 0
+check "review runs published nothing (event count)" "$(count omia)" "$BEFORE"
+check "no scheduled run failed" "$(docker compose -p omia -f "$COMPOSE" logs omi 2>&1 | grep -c 'catalog import failed' | tr -d ' ')" 0
+check "signing key unchanged across the recreate" "$(keysum omia)" "$KEY_BEFORE"
+check "listing still found after the recreate" "$(wait_for 60 sh -c "curl -fsS 'http://127.0.0.1:$HA/search?q=compose-test-listing' | grep -q compose-test-listing")" yes
+check "wordmark renders for OMI_WEB_BRAND=piraitebay" "$(get "http://127.0.0.1:$HA/" | grep -c 'class="wordmark"' | awk '{print ($1>0)?"yes":"no"}')" yes
+check "wordmark SVG served" "$(curl -fsS -o /dev/null -w '%{content_type}' "http://127.0.0.1:$HA/static/piraitebay-wordmark.svg" 2>/dev/null | cut -d';' -f1)" image/svg+xml
+check "donation address from env on /support" "$(get "http://127.0.0.1:$HA/support" | grep -c "$BTC" | awk '{print ($1>0)?"yes":"no"}')" yes
+check "review queue not on the public pages" "$(get "http://127.0.0.1:$HA/search?q=acme" | grep -ci 'review queue' | tr -d ' ')" 0
+
 echo "== D: domain mode (OMI_DOMAIN set)"
-OMI_PEERS= OMI_NAME=omi-ci-d OMI_DOMAIN=node-d.test OMI_HTTP_PORT=$HD OMI_HTTPS_PORT=$SD dc omid up -d >/dev/null 2>&1
+OMI_PEERS= OMI_NAME=omi-ci-d OMI_DOMAIN=node-d.test OMI_HTTP_PORT=$HD OMI_HTTPS_PORT=$SD OMI_INGEST=sometimes dc omid up -d >/dev/null 2>&1
+check "unknown OMI_INGEST value is reported and treated as off" "$(wait_for 60 sh -c "docker compose -p omid -f '$COMPOSE' logs omi 2>&1 | grep -q \"OMI_INGEST='sometimes' is not off, review or publish\"")" yes
 check "Caddy runs with the domain configuration" "$(wait_for 60 sh -c "docker compose -p omid -f '$COMPOSE' logs caddy 2>&1 | grep -q 'serving initial configuration'")" yes
 check "HTTP on the domain redirects to HTTPS" "$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: node-d.test' "http://127.0.0.1:$HD/")" "308 https://node-d.test/"
 dc omid down -v >/dev/null 2>&1
@@ -80,7 +132,7 @@ dc omid down -v >/dev/null 2>&1
 echo "== B: second stack peering with A over wss (tls internal)"
 if grep -q 'OMI_TLS' "$COMPOSE"; then
   dc omia down >/dev/null 2>&1
-  OMI_PEERS= OMI_NAME=omi-ci-a OMI_DOMAIN=node-a.test OMI_TLS=internal OMI_HTTP_PORT=$HA OMI_HTTPS_PORT=$SA dc omia up -d >/dev/null 2>&1
+  OMI_PEERS= OMI_NAME=omi-ci-a OMI_DOMAIN=node-a.test OMI_TLS=internal OMI_HTTP_PORT=$HA OMI_HTTPS_PORT=$SA OMI_INGEST=review dc omia up -d >/dev/null 2>&1
   check "A healthy in tls internal mode" "$(wait_for 120 healthy omia)" yes
   CADDY_A="$(dc omia ps -q caddy)"
   docker cp "$CADDY_A:/data/caddy/pki/authorities/local/root.crt" "$WORK/a-root.crt"
@@ -101,6 +153,7 @@ if grep -q 'OMI_TLS' "$COMPOSE"; then
   cat "$WORK/b-sync.log" | sed 's/^/    /'
   check "B syncs from A through A's Caddy (exit 0)" "$RC" 0
   check "B now holds A's listing" "$(dc omib exec -T omi omi show "$LID" >/dev/null 2>&1 && echo yes || echo no)" yes
+  check "A's signing key still unchanged" "$(keysum omia)" "$KEY_BEFORE"
 else
   skip "peering between two compose stacks: the compose file has no TLS option for a test CA (OMI_TLS=internal), and plain ws:// peers on non-loopback hosts are refused by design"
 fi

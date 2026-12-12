@@ -440,9 +440,11 @@ One run by hand, in review mode:
 OMI_INGEST=review omi ingest run
 omi ingest status            # last runs, counts, queue size by reason
 omi ingest review            # queued items with their reasons
-omi ingest approve KEY       # publish this item on the next run (after the same checks)
-omi ingest reject KEY --note "why"   # never queue this item again
+omi ingest approve KEY --publish-now   # check this item again and publish it now
+omi ingest reject KEY --note "why"     # never queue this item again
 ```
+
+Without `--publish-now`, an approved item is published by the next run in publish mode.
 
 `status` and `review` take `--json`. The queue, the run summaries and the fetch cache live in
 `ingest/` inside the node directory. They are not shown on the search page.
