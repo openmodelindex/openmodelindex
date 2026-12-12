@@ -3,6 +3,9 @@
 An [open-weight](what-is-omi.md#open-weight-and-open-source-models) model can be downloaded, run,
 studied and built on by anyone. This page explains why it matters that such models stay available.
 
+![Hands Off My Open Model, an artwork by Kevin Abosch: the words HANDS OFF MY OPEN MODEL in yellow capitals behind rows of slashes, on black with a yellow border](images/hands-off-my-open-model.jpg)
+*Hands Off My Open Model* (2026) by [Kevin Abosch](https://kevinabosch.com/).
+
 ## Expression
 
 People use AI models to write, translate, research and make art. A hosted model answers through its

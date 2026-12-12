@@ -22,9 +22,9 @@
 <tr><td>Project name</td><td><code>openmodelindex</code></td></tr>
 <tr><td>Production branch</td><td><code>main</code></td></tr>
 <tr><td>Framework preset</td><td>None</td></tr>
-<tr><td>Build command</td><td>*(leave empty)*</td></tr>
+<tr><td>Build command</td><td><em>(leave empty)</em></td></tr>
 <tr><td>Build output directory</td><td><code>docs/site</code></td></tr>
-<tr><td>Root directory</td><td>*(leave empty)*</td></tr>
+<tr><td>Root directory</td><td><em>(leave empty)</em></td></tr>
 </table>
 <ol><li><strong>Save and Deploy</strong>. The site appears at <code>https://openmodelindex.pages.dev</code>.</li><li><strong>Custom domains</strong> → <strong>Set up a custom domain</strong> → <code>openmodelindex.org</code>, then again for <code>www.openmodelindex.org</code> if wanted. If the domain's DNS is on Cloudflare, it adds the records itself; otherwise it shows the <code>CNAME</code> to create at the DNS provider.</li><li>Optional: <strong>Settings</strong> → <strong>Builds</strong> → turn off preview deployments for pull requests, if you do not want unreviewed branches to get public preview URLs.</li></ol>
 <p>From then on, every push to <code>main</code> that changes <code>docs/site/</code> is live within a minute. Headers come from <code>docs/site/_headers</code> (strict content security policy, no referrer).</p>

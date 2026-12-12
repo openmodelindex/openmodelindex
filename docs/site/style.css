@@ -39,3 +39,5 @@ hr { border: 0; border-top: 1px solid #999; }
   footer { color: #aaa; } h2 { border-color: #333; }
 }
 @media print { nav, footer { display: none; } a { color: #000; } }
+p.art img { display: block; width: 100%%; max-width: 22rem; height: auto; margin: 0 0 .4rem; }
+p.art { font-size: .9rem; }

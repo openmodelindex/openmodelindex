@@ -106,6 +106,16 @@ class Linker:
         return (TREE_URL if is_dir else REPO_URL) + full + ("#" + frag if frag else "")
 
 
+IMAGES = "docs/images"
+
+
+def local_image(src, alt, target):
+    full = os.path.normpath(os.path.join(os.path.dirname(src), target))
+    if re.match(r"^[a-z]+:", target) or not full.startswith(IMAGES + "/") or not os.path.isfile(os.path.join(ROOT, full)):
+        return alt
+    return '<img src="images/%s" alt="%s" loading="lazy">' % (html.escape(full[len(IMAGES) + 1:]), alt)
+
+
 def inline(text, src, link):
     parts = re.split(r"(`[^`]*`)", text)
     out = []
@@ -115,8 +125,10 @@ def inline(text, src, link):
             continue
         p = html.escape(p, quote=False)
         p = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", p)
-        # Images (badges) become their alt text: the site loads no third-party resources.
-        p = re.sub(r"!\[([^\]]*)\]\([^)\s]+\)", r"\1", p)
+        p = re.sub(r"(?<![*\w])\*([^*\s][^*]*?[^*\s])\*(?![*\w])", r"<em>\1</em>", p)
+        # Images in docs/images are published with the site; any other image (badges) becomes
+        # its alt text: the site loads no third-party resources.
+        p = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", lambda m: local_image(src, m.group(1), html.unescape(m.group(2))), p)
         p = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)",
                    lambda m: '<a href="%s">%s</a>' % (html.escape(link(src, html.unescape(m.group(2)))), m.group(1)), p)
         out.append(p)
@@ -134,7 +146,8 @@ def convert(md, src, link):
 
     def flush():
         if para:
-            out.append("<p>%s</p>" % inline(" ".join(l.strip() for l in para), src, link))
+            text = inline(" ".join(l.strip() for l in para), src, link)
+            out.append(('<p class="art">%s</p>' if text.startswith("<img ") else "<p>%s</p>") % text)
             para.clear()
 
     while i < len(lines):
@@ -313,6 +326,11 @@ def main():
         fh.write(HEADERS)
     with open(os.path.join(OUT, "_redirects"), "w", encoding="utf-8") as fh:
         fh.write("".join("%s %s 301\n" % pair for pair in REDIRECTS))
+    img_out = os.path.join(OUT, "images")
+    if os.path.isdir(img_out):
+        shutil.rmtree(img_out)
+    if os.path.isdir(os.path.join(ROOT, IMAGES)):
+        shutil.copytree(os.path.join(ROOT, IMAGES), img_out)
     for src, out in RAW_FILES:
         shutil.copyfile(os.path.join(ROOT, src), os.path.join(OUT, out))
     print("wrote %d pages and examples to %s" % (len(pages), os.path.relpath(OUT, ROOT)))
