@@ -208,10 +208,11 @@ a scheduled snapshot (first one after 5 s through a test-only override) listed o
 events and the listing survive `docker compose restart` and `down`/`up`; with `OMI_DOMAIN` set,
 Caddy loads the domain configuration and redirects HTTP to HTTPS.
 
-Skipped: two stacks peering. Plain `ws://` peers on non-loopback hosts are refused by design, so
-the second stack must reach the first over `wss://` through its Caddy with a test CA. The script
-already contains that test (Caddy `tls internal`, the CA handed to the second node through
-`[sync] ca_file`); it runs once the compose file accepts `OMI_TLS=internal` (requested).
+Peering, run 49006501998 (commit 1b063b0), amd64 and arm64: 21 passed, 0 failed, 0 skipped. Stack A
+runs with `OMI_DOMAIN=node-a.test` and `OMI_TLS=internal`; its NIP-11 answers over TLS against its
+own CA; stack B (another project name and ports) reaches A's Caddy on A's network, trusts A's CA
+through `[sync] ca_file`, and `omi sync` pulls A's listing over `wss://` ("complete have 0 need 1,
+added 1"). Plain `ws://` peers on non-loopback hosts stay refused by design.
 
 ## 8. Release workflow (`.github/workflows/release.yml`)
 
@@ -234,10 +235,18 @@ Reproducibility (each platform built twice, the second time without cache, same
 - after removing those from the image (commit 88845c6), run 49004481393: still not reproducible
   on either platform, but only one file differs: `/opt/omi/bin/strfry`. The apt layer and all
   other files are identical. Build times 164 to 184 s per build.
-- commit 30601f3 builds strfry with a per-object `-frandom-seed` on Linux (GCC LTO otherwise uses
-  random seeds); its result is recorded below once the run finishes.
+- commit 30601f3 builds strfry with a per-object `-frandom-seed` on Linux, run 49005353056: still
+  only `/opt/omi/bin/strfry` differs, in most ELF sections including `.text`.
+- commit 1b063b0 also passes strfry's source list sorted (the Makefile uses `find` order), run
+  49006597602: still not reproducible. On amd64 the differing sections shrank to
+  `.note.gnu.build-id`, `.text`, `.rodata` and the debug sections; on arm64 most sections still
+  differ. Everything else in the image is byte-identical across the two builds.
 
-RELEASE_REPRO_PLACEHOLDER
+Conclusion: the image is not yet reproducible, and the only remaining difference is the strfry
+binary. The likely cause is GCC's link-time optimization (`-flto` in strfry's build), whose
+parallel partitioning and temporary file names can vary between runs. Untested next steps: link
+with `-flto-partition=one` (more memory at link time, which matters for the 2 GiB build), or build
+strfry without LTO for release images. Until then `IMAGES.txt` records `reproducible=no` honestly.
 
 ## 9. Raspberry Pi
 
