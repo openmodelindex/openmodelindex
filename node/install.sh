@@ -11,7 +11,7 @@
 #
 # Build dependencies for strfry (install them yourself first; see TESTING.md):
 #   Debian/Ubuntu/Raspberry Pi OS: sh scripts/deps-debian.sh   (prints the apt command; --install runs it)
-#   macOS (Homebrew): brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd libuv perl
+#   macOS (Homebrew): sh scripts/deps-macos.sh --install
 set -eu
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
@@ -55,24 +55,21 @@ python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || fai
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
-# Parallel compile jobs. strfry's larger C++ files need up to about 1.3 GiB each to compile (measured in CI), so the
-# default is the smaller of the CPUs available to us and the memory available divided by 1.5 GiB.
-# Both read the cgroup limits on Linux (containers, systemd slices), not just the host totals.
-default_jobs() {
-  cpus="$( (getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2) | tr -d ' ')"
+# Parallel compile jobs. In CI a single strfry compile job was killed for lack of memory under a
+# 1 GiB limit and succeeded under 2 GiB, and 4 jobs peaked near 5 GiB, so the default is the smaller
+# of the CPUs available and the available memory divided by 1.5 GiB. On Linux both read the cgroup
+# limits (containers, systemd slices), not just the host totals.
+cgroup_dir() {
   cg=/sys/fs/cgroup
   if [ -r /proc/self/cgroup ]; then
     rel="$(sed -n 's/^0:://p' /proc/self/cgroup | head -n 1)"
-    [ -n "$rel" ] && [ -d "$cg$rel" ] && cg="$cg$rel"
+    if [ -n "$rel" ] && [ -d "$cg$rel" ]; then cg="$cg$rel"; fi
   fi
-  if [ -r "$cg/cpu.max" ]; then
-    q="$(cut -d' ' -f1 "$cg/cpu.max")"; p="$(cut -d' ' -f2 "$cg/cpu.max")"
-    if [ "$q" != max ] && [ -n "$p" ] && [ "$p" -gt 0 ]; then
-      c=$(( (q + p - 1) / p )); [ "$c" -lt "$cpus" ] && cpus=$c
-    fi
-  fi
-  mem_kib=""
-  [ -r /proc/meminfo ] && mem_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+  echo "$cg"
+}
+avail_mem_kib() {  # empty when unknown (macOS)
+  cg="$(cgroup_dir)"; mem_kib=""
+  if [ -r /proc/meminfo ]; then mem_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"; fi
   if [ -r "$cg/memory.max" ]; then
     m="$(cat "$cg/memory.max")"
     if [ "$m" != max ]; then
@@ -81,12 +78,24 @@ default_jobs() {
       if [ -z "$mem_kib" ] || [ "$cg_kib" -lt "$mem_kib" ]; then mem_kib=$cg_kib; fi
     fi
   fi
-  j=$cpus
-  if [ -n "$mem_kib" ]; then
-    by_mem=$(( mem_kib / 1572864 )); [ "$by_mem" -lt 1 ] && by_mem=1
-    [ "$by_mem" -lt "$j" ] && j=$by_mem
+  echo "$mem_kib"
+}
+default_jobs() {
+  cpus="$( (getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2) | tr -d ' ')"
+  cg="$(cgroup_dir)"
+  if [ -r "$cg/cpu.max" ]; then
+    q="$(cut -d' ' -f1 "$cg/cpu.max")"; p="$(cut -d' ' -f2 "$cg/cpu.max")"
+    if [ "$q" != max ] && [ -n "$p" ] && [ "$p" -gt 0 ]; then
+      c=$(( (q + p - 1) / p )); if [ "$c" -lt "$cpus" ]; then cpus=$c; fi
+    fi
   fi
-  [ "$j" -lt 1 ] && j=1
+  j=$cpus
+  mem_kib="$(avail_mem_kib)"
+  if [ -n "$mem_kib" ]; then
+    by_mem=$(( mem_kib / 1572864 )); if [ "$by_mem" -lt 1 ]; then by_mem=1; fi
+    if [ "$by_mem" -lt "$j" ]; then j=$by_mem; fi
+  fi
+  if [ "$j" -lt 1 ]; then j=1; fi
   echo "$j"
 }
 [ -n "$JOBS" ] || JOBS="$(default_jobs)"
@@ -110,6 +119,11 @@ else
   fi
   ( cd "$DIR" && git fetch --quiet origin && git checkout --quiet "$STRFRY_COMMIT" && git submodule update --init --quiet ) \
     || fail "could not check out strfry $STRFRY_COMMIT"
+  MEM_KIB="$(avail_mem_kib)"
+  if [ -n "$MEM_KIB" ] && [ "$MEM_KIB" -lt 1572864 ]; then
+    say "WARNING: only $((MEM_KIB / 1024)) MiB of memory available; building strfry needs more than 1 GiB"
+    say "  for one compile job. Add swap, or build on another machine and use --strfry-binary."
+  fi
   say "building strfry $SHORT with $JOBS parallel jobs (several minutes; log: $PREFIX/src/strfry-build.log)"
   ( cd "$DIR" && make setup-golpe && make -j"$JOBS" ) > "$PREFIX/src/strfry-build.log" 2>&1 \
     || { tail -n 15 "$PREFIX/src/strfry-build.log" >&2
@@ -147,8 +161,12 @@ cp "$SRC/lib/omi_cli.py" "$SRC/lib/omi_validate.py" "$SRC/lib/omi-policy" "$PREF
 chmod 755 "$PREFIX/lib/omi/omi-policy"
 cp "$SRC/bin/omi" "$PREFIX/bin/omi"
 chmod 755 "$PREFIX/bin/omi"
+# Optional search web UI (present from 0.2 sprint onward).
+if [ -f "$SRC/lib/omi_web.py" ]; then cp "$SRC/lib/omi_web.py" "$PREFIX/lib/omi/"; fi
+if [ -f "$SRC/bin/omi-web" ]; then cp "$SRC/bin/omi-web" "$PREFIX/bin/omi-web"; chmod 755 "$PREFIX/bin/omi-web"; fi
+if [ -d "$SRC/web" ]; then rm -rf "$PREFIX/share/omi/web"; cp -R "$SRC/web" "$PREFIX/share/omi/web"; fi
 cp "$SRC/VERSIONS" "$SRC/README.md" "$PREFIX/share/omi/"
-cp -R "$SRC/systemd" "$SRC/fixtures" "$PREFIX/share/omi/" 2>/dev/null || true
+cp -R "$SRC/systemd" "$SRC/fixtures" "$SRC/examples" "$PREFIX/share/omi/" 2>/dev/null || true
 [ -f "$SRC/../LICENSE" ] && cp "$SRC/../LICENSE" "$PREFIX/share/omi/LICENSE"
 [ -f "$SRC/LICENSE" ] && cp "$SRC/LICENSE" "$PREFIX/share/omi/LICENSE"
 cat > "$PREFIX/share/omi/THIRD-PARTY.txt" <<EOF
@@ -160,6 +178,7 @@ EOF
 if [ -n "$LINK_DIR" ]; then
   mkdir -p "$LINK_DIR"
   ln -sf "$PREFIX/bin/omi" "$LINK_DIR/omi"
+  if [ -f "$PREFIX/bin/omi-web" ]; then ln -sf "$PREFIX/bin/omi-web" "$LINK_DIR/omi-web"; fi
   say "linked $LINK_DIR/omi"
 fi
 

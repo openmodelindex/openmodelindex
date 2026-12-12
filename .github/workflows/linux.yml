@@ -146,6 +146,8 @@ jobs:
         with:
           name: tools-${{ matrix.arch }}
           path: tools
+      - name: Runtime libraries for the prebuilt strfry (same package list)
+        run: sudo sh node/scripts/deps-debian.sh --install
       - name: Full conformance suite (nak downloaded and checksum-verified by install.sh)
         run: |
           set +e
@@ -175,6 +177,8 @@ jobs:
         with:
           name: tools-${{ matrix.arch }}
           path: tools
+      - name: Runtime libraries for the prebuilt strfry (same package list)
+        run: sudo sh node/scripts/deps-debian.sh --install
       - name: Install
         run: |
           chmod +x tools/*
@@ -206,6 +210,8 @@ jobs:
         with:
           name: tools-${{ matrix.arch }}
           path: tools
+      - name: Runtime libraries for the prebuilt strfry (same package list)
+        run: sudo sh node/scripts/deps-debian.sh --install
       - name: Install to the default prefix (~/.local/omi)
         run: |
           chmod +x tools/*
@@ -256,29 +262,33 @@ jobs:
           retention-days: 7
 
   constrained:
-    name: limits ${{ matrix.memory }} ${{ matrix.cpus }}cpu ${{ matrix.mode }} (${{ matrix.arch }})
+    name: limits ${{ matrix.memory }} ${{ matrix.cpus }}cpu ${{ matrix.mode }} ${{ matrix.image }} (${{ matrix.arch }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Install from source (the strfry C++ build is the memory-heavy part)
-          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 1g, cpus: "1", image: "debian:13" }
-          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 2g, cpus: "2", image: "debian:13" }
-          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 4g, cpus: "4", image: "debian:13" }
-          - { arch: amd64, runner: ubuntu-24.04, mode: build, memory: 1g, cpus: "1", image: "ubuntu:24.04" }
-          # Operation with a prebuilt strfry: full conformance and a 10k scale test
-          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 256m, cpus: "1", image: "debian:13" }
-          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 512m, cpus: "1", image: "debian:13" }
-          - { arch: amd64, runner: ubuntu-24.04, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04" }
+          # Install from source (the strfry C++ build is the memory-heavy part).
+          # expect: oom marks a measurement that is expected to be killed for lack of memory; the job
+          # then passes only if the build really was OOM-killed, so a change in behavior is noticed.
+          - { arch: amd64, runner: ubuntu-24.04, mode: build, memory: 1g, cpus: "1", image: "ubuntu:24.04", expect: oom }
+          - { arch: amd64, runner: ubuntu-24.04, mode: build, memory: 2g, cpus: "1", image: "ubuntu:24.04", expect: ok }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 2g, cpus: "2", image: "debian:13", expect: ok }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: build, memory: 4g, cpus: "4", image: "debian:13", expect: ok }
+          # Operation with the strfry built on the host runner (same image, so the same shared libraries)
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 256m, cpus: "1", image: "ubuntu:24.04", expect: ok }
+          - { arch: arm64, runner: ubuntu-24.04-arm, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04", expect: ok }
+          - { arch: amd64, runner: ubuntu-24.04, mode: run, memory: 512m, cpus: "1", image: "ubuntu:24.04", expect: ok }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: tools-${{ matrix.arch }}
           path: tools
+      - name: Runtime libraries for the prebuilt strfry (same package list)
+        run: sudo sh node/scripts/deps-debian.sh --install
       - name: Generate 10k events for the run mode
         if: matrix.mode == 'run'
         run: |
@@ -294,7 +304,12 @@ jobs:
             -v "$PWD:/src:ro" -v "$PWD/out:/out" $extra "${{ matrix.image }}" \
             bash /src/node/tests/ci/in-container.sh ${{ matrix.mode }}
           rc=$?
-          { echo "### ${{ matrix.mode }} under ${{ matrix.memory }} RAM (no swap), ${{ matrix.cpus }} CPU, ${{ matrix.image }} ${{ matrix.arch }}: exit $rc"; echo '```'; cat out/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### ${{ matrix.mode }} under ${{ matrix.memory }} RAM (no swap), ${{ matrix.cpus }} CPU, ${{ matrix.image }} ${{ matrix.arch }}: exit $rc (expected: ${{ matrix.expect }})"; echo '```'; cat out/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.expect }}" = oom ]; then
+            grep -q '^install=FAILED' out/result.txt && ! grep -q '^oom_kills_after_install=0' out/result.txt \
+              && { echo "build was OOM-killed as expected"; exit 0; }
+            echo "expected an OOM-killed build, got something else"; exit 1
+          fi
           exit $rc
       - if: always()
         uses: actions/upload-artifact@v7
@@ -302,3 +317,20 @@ jobs:
           name: limits-${{ matrix.arch }}-${{ strategy.job-index }}
           path: out/*.log
           retention-days: 7
+
+  macos:
+    name: macOS (Homebrew, from source)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Homebrew dependencies (node/scripts/deps-macos.sh)
+        run: sh node/scripts/deps-macos.sh --install
+      - name: Full conformance, strfry built from source by install.sh
+        run: |
+          set +e
+          start=$(date +%s)
+          BASE_PORT=17700 bash node/tests/conformance.sh | tee conformance.log
+          rc=${PIPESTATUS[0]}
+          echo "### macOS $(sw_vers -productVersion) $(uname -m): $(grep '^== RESULT' conformance.log) in $(( $(date +%s) - start )) s including the strfry build" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
