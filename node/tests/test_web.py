@@ -463,6 +463,12 @@ class Branding(Base):
         self.assertIn("<title>Search - The pirAItebay</title>", body)
         self.assertIn('class="theme-pirate"', body)
         self.assertIn('An independent search engine powered by <a href="https://openmodelindex.org/"', body)
+        self.assertIn('<a class="brand" href="/"><img class="wordmark" src="/static/piraitebay-wordmark.svg" alt="The pirAItebay"', body)
+        status, headers, svg = self.get("/static/piraitebay-wordmark.svg")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "image/svg+xml")
+        self.assertIn('<svg xmlns="http://www.w3.org/2000/svg"', svg)
+        self.assertIn('fill="#fff"', svg)
 
     def test_default_brand_is_neutral(self):
         self.brand = None
@@ -470,6 +476,7 @@ class Branding(Base):
         _, _, body = self.get("/")
         self.assertIn("Open Model Index node", body)
         self.assertNotIn("pirAItebay", body)
+        self.assertNotIn("piraitebay-wordmark.svg", body)
         self.assertIn('class="theme-plain"', body)
 
     def test_brand_values_escaped_and_theme_checked(self):
