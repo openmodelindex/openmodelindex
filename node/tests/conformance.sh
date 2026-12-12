@@ -105,25 +105,32 @@ newnode B
 grep -v '"content":"duplicate key"' "$PKG/fixtures/events.jsonl" > "$ROOT/no-dup.jsonl"
 with_timeout 120 "$PREFIX/bin/strfry" --config="$ROOT/homes/B/strfry.conf" upload "$(url B)" < "$ROOT/no-dup.jsonl" > "$ROOT/B-upload.log" 2>&1
 check "raw WebSocket upload admitted exactly the valid fixtures" "$(ids B | sha)" "$(sha < "$VALID")"
-# F3 sync path: a foreign relay without the OMI plugin holds every fixture
+# F3 sync path: a foreign relay without the OMI plugin holds every fixture.
+# nofiles: strfry's default (1000000) exceeds the hard open-files limit in many containers, and
+# on Linux strfry then refuses to start (macOS clamps it instead).
 mkdir -p "$ROOT/foreign/db"
 cat > "$ROOT/foreign/strfry.conf" <<EOF
 db = "$ROOT/foreign/db/"
 relay { bind = "127.0.0.1"
-        port = $(port X) }
+        port = $(port X)
+        nofiles = 4096 }
 events { rejectEventsOlderThanSeconds = 3153600000
          rejectEventsNewerThanSeconds = 999999999 }
 EOF
 "$PREFIX/bin/strfry" --config="$ROOT/foreign/strfry.conf" import --no-verify < "$PKG/fixtures/events.jsonl" > "$ROOT/foreign-import.log" 2>&1
 "$PREFIX/bin/strfry" --config="$ROOT/foreign/strfry.conf" relay > "$ROOT/foreign.log" 2>&1 & FOREIGN_PID=$!
 sleep 1
+FOREIGN_VALID=$(comm -12 <("$PREFIX/bin/strfry" --config="$ROOT/foreign/strfry.conf" scan '{}' 2>/dev/null | python3 -c 'import sys,json
+for l in sys.stdin:
+    l=l.strip()
+    if l.startswith("{"): print(json.loads(l)["id"])' | sort -u) "$VALID" | wc -l | tr -d ' ')
+# strfry's own import may skip a fixture or two that OMI considers valid; require a real set, not an empty one.
+check "foreign relay holds valid fixtures (non-empty comparison set)" "$([ "$FOREIGN_VALID" -gt 0 ] && echo yes || echo no)" yes
+check "foreign relay is running" "$(kill -0 "$FOREIGN_PID" 2>/dev/null && echo yes || echo no)" yes
 newnode C
 omi C sync --peer "$(url X)" > "$ROOT/C-foreign-sync.log" 2>&1
 check "sync from a non-OMI relay admitted only valid fixtures" "$(comm -23 <(ids C) "$VALID" | wc -l | tr -d ' ')" 0
-check "...and every valid fixture the foreign relay holds" "$(comm -12 <(ids C) "$VALID" | wc -l | tr -d ' ')" "$(comm -12 <("$PREFIX/bin/strfry" --config="$ROOT/foreign/strfry.conf" scan '{}' 2>/dev/null | python3 -c 'import sys,json
-for l in sys.stdin:
-    l=l.strip()
-    if l.startswith("{"): print(json.loads(l)["id"])' | sort -u) "$VALID" | wc -l | tr -d ' ')"
+check "...and every valid fixture the foreign relay holds" "$(comm -12 <(ids C) "$VALID" | wc -l | tr -d ' ')" "$FOREIGN_VALID"
 check "sync status reports policy differences, not success" "$(grep -c 'complete-with-policy-differences' "$ROOT/C-foreign-sync.log")" 1
 kill "$FOREIGN_PID"; FOREIGN_PID=""
 for n in A B C F; do omi $n stop >/dev/null; done

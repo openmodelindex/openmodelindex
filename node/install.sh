@@ -55,8 +55,8 @@ python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || fai
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
-# Parallel compile jobs. strfry's larger C++ files need close to 1 GiB each to compile, so the
-# default is the smaller of the CPUs available to us and the memory available divided by 1 GiB.
+# Parallel compile jobs. strfry's larger C++ files need up to about 1.3 GiB each to compile (measured in CI), so the
+# default is the smaller of the CPUs available to us and the memory available divided by 1.5 GiB.
 # Both read the cgroup limits on Linux (containers, systemd slices), not just the host totals.
 default_jobs() {
   cpus="$( (getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2) | tr -d ' ')"
@@ -83,7 +83,7 @@ default_jobs() {
   fi
   j=$cpus
   if [ -n "$mem_kib" ]; then
-    by_mem=$(( mem_kib / 1048576 )); [ "$by_mem" -lt 1 ] && by_mem=1
+    by_mem=$(( mem_kib / 1572864 )); [ "$by_mem" -lt 1 ] && by_mem=1
     [ "$by_mem" -lt "$j" ] && j=$by_mem
   fi
   [ "$j" -lt 1 ] && j=1
