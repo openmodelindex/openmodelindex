@@ -1,0 +1,42 @@
+== 1-2 clean checkout, install, unit tests
+  PASS clean clone of HEAD
+  PASS install.sh from the clean checkout
+  PASS unit tests from the clean checkout
+== 3-5 three nodes, permitted catalog, replication
+  PASS installed omi has serve (omi-web installed)
+  PASS all 27 catalog listings published on A
+  PASS all 45 catalog labels published on A
+  PASS sync rounds report complete
+  PASS A = B
+  PASS B = C
+  PASS C holds every listing and label
+== 6 search through the web interface on C
+  PASS web server on C started and is ours
+  PASS web search on C finds 'detr-resnet-50' (index ready within 30 s)
+  PASS listing page shows a magnet or IPFS locator
+  PASS listing page shows labels as claims
+  PASS snapshot page responds
+== 7 disconnect and reconnect
+  PASS C's sync fails while B is down (exit 2)
+  PASS after reconnect the new listing reached C
+== 8-9 destroy A; bootstrap D from C only
+  PASS A is gone
+  PASS D bootstrap sync exit 0
+  PASS D = C
+== 10 restore E from C's snapshot, then reconcile
+  PASS C export
+  PASS verified offline import into E
+  PASS E = C right after restore
+  PASS E reconciles a post-snapshot listing from D
+== 11 web interface on E without the original node
+  PASS web server on E started and is ours
+  PASS web search on E finds 'detr-resnet-50' (index ready within 30 s)
+  PASS listing page on E
+== 12 no mandatory central infrastructure
+  PASS every configured peer is a local test node
+  hosts mentioned in installed code: https://github.com wss://host wss://peer.example.org 
+  PASS installed code opens network connections only to the local relay or configured peers
+  PASS a new node starts with no peers configured
+== RESULT pass=30 fail=0
+node/tests/integration.sh: line 32: 92404 Terminated: 15          ( exec "$PREFIX/bin/omi" --home "$ROOT/homes/$1" serve --port "$(webport "$1")" ) > "$ROOT/web-$1.log" 2>&1
+node/tests/integration.sh: line 32: 92634 Terminated: 15          ( exec "$PREFIX/bin/omi" --home "$ROOT/homes/$1" serve --port "$(webport "$1")" ) > "$ROOT/web-$1.log" 2>&1
