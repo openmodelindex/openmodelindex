@@ -195,7 +195,51 @@ when the cache has it, so it does not rebuild strfry; `bootstrap.sh` still insta
 `deploy/test-local-topology.sh` also runs locally on macOS or Linux without root (needs caddy;
 nginx optional).
 
-## 7. Raspberry Pi
+## 7. Compose file test (`.github/workflows/compose-test.yml`)
+
+"test compose file (throwaway runners)" builds `node/Dockerfile` on the runner and runs
+`node/tests/ci/compose-test.sh` against `deploy/compose/docker-compose.yml` with `OMI_IMAGE` set to
+the local image and `OMI_PEERS=` (no outside peers). Nothing is pushed or deployed.
+
+Measured, run 49004336261 (commit 1128c44), amd64 and arm64: 15 passed, 0 failed, 1 skipped.
+Checked: the container becomes healthy; NIP-11 and the search page through Caddy on plain HTTP
+(`OMI_DOMAIN` empty); publish inside the container and find it on `/search`; no `Server` header;
+a scheduled snapshot (first one after 5 s through a test-only override) listed on `/snapshot`;
+events and the listing survive `docker compose restart` and `down`/`up`; with `OMI_DOMAIN` set,
+Caddy loads the domain configuration and redirects HTTP to HTTPS.
+
+Skipped: two stacks peering. Plain `ws://` peers on non-loopback hosts are refused by design, so
+the second stack must reach the first over `wss://` through its Caddy with a test CA. The script
+already contains that test (Caddy `tls internal`, the CA handed to the second node through
+`[sync] ca_file`); it runs once the compose file accepts `OMI_TLS=internal` (requested).
+
+## 8. Release workflow (`.github/workflows/release.yml`)
+
+On a pushed tag `v*` it builds the image natively on amd64 and arm64, pushes each by digest to
+`ghcr.io/openmodelindex/omi-node`, merges them into one manifest tagged with the version, the
+major.minor line (for example `0.2`) and the commit, attaches a build provenance attestation,
+and creates a GitHub release with the node tarball, its `.sha256`, `IMAGES.txt` (manifest and
+per-platform digests and whether two builds matched), the compose file with the image pinned by
+digest (`${OMI_IMAGE:-ghcr.io/openmodelindex/omi-node@sha256:...}`), and `SHA256SUMS`.
+
+What has actually run: only `workflow_dispatch` in dry-run mode (builds, verifies, keeps files as
+workflow artifacts, pushes nothing, creates no release). No tag has been pushed, no image has been
+pushed to ghcr.io, the `test-tag` mode has not been used, and the manifest merge, attestation and
+`gh release create` steps have never run.
+
+Reproducibility (each platform built twice, the second time without cache, same
+`SOURCE_DATE_EPOCH` from the commit time, `rewrite-timestamp=true`):
+- run 49003582880: not reproducible; base layer same, the `/opt/omi` layer and the runtime
+  package layer differed (Python bytecode, git metadata, build log, apt and dpkg logs).
+- after removing those from the image (commit 88845c6), run 49004481393: still not reproducible
+  on either platform, but only one file differs: `/opt/omi/bin/strfry`. The apt layer and all
+  other files are identical. Build times 164 to 184 s per build.
+- commit 30601f3 builds strfry with a per-object `-frandom-seed` on Linux (GCC LTO otherwise uses
+  random seeds); its result is recorded below once the run finishes.
+
+RELEASE_REPRO_PLACEHOLDER
+
+## 9. Raspberry Pi
 
 Measured: nothing on real Raspberry Pi hardware. The arm64 results above come from GitHub's
 `ubuntu-24.04-arm` runners (Arm Neoverse cores), which run the same arm64 Debian/Ubuntu userland as

@@ -90,8 +90,10 @@ if grep -q 'OMI_TLS' "$COMPOSE"; then
   check "B healthy" "$(wait_for 120 healthy omib)" yes
   OMI_B="$(dc omib ps -q omi)"
   # B reaches A's Caddy as node-a.test on A's network, and trusts A's internal CA.
-  docker network connect --alias node-a.test "$NET_A" "$CADDY_A" 2>/dev/null || true
   docker network connect "$NET_A" "$OMI_B"
+  IP_A="$(docker inspect --format "{{(index .NetworkSettings.Networks \"$NET_A\").IPAddress}}" "$CADDY_A")"
+  docker exec -u 0 "$OMI_B" sh -c "echo '$IP_A node-a.test' >> /etc/hosts"
+  check "B resolves node-a.test to A's Caddy" "$(docker exec "$OMI_B" python3 -c 'import socket;print(socket.gethostbyname("node-a.test"))')" "$IP_A"
   docker cp "$WORK/a-root.crt" "$OMI_B:/data/node/a-root.crt"
   dc omib exec -T omi sh -c 'sed -i "s|^ca_file =.*|ca_file = a-root.crt|" /data/node/omi.conf && grep -q "^ca_file = a-root.crt" /data/node/omi.conf && omi peer add wss://node-a.test' >/dev/null 2>&1
   dc omib exec -T omi omi sync > "$WORK/b-sync.log" 2>&1; RC=$?
