@@ -1,0 +1,32 @@
+{
+ "cardData": {
+  "license": "other"
+ },
+ "gated": false,
+ "id": "acme/beta-7b",
+ "sha": "de2d34860f439844ab8362c74ad65a73e23450f3",
+ "siblings": [
+  {
+   "blobId": "d29a9af4421c3fc69c94f820f6d6d120b508801f",
+   "rfilename": "config.json",
+   "size": 127
+  },
+  {
+   "blobId": "584da13c6be26623371ef00d7d431ed459ed5a30",
+   "lfs": {
+    "sha256": "265fb6768d23adfcbec322806b7d7878b6f50b80fc7317b31e31720fb9c0f05f",
+    "size": 2000007
+   },
+   "rfilename": "model.safetensors",
+   "size": 2000007
+  },
+  {
+   "blobId": "770fcb79b8837458219c5cc0cecb954f8e4eec21",
+   "rfilename": "LICENSE",
+   "size": 1107
+  }
+ ],
+ "tags": [
+  "license:other"
+ ]
+}

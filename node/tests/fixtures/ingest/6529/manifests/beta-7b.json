@@ -1,0 +1,51 @@
+{
+ "files": [
+  {
+   "bytes": 127,
+   "gitSha1": "d29a9af4421c3fc69c94f820f6d6d120b508801f",
+   "path": "config.json",
+   "sha256": "5fe1c5635581649c18b01464e9627e9791234a24d977d6d9834f409251e8aa3f",
+   "source": {
+    "path": "config.json",
+    "repo": "acme/beta-7b",
+    "revision": "de2d34860f439844ab8362c74ad65a73e23450f3"
+   }
+  },
+  {
+   "bytes": 2000007,
+   "gitSha1": "584da13c6be26623371ef00d7d431ed459ed5a30",
+   "path": "model.safetensors",
+   "role": "weights",
+   "sha256": "265fb6768d23adfcbec322806b7d7878b6f50b80fc7317b31e31720fb9c0f05f",
+   "source": {
+    "path": "model.safetensors",
+    "repo": "acme/beta-7b",
+    "revision": "de2d34860f439844ab8362c74ad65a73e23450f3"
+   }
+  },
+  {
+   "bytes": 1107,
+   "gitSha1": "770fcb79b8837458219c5cc0cecb954f8e4eec21",
+   "path": "LICENSE",
+   "role": "license",
+   "sha256": "ad6fe4d1b79d6400946f280a0d1a45b1703415b6368386bad7eca8f8b46fbd6c",
+   "source": {
+    "path": "LICENSE",
+    "repo": "acme/beta-7b",
+    "revision": "de2d34860f439844ab8362c74ad65a73e23450f3"
+   }
+  }
+ ],
+ "format": "safetensors",
+ "license": {
+  "class": "conditional",
+  "conditions": {
+   "summary": "acceptable use policy applies; large services need a separate license"
+  },
+  "name": "Acme Community License",
+  "spdx": "LicenseRef-acme-community"
+ },
+ "name": "Beta 7B",
+ "publisher": "acme",
+ "schema": "6529.ai.manifest.v2"
+}

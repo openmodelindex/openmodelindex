@@ -1,0 +1,47 @@
+{
+ "files": [
+  {
+   "bytes": 128,
+   "gitSha1": "7748e7eeaded12a4ba6731775e76f4f7aff74e0d",
+   "path": "config.json",
+   "sha256": "061d20f02dad2199e21f1821c435d917b2738425f3e811151faa6f08dbdbbfea",
+   "source": {
+    "path": "config.json",
+    "repo": "acme/gamma-2b",
+    "revision": "8e68ed617f275327a74933c843828053f8e1fa36"
+   }
+  },
+  {
+   "bytes": 2000008,
+   "gitSha1": "80d27d1adb64f23fd517f403dff1f2615d5caf1d",
+   "path": "model.safetensors",
+   "role": "weights",
+   "sha256": "475b38587a42525f471e9c0df5ca2b645be960f1d569e1685481d97955acf2b0",
+   "source": {
+    "path": "model.safetensors",
+    "repo": "acme/gamma-2b",
+    "revision": "8e68ed617f275327a74933c843828053f8e1fa36"
+   }
+  },
+  {
+   "bytes": 1108,
+   "gitSha1": "c7c84cc10a0f59d941b90a82efa3aefcd382e5f1",
+   "path": "LICENSE",
+   "role": "license",
+   "sha256": "608a3a60aaa59dd09600b56af7775ee4939dbaf2ba8a5637eac5dc3a9407a195",
+   "source": {
+    "path": "LICENSE",
+    "repo": "acme/gamma-2b",
+    "revision": "8e68ed617f275327a74933c843828053f8e1fa36"
+   }
+  }
+ ],
+ "format": "safetensors",
+ "license": {
+  "class": "permissive",
+  "spdx": "MIT"
+ },
+ "name": "Gamma 2B",
+ "publisher": "acme",
+ "schema": "6529.ai.manifest.v2"
+}

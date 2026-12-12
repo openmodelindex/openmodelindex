@@ -1,0 +1,32 @@
+{
+ "cardData": {
+  "license": "mit"
+ },
+ "gated": false,
+ "id": "acme/gamma-2b",
+ "sha": "8e68ed617f275327a74933c843828053f8e1fa36",
+ "siblings": [
+  {
+   "blobId": "7748e7eeaded12a4ba6731775e76f4f7aff74e0d",
+   "rfilename": "config.json",
+   "size": 128
+  },
+  {
+   "blobId": "80d27d1adb64f23fd517f403dff1f2615d5caf1d",
+   "lfs": {
+    "sha256": "475b38587a42525f471e9c0df5ca2b645be960f1d569e1685481d97955acf2b0",
+    "size": 2000008
+   },
+   "rfilename": "model.safetensors",
+   "size": 2000008
+  },
+  {
+   "blobId": "c7c84cc10a0f59d941b90a82efa3aefcd382e5f1",
+   "rfilename": "LICENSE",
+   "size": 1108
+  }
+ ],
+ "tags": [
+  "license:mit"
+ ]
+}

@@ -1,0 +1,1447 @@
+"""omi ingest: opt-in scheduled catalog import for an OMI node (Python 3.8+ standard library only).
+
+    omi ingest run [--mode review|publish] [--source S ...] [--auto-publish S ...] [--offline] [--json]
+    omi ingest status [--json]
+    omi ingest review [--json] [--limit N] [--reason R]
+    omi ingest approve KEY... [--publish-now]
+    omi ingest reject KEY... [--note TEXT]
+
+One run goes through separate stages:
+
+1. discover: fetch the mutable source pointers fresh (the 6529-ai `commits/main` answer from the
+   GitHub API, the OpenFace catalog with a conditional GET). Files at a full commit or revision
+   are immutable and served from the bounded cache once fetched.
+2. convert and validate: the archive importers in node/importers (gather, build_listing,
+   omi_validate). Hugging Face data is fetched only for entries that are new or changed.
+3. classify: unchanged, new-eligible, review (with reasons), rejected (with reasons), denied
+   (operator rejected, withdrawn, removed or superseded on this node) or deferred (a network
+   failure or the request budget stopped the check; tried again next run).
+4. stage: the batch (listing templates, label templates and the claims they come from) is written
+   to ingest/staged/<run-id>/batch.json before anything is signed.
+5. publish (publish mode only): signed with the node's author key through the code `omi publish`
+   uses, published to the local relay, then read back. A failed batch stays staged and the next
+   run publishes only what the relay does not hold yet. Event ids are deterministic, so a retry
+   can never create a second copy.
+6. summarize: ingest/runs/<run-id>.json and one line in ingest/ingest.log.
+
+Settings come from the environment (CLI flags override): OMI_INGEST (off | review | publish),
+OMI_INGEST_SOURCES (default "6529 openface"), OMI_INGEST_AUTO_PUBLISH (default empty).
+OpenFace never auto-publishes: its catalog data has no explicit reuse license
+(catalog/LICENSING.md). Exit status: 0 success, 2 failure, 3 another run holds the lock.
+
+Deduplication reads the signed events on the local relay (strfry scan), keyed by import key,
+by content identity and by locator; no "emitted" file decides what is new. Nothing here
+prints, logs or stores key material, and nothing is exposed on the public web pages.
+"""
+
+import argparse
+import configparser
+import contextlib
+import errno
+import fcntl
+import hashlib
+import importlib
+import json
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import omi_cli as CLI  # noqa: E402
+import omi_validate as V  # noqa: E402
+
+LIB = os.path.dirname(os.path.realpath(__file__))
+EXIT_OK, EXIT_FAIL, EXIT_LOCKED = 0, 2, 3
+MODES = ("off", "review", "publish")
+# Source registry. module: the importer module in node/importers; pointer: how the mutable source
+# pointer is read ("commit": module.latest_commit(fetcher) -> (sha, time); "document":
+# module.fetch_fresh(fetcher) -> (body, meta, changed)); auto_publish: whether this source may ever
+# auto-publish (False is enforced in code, whatever OMI_INGEST_AUTO_PUBLISH says). Records come from
+# omi_import_archive.gather(), which must know the source name. Adding a source is one entry here.
+SOURCE_SPECS = {
+    "6529": {"module": "source_6529", "pointer": "commit", "auto_publish": True, "why": None},
+    "openface": {"module": "source_openface", "pointer": "document", "auto_publish": False,
+                 "why": "OpenFace is review-only: its catalog data has no explicit reuse license "
+                        "(catalog/LICENSING.md)"},
+    "pirateface": {"module": "source_pirateface", "pointer": "document", "auto_publish": False,
+                   "why": "Pirate Face is review-only: its metadata reuse terms are not clarified and some "
+                          "packages need an account and license acceptance (issue #3)"},
+}
+SOURCES = tuple(SOURCE_SPECS)
+DEFAULT_SOURCES = ("6529", "openface")
+NO_AUTO_PUBLISH = {k: v["why"] for k, v in SOURCE_SPECS.items() if not v["auto_publish"]}
+RETRY_CODES = (429, 500, 502, 503, 504)
+# Review reasons an operator approval cannot override: publishing would list one package twice.
+NOT_APPROVABLE = {"locator-listed", "duplicate-in-run", "same-files-listed"}
+LOCK_MESSAGE = "another ingest run is in progress"
+LICENSE_FILE_URL = re.compile(r"^https://huggingface\.co/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/(?:blob|resolve)/"
+                              r"[0-9a-f]{40}/(?:[^?#]*/)?(?:license|licence|copying|notice)[^/?#]*$", re.I)
+MAX_LISTED = 200          # rejected items, errors and published ids kept in one run summary
+MAX_PUBLISHED_STATE = 50000
+MAX_DECISIONS = 20000
+
+
+class IngestError(Exception):
+    """A run failure with a message for the operator."""
+
+
+class SourceError(IngestError):
+    """One source could not be read this run (network, budget or malformed source documents)."""
+
+
+class PublishRefused(IngestError):
+    """Publishing is not possible now (policy, relay down); staged batches are kept."""
+
+
+class Locked(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- importers
+
+_IMP = {}
+
+
+def importers_dir():
+    """Directory holding node/importers: $OMI_IMPORTERS_DIR, the repository layout, or the installed one."""
+    cands = []
+    if os.environ.get("OMI_IMPORTERS_DIR"):
+        cands.append(os.environ["OMI_IMPORTERS_DIR"])
+    cands += [os.path.join(LIB, "..", "importers"),                     # repository: node/lib -> node/importers
+              os.path.join(LIB, "..", "..", "share", "omi", "importers"),  # install.sh: <prefix>/lib/omi
+              "/opt/omi/share/omi/importers"]                          # container image
+    for d in cands:
+        if os.path.isfile(os.path.join(d, "omi_import_archive.py")):
+            return os.path.abspath(d)
+    raise IngestError("cannot find the archive importers (omi_import_archive.py); set OMI_IMPORTERS_DIR")
+
+
+def imp():
+    """The importer modules, loaded on first use: C (importer_common), IA, K (6529), OF (OpenFace), HF."""
+    if not _IMP:
+        d = importers_dir()
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import importer_common
+        import omi_import_archive
+        import source_6529
+        import source_hf
+        import source_openface
+        _IMP.update(C=importer_common, IA=omi_import_archive, K=source_6529, OF=source_openface, HF=source_hf)
+    return _IMP
+
+
+def _identity_fallback(tmpl):
+    """Same definition as importer_common.content_identity, for importers that predate it."""
+    C = imp()["C"]
+    tags = [t for t in tmpl.get("tags", []) if isinstance(t, list) and t and isinstance(t[0], str)]
+    impf = next(([str(x) for x in t[1:3]] for t in tags if t[0] == "imported_from" and len(t) >= 3), None)
+    files = sorted(([str(t[1]), str(t[2]), str(t[3]) if len(t) > 3 else ""]
+                    for t in tags if t[0] == "file" and len(t) >= 3),
+                   key=lambda f: (f[0].encode("utf-8"), f[1], f[2]))
+    digests = {f[2] for f in files if f[2]}
+    locs = set()
+    for t in tags:
+        if t[0] == "x" and len(t) > 1:
+            locs.add("btih:" + str(t[1]).lower())
+        elif t[0] == "i" and len(t) > 1 and str(t[1]).startswith(("btih:", "btmh:", "ipfs:", "sha256:")):
+            v = str(t[1])
+            if v.startswith("sha256:") and v[len("sha256:"):] in digests:
+                continue
+            locs.add(v)
+    lic = next((str(t[1]) for t in tags if t[0] == "license" and len(t) > 1), "")
+    doc = {"v": 1, "kind": tmpl.get("kind"), "imported_from": impf, "files": files,
+           "locators": sorted(locs), "license": lic}
+    return C.sha256_hex(C.canonical_json(doc))
+
+
+def content_identity(tmpl):
+    f = getattr(imp()["C"], "content_identity", None)
+    return f(tmpl) if f else _identity_fallback(tmpl)
+
+
+def import_key(ev):
+    for t in V._tags(ev):
+        if t[0] == "imported_from" and len(t) >= 3:
+            return t[2]
+    return None
+
+
+def event_id(pubkey, tmpl):
+    """NIP-01 event id: known before signing, so staged batches and retries are deterministic."""
+    s = json.dumps([0, pubkey, tmpl["created_at"], tmpl["kind"], tmpl["tags"], tmpl["content"]],
+                   separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def short_id(key):
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+
+
+def locator_keys(ev):
+    """Package locators in one normalized form across sources: btih:<v1>, btmh:<v2>, ipfs:<cid>.
+    A torrent listed by two archives (one giving v1 only, one v1+v2) shares its btih key."""
+    out = set()
+    for t in V._tags(ev):
+        if t[0] == "x" and len(t) > 1 and V.HEX40.match(t[1].lower()):
+            out.add("btih:" + t[1].lower())
+        elif t[0] == "i" and len(t) > 1 and t[1].startswith(("btih:", "btmh:", "ipfs:")):
+            out.add(t[1].lower() if not t[1].startswith("ipfs:") else t[1])
+    return out
+
+
+def fileset_hash(ev):
+    ft = V.file_tuples(ev)
+    if not ft:
+        return None
+    return hashlib.sha256(json.dumps(sorted(ft), separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------- files
+
+def _mkdir(d):
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.chmod(d, 0o700)
+
+
+def write_atomic(path, data, mode=0o600):
+    """tmp file + fsync + os.replace (+ directory fsync); files 0600, directories 0700."""
+    d = os.path.dirname(path)
+    _mkdir(d)
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    tmp = "%s.tmp.%d" % (path, os.getpid())
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
+    with contextlib.suppress(OSError):
+        dfd = os.open(d, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+
+
+def write_json(path, obj):
+    write_atomic(path, json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            v = json.load(fh)
+        return v if isinstance(v, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+class Paths:
+    def __init__(self, node):
+        self.root = node.p("ingest")
+        self.lock = os.path.join(self.root, "lock")
+        self.cache = os.path.join(self.root, "cache")
+        self.state = os.path.join(self.root, "state.json")
+        self.queue = os.path.join(self.root, "queue.json")
+        self.staged = os.path.join(self.root, "staged")
+        self.runs = os.path.join(self.root, "runs")
+        self.log = os.path.join(self.root, "ingest.log")
+
+    def ensure(self):
+        for d in (self.root, self.cache, self.staged, self.runs):
+            _mkdir(d)
+
+
+@contextlib.contextmanager
+def run_lock(path):
+    """Exclusive flock. A lock file left by a dead process is not held, so it never blocks a run."""
+    _mkdir(os.path.dirname(path))
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as e:
+            if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+                raise
+            raise Locked()
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, str(os.getpid()).encode(), 0)
+        yield
+    finally:
+        os.close(fd)
+
+
+# ---------------------------------------------------------------- settings
+
+def _words(v):
+    return [w for w in (v or "").replace(",", " ").split() if w]
+
+
+class Settings:
+    def __init__(self, mode="off", sources=DEFAULT_SOURCES, auto_publish=(), offline=False, max_requests=600,
+                 timeout=30, retries=3, min_interval=1.0, cache_max_bytes=256 << 20, keep_runs=100,
+                 log_max_bytes=1 << 20, queue_max=5000):
+        if mode not in MODES:
+            raise IngestError("OMI_INGEST must be off, review or publish (got %r)" % mode)
+        for s in list(sources) + list(auto_publish):
+            if s not in SOURCES:
+                raise IngestError("unknown source %r (known: %s)" % (s, " ".join(SOURCES)))
+        self.mode = mode
+        self.sources = list(dict.fromkeys(sources))
+        self.auto_publish = list(dict.fromkeys(auto_publish))
+        self.offline = offline
+        self.max_requests = max_requests
+        self.timeout = timeout
+        self.retries = retries
+        self.min_interval = min_interval
+        self.cache_max_bytes = cache_max_bytes
+        self.keep_runs = keep_runs
+        self.log_max_bytes = log_max_bytes
+        self.queue_max = queue_max
+
+    @classmethod
+    def from_env(cls, env=None, **over):
+        env = os.environ if env is None else env
+
+        def num(name, default, cast=int):
+            v = env.get(name, "").strip()
+            if not v:
+                return default
+            try:
+                x = cast(v)
+            except ValueError:
+                raise IngestError("%s must be a number (got %r)" % (name, v))
+            if x < 0:
+                raise IngestError("%s must not be negative" % name)
+            return x
+
+        kw = dict(mode=(env.get("OMI_INGEST") or "off").strip().lower(),
+                  sources=_words(env.get("OMI_INGEST_SOURCES")) or list(DEFAULT_SOURCES),
+                  auto_publish=_words(env.get("OMI_INGEST_AUTO_PUBLISH")),
+                  max_requests=num("OMI_INGEST_MAX_REQUESTS", 600),
+                  timeout=num("OMI_INGEST_TIMEOUT", 30),
+                  cache_max_bytes=num("OMI_INGEST_CACHE_MB", 256) << 20,
+                  keep_runs=max(1, num("OMI_INGEST_KEEP_RUNS", 100)),
+                  queue_max=max(1, num("OMI_INGEST_QUEUE_MAX", 5000)))
+        kw.update({k: v for k, v in over.items() if v is not None})
+        return cls(**kw)
+
+    def effective_auto(self):
+        """(sources allowed to auto-publish, warnings)."""
+        allowed, warnings = [], []
+        for s in self.auto_publish:
+            if s in NO_AUTO_PUBLISH:
+                warnings.append("%s listed in OMI_INGEST_AUTO_PUBLISH, refused: %s" % (s, NO_AUTO_PUBLISH[s]))
+            elif s not in self.sources:
+                warnings.append("%s listed in OMI_INGEST_AUTO_PUBLISH but not in OMI_INGEST_SOURCES" % s)
+            else:
+                allowed.append(s)
+        return allowed, warnings
+
+    def describe(self):
+        allowed, warnings = self.effective_auto()
+        return {"mode": self.mode, "sources": self.sources, "auto_publish": allowed,
+                "auto_publish_requested": self.auto_publish, "warnings": warnings, "offline": self.offline,
+                "max_requests": self.max_requests, "timeout": self.timeout,
+                "cache_max_bytes": self.cache_max_bytes, "keep_runs": self.keep_runs, "queue_max": self.queue_max}
+
+
+# ---------------------------------------------------------------- fetching
+
+def make_fetcher(cache_dir, offline=False, max_requests=600, timeout=30, retries=3, min_interval=1.0, opener=None):
+    """importer_common.Fetcher (same cache layout, conditional GETs for mutable pointers, request
+    budget, retries with backoff on 429/5xx) plus what scheduled runs need: a count of network
+    failures and budget refusals, so affected items are deferred instead of queued or rejected, and
+    least-recently-used marks for pruning. opener: an urlopen replacement (tests)."""
+    C = imp()["C"]
+
+    class IngestFetcher(C.Fetcher):
+        def __init__(self):
+            C.Fetcher.__init__(self, cache_dir, min_interval=min_interval, offline=offline, timeout=timeout,
+                               retries=retries, max_requests=max_requests, opener=opener)
+            self.failures = 0
+            self.budget_hit = False
+            self.errors = []
+
+        def _request(self, url, limit, headers=None):
+            try:
+                return C.Fetcher._request(self, url, limit, headers)
+            except C.ImportError_ as e:
+                msg = str(e)
+                m = re.match(r"HTTP (\d+) ", msg)
+                if "budget" in msg:
+                    self.budget_hit = True
+                    self.failures += 1
+                elif (m and int(m.group(1)) not in RETRY_CODES) or msg.startswith("response"):
+                    pass  # a definitive answer about this URL, not a network failure
+                else:
+                    self.failures += 1
+                if len(self.errors) < 20:
+                    self.errors.append(msg[:300])
+                raise
+
+        def get(self, url, max_bytes=None):
+            _, body, _ = self._paths(url)
+            with contextlib.suppress(OSError):
+                os.utime(body, None)  # recently used: kept longest when the cache is pruned
+            return C.Fetcher.get(self, url, max_bytes)
+
+    return IngestFetcher()
+
+
+def prune_cache(cache_dir, max_bytes):
+    """Delete least recently used cache entries until the cache is at most max_bytes. Returns removed count."""
+    entries, total = [], 0
+    for root, _, files in os.walk(cache_dir):
+        for f in files:
+            p = os.path.join(root, f)
+            if f.endswith(".body"):
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                meta = p[:-5] + ".meta"
+                size = st.st_size + (os.path.getsize(meta) if os.path.exists(meta) else 0)
+                entries.append((st.st_mtime, p, meta, size))
+                total += size
+            elif ".tmp." in f:
+                with contextlib.suppress(OSError):
+                    os.remove(p)
+    removed = 0
+    for _, body, meta, size in sorted(entries):
+        if total <= max_bytes:
+            break
+        for p in (body, meta):
+            with contextlib.suppress(OSError):
+                os.remove(p)
+        total -= size
+        removed += 1
+    return removed
+
+
+# ---------------------------------------------------------------- the local relay
+
+class LocalRelay:
+    """The node's own relay: read through strfry scan, write through `omi publish`'s publish_local."""
+
+    def __init__(self, node):
+        self.node = node
+
+    def events(self):
+        return CLI.scan(self.node, {"kinds": sorted(V.KINDS)})
+
+    def present(self, ids):
+        ids = sorted(set(ids))
+        out = set()
+        for i in range(0, len(ids), 500):
+            for ev in CLI.scan(self.node, {"ids": ids[i:i + 500]}):
+                out.add(ev["id"])
+        return out
+
+    def ready(self):
+        return self.node.pid() is not None
+
+    def publish(self, ev):
+        return CLI.publish_local(self.node, ev)
+
+
+class Signer:
+    """Signs with the node's author key through omi_cli.sign_template (the `omi publish` path).
+    The key is read from keys/author.key only when signing and is never printed or stored here."""
+
+    def __init__(self, node):
+        self.node = node
+
+    def pubkey(self):
+        if not os.path.exists(CLI.key_path(self.node)) and not os.path.exists(self.node.p("keys", "author.pub")):
+            return None
+        return CLI.author_pubkey(self.node)
+
+    def sign(self, tmpl):
+        return CLI.sign_template(tmpl, CLI.read_key(self.node))
+
+
+def read_policy(node):
+    cp = configparser.ConfigParser()
+    with contextlib.suppress(configparser.Error):
+        cp.read(node.p("policy.conf"))
+    sec = cp["policy"] if cp.has_section("policy") else {}
+    allow = set(sec.get("allow_authors", "").lower().split())
+    block = set(sec.get("block_authors", "").lower().split())
+    deny_path = os.path.join(node.home, sec.get("deny_ids_file", "deny-ids.txt") or "deny-ids.txt")
+    deny = set()
+    try:
+        with open(deny_path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.split("#", 1)[0].strip().lower()
+                if V.HEX64.match(line):
+                    deny.add(line)
+    except OSError:
+        pass
+    return allow, block, deny
+
+
+def policy_refusal(node, pubkey):
+    allow, block, _ = read_policy(node)
+    if pubkey in block:
+        return "this node's key is in block_authors (policy.conf); nothing was published, the batch stays staged"
+    if allow and pubkey not in allow:
+        return ("this node's key is not in allow_authors (policy.conf); nothing was published, the batch stays "
+                "staged. Add the node's author pubkey (`omi key show`) to allow_authors to let ingest publish")
+    return None
+
+
+class RelayIndex:
+    """What the local relay holds, reduced to what classification needs (not whole events)."""
+
+    def __init__(self, events, deny_ids=(), published_state=None):
+        self.listings = {}        # id -> {pubkey, created_at, key, identity, fileset}
+        self.by_key, self.by_identity, self.by_locator, self.by_fileset = {}, {}, {}, {}
+        self.labels = set()       # (author, target, claim, method, locator)
+        self.ids = set()
+        withdrawals, supers = [], []
+        for ev in events:
+            if not isinstance(ev, dict) or not V.HEX64.match(str(ev.get("id", ""))):
+                continue
+            self.ids.add(ev["id"])
+            if ev.get("kind") == V.KIND_LABEL:
+                claim = V.tag_value(ev, "l")
+                for t in V._tags(ev):
+                    if t[0] == "e" and len(t) > 1:
+                        self.labels.add((ev.get("pubkey"), t[1], claim, V.tag_value(ev, "method"),
+                                         V.tag_value(ev, "locator")))
+                        if claim == "withdrawn" and V.tag_value(ev, "result") == "confirmed":
+                            withdrawals.append((ev.get("pubkey"), t[1]))
+                continue
+            if ev.get("kind") not in (V.KIND_TORRENT, V.KIND_LISTING):
+                continue
+            for t in V._tags(ev):
+                if t[0] == "e" and len(t) >= 4 and t[3] == "supersedes":
+                    supers.append((ev.get("pubkey"), t[1]))
+            key = import_key(ev)
+            ident = content_identity(ev)
+            info = {"id": ev["id"], "pubkey": ev.get("pubkey"), "created_at": ev.get("created_at", 0), "key": key,
+                    "identity": ident, "fileset": fileset_hash(ev), "locators": sorted(locator_keys(ev))}
+            self.listings[ev["id"]] = info
+            if key:
+                self.by_key.setdefault(key, []).append(ev["id"])
+            self.by_identity.setdefault(ident, []).append(ev["id"])
+            for loc in info["locators"]:
+                self.by_locator.setdefault(loc, set()).add(ev["id"])
+            if info["fileset"]:
+                self.by_fileset.setdefault(info["fileset"], set()).add(ev["id"])
+        # SCHEMA.md section 5: withdrawals and supersessions count only from the listing's own author.
+        self.withdrawn = {t for pk, t in withdrawals if self.listings.get(t, {}).get("pubkey") == pk}
+        self.superseded = {t for pk, t in supers if self.listings.get(t, {}).get("pubkey") == pk}
+        self.deny_ids = set(deny_ids)
+        # Keys and identities this node must never publish again: withdrawn listings, and listings
+        # ingest published that the operator later removed (`omi remove` puts the id in deny-ids).
+        self.denied_keys, self.denied_identities = {}, {}
+        for i in self.withdrawn:
+            info = self.listings[i]
+            if info["key"]:
+                self.denied_keys[info["key"]] = "withdrawn on this node (%s)" % i[:16]
+            self.denied_identities[info["identity"]] = "withdrawn on this node (%s)" % i[:16]
+        for i, p in (published_state or {}).items():
+            if i in self.deny_ids:
+                if p.get("key"):
+                    self.denied_keys[p["key"]] = "removed by this node's operator (%s)" % i[:16]
+                if p.get("identity"):
+                    self.denied_identities[p["identity"]] = "removed by this node's operator (%s)" % i[:16]
+
+    def blocked_ids(self):
+        return self.deny_ids | self.withdrawn | self.superseded
+
+    def current(self, ids):
+        return [self.listings[i] for i in ids if i not in self.withdrawn and i not in self.superseded]
+
+    def current_for_key(self, key):
+        return sorted(self.current(self.by_key.get(key, [])), key=lambda x: (-x["created_at"], x["id"]))
+
+
+# ---------------------------------------------------------------- classification helpers
+
+def reason_code(text):
+    t = text.lower()
+    if "converted" in t:
+        return "conversion"
+    if "gated" in t:
+        return "gated"
+    if "upstream" in t or "hugging face" in t:
+        return "upstream-check"
+    if "license" in t:
+        return "license"
+    return "importer-review"
+
+
+def _r(code, text):
+    return {"code": code, "text": text}
+
+
+def labels_for(target_id, listing_created, claims, have_labels, pubkey):
+    """Label templates for a new listing: the logic of `omi_import_archive.py labels`.
+    locator_availability and redistribution_permission are never reported as confirmed."""
+    C = imp()["C"]
+    out = []
+    for c in sorted(claims, key=lambda c: (c.get("claim", ""), c.get("method", ""))):
+        claim = c.get("claim")
+        if claim in ("package_equivalence", "publisher_confirmation") or not claim:
+            continue
+        result = c.get("result") or "unknown"
+        if claim in ("locator_availability", "redistribution_permission"):
+            result = "unknown"
+        if (pubkey, target_id, claim, c.get("method"), c.get("locator")) in have_labels:
+            continue
+        obs = int(c.get("observed_at") or listing_created)
+        t = C.label_template(target_id, claim, result, c.get("method", ""), obs, c.get("content", ""),
+                             c.get("locator"), [list(e) for e in c.get("evidence", []) if e],
+                             created_at=max(obs, listing_created))
+        if V.validate_event(t, template=True):
+            continue
+        out.append(t)
+    return out
+
+
+class Item:
+    def __init__(self, source, key, cls, reasons=(), rec=None, tmpl=None, info=None, identity=None, prev=None,
+                 rejected_reason=None):
+        self.source, self.key, self.cls = source, key, cls
+        self.reasons = list(reasons)
+        self.rec, self.tmpl, self.info, self.identity, self.prev = rec, tmpl, info, identity, prev
+        self.rejected_reason = rejected_reason
+
+
+# ---------------------------------------------------------------- the engine
+
+class Ingest:
+    def __init__(self, node, settings, fetcher=None, relay=None, signer=None):
+        self.node = node
+        self.s = settings
+        self.paths = Paths(node)
+        self.fetcher = fetcher
+        self.relay = relay or LocalRelay(node)
+        self.signer = signer or Signer(node)
+
+    # ------------------------------------------------ public entry points
+
+    def run(self, only_approved=False):
+        """One run. Returns (exit code, summary or None when locked)."""
+        try:
+            with run_lock(self.paths.lock):
+                return self._locked_run(only_approved)
+        except Locked:
+            return EXIT_LOCKED, None
+
+    def _locked_run(self, only_approved):
+        self.paths.ensure()
+        started = time.time()
+        run_id = "%s.%06dZ-%d" % (time.strftime("%Y%m%dT%H%M%S", time.gmtime(started)),
+                                  int((started % 1) * 1e6), os.getpid())
+        allowed, warnings = self.s.effective_auto()
+        self.summary = sm = {
+            "run_id": run_id, "started": int(started), "mode": self.s.mode, "sources": self.s.sources,
+            "auto_publish": [] if only_approved else allowed, "offline": self.s.offline, "ok": False,
+            "counts": {k: 0 for k in ("unchanged", "new-eligible", "review", "rejected", "denied", "deferred",
+                                      "approved", "staged", "published_listings", "published_labels")},
+            "reasons": {}, "rejected": [], "errors": [], "warnings": list(warnings), "source_status": {},
+            "published": [], "staged_batches": 0}
+        if self.fetcher is None:
+            self.fetcher = make_fetcher(self.paths.cache, offline=self.s.offline, max_requests=self.s.max_requests,
+                                        timeout=self.s.timeout, retries=self.s.retries,
+                                        min_interval=self.s.min_interval)
+        code = EXIT_FAIL
+        try:
+            code = self._pipeline(only_approved)
+        except IngestError as e:
+            sm["errors"].append(str(e))
+        except CLI.OmiError as e:
+            sm["errors"].append(str(e))
+        except Exception as e:  # never leave a run without a summary
+            sm["errors"].append("internal error: %s: %s" % (type(e).__name__, e))
+        finally:
+            f = self.fetcher
+            sm["fetch"] = {"requests": f.requests, "cache_hits": f.cache_hits,
+                           "not_modified": getattr(f, "not_modified", 0), "failures": getattr(f, "failures", 0),
+                           "budget_reached": getattr(f, "budget_hit", False), "errors": getattr(f, "errors", [])[:20]}
+            if sm["errors"]:
+                code = EXIT_FAIL
+            sm["ok"] = code == EXIT_OK
+            sm["finished"] = int(time.time())
+            sm["duration_s"] = round(time.time() - started, 3)
+            sm["queue"] = queue_stats(load_json(self.paths.queue, {}))
+            sm["staged_batches"] = len(self._batches())
+            self._finish(sm)
+        return code, sm
+
+    # ------------------------------------------------ pipeline
+
+    def _pipeline(self, only_approved):
+        sm = self.summary
+        self.node.require()
+        if self.s.mode == "off":
+            sm["warnings"].append("ingest is off (OMI_INGEST=off); nothing was fetched")
+            return EXIT_OK
+        self.state = load_json(self.paths.state, {})
+        self.state.setdefault("version", 1)
+        for k in ("sources", "published", "decisions"):
+            if not isinstance(self.state.get(k), dict):
+                self.state[k] = {}
+        self.queue = load_json(self.paths.queue, {})
+        self.queue.setdefault("version", 1)
+        if not isinstance(self.queue.get("items"), dict):
+            self.queue["items"] = {}
+        publish = self.s.mode == "publish"
+        self.pubkey = self.signer.pubkey()
+        if publish and not self.pubkey:
+            raise IngestError("publish mode needs an author key; run `omi key new` or use review mode")
+        refusal = None
+        if publish:
+            refusal = policy_refusal(self.node, self.pubkey)
+            if refusal is None and not self.relay.ready():
+                refusal = "relay not running; nothing was published, the batch stays staged (`omi start`)"
+        self._read_index()
+        self._run_identities = {}
+        self._run_locs = {}
+
+        # Earlier batches first: publish what the relay does not hold yet.
+        if publish and refusal is None and self._batches():
+            self._publish_staged()
+            self._read_index()
+
+        items = []
+        self._staged = self._staged_keys()
+        for src in self.s.sources:
+            st = sm["source_status"][src] = {"error": None}
+            try:
+                got, pointer = self._process_source(src)
+            except SourceError as e:
+                st["error"] = str(e)
+                sm["errors"].append("%s: %s" % (src, e))
+                continue
+            items += got
+            st.update(pointer)
+            st["records"] = len(got)
+            self._update_queue(src, got)
+            self.state["sources"][src] = dict(pointer["state"], checked_at=int(time.time()))
+            st.pop("state", None)
+
+        to_stage = []
+        allowed = set(sm["auto_publish"])
+        for it in items:
+            if it.cls in ("new-eligible", "approved") and it.key in self._staged:
+                it.cls = "staged"
+            if not publish:
+                continue
+            if it.cls == "approved" or (it.cls == "new-eligible" and it.source in allowed and not only_approved):
+                to_stage.append(it)
+        for it in items:
+            sm["counts"][it.cls] = sm["counts"].get(it.cls, 0) + 1
+            for r in it.reasons:
+                sm["reasons"][r["code"]] = sm["reasons"].get(r["code"], 0) + 1
+            if it.cls == "rejected" and len(sm["rejected"]) < MAX_LISTED:
+                sm["rejected"].append({"source": it.source, "id": it.key, "reason": it.rejected_reason})
+        if to_stage:
+            self._stage(to_stage)
+            for it in to_stage:
+                self.queue["items"].pop(it.key, None)
+                sm["counts"]["staged"] += 1
+        self._save_state()
+        if publish:
+            if refusal:
+                if self._batches():
+                    raise PublishRefused(refusal)
+                sm["warnings"].append(refusal)
+            elif self._batches():
+                self._publish_staged()
+                self._save_state()
+        return EXIT_OK if not sm["errors"] else EXIT_FAIL
+
+    def _read_index(self):
+        _, _, deny = read_policy(self.node)
+        try:
+            self.index = RelayIndex(self.relay.events(), deny, self.state.get("published"))
+        except CLI.OmiError as e:
+            raise IngestError("cannot read the local relay's events: %s" % e)
+
+    # ------------------------------------------------ discover + convert + classify
+
+    def _process_source(self, src):
+        I = imp()
+        f = self.fetcher
+        E = I["C"].ImportError_
+        prev = self.state["sources"].get(src) or {}
+        spec = SOURCE_SPECS[src]
+        if src not in getattr(I["IA"], "SOURCES", ()):
+            raise SourceError("this version of omi_import_archive.py cannot convert source %s" % src)
+        try:
+            mod = importlib.import_module(spec["module"])
+        except ImportError:
+            raise SourceError("importer module %s.py is not installed" % spec["module"])
+        commit = None
+        try:
+            if spec["pointer"] == "commit":
+                sha, when = mod.latest_commit(f)
+                pointer = {"pointer": sha, "changed": sha != prev.get("commit"),
+                           "state": {"commit": sha, "commit_time": when}}
+                commit = sha
+            else:
+                data, meta, _hint = mod.fetch_fresh(f)  # the hint is checked against our own last state
+                sha = (meta or {}).get("sha256") or hashlib.sha256(data).hexdigest()
+                pointer = {"pointer": sha, "changed": sha != prev.get("sha256"),
+                           "state": {"sha256": sha, "bytes": len(data)}}
+        except E as e:
+            raise SourceError("discovery failed: %s" % e)
+
+        def ns(no_hf):
+            return argparse.Namespace(source=[src], openface_catalog=None, no_hf=no_hf, hf_small_files=False,
+                                      commit=commit, cache=self.paths.cache)
+
+        items, need = [], {}
+        seen = set()
+        for kind, obj, deferred in self._gather(ns(True), None):
+            it = self._convert(src, kind, obj, deferred, seen)
+            if it is not None:
+                items.append(it)
+                continue
+            need[obj.key] = obj
+        if need:
+            sel = {s: set() for s in SOURCES}
+            sel[src] = {self._entry_name(src, r) for r in need.values()}
+            done = set()
+            for kind, obj, deferred in self._gather(ns(False), sel):
+                if kind == "ok":
+                    if obj.key not in need or obj.key in done:
+                        continue
+                    done.add(obj.key)
+                    items.append(self._convert(src, kind, obj, deferred, set(), full=True))
+                    continue
+                # A record that passed the quick conversion but failed with upstream data.
+                name = self._reject_name(src, obj)
+                for k, r in need.items():
+                    if k not in done and self._entry_name(src, r) == name:
+                        done.add(k)
+                        it = self._convert(src, kind, obj, deferred, set(), full=True)
+                        items.append(Item(src, k, it.cls, it.reasons, rejected_reason=it.rejected_reason))
+            for k in need:
+                if k not in done:
+                    items.append(Item(src, k, "deferred", [_r("deferred", "not converted with upstream data")]))
+        return items, pointer
+
+    @staticmethod
+    def _entry_name(src, rec):
+        """The id omi_import_archive.gather() selects by: the 6529 entry name, else the upstream repo id."""
+        if src == "6529":
+            return rec.key.split(":", 1)[1].split("@", 1)[0]
+        return rec.upstream_id[3:] if rec.upstream_id.startswith("hf:") else rec.upstream_id
+
+    @staticmethod
+    def _reject_name(src, rj):
+        ident = str(rj.get("id", ""))
+        return ident if src == "6529" else ident.split("@", 1)[0]
+
+    def _gather(self, ns, sel):
+        I = imp()
+        f = self.fetcher
+        gen = I["IA"].gather(ns, f, sel)
+        while True:
+            before = f.failures
+            try:
+                kind, obj = next(gen)
+            except StopIteration:
+                return
+            except I["C"].ImportError_ as e:
+                raise SourceError(str(e))
+            except SystemExit as e:
+                raise SourceError(str(e.code) if e.code not in (None, 0, 1) else "importer stopped")
+            except (ValueError, KeyError, TypeError) as e:
+                raise SourceError("malformed source document: %s" % e)
+            yield kind, obj, f.failures > before
+
+    def _convert(self, src, kind, obj, deferred, seen, full=False):
+        """Item for a decided record, or None when the record needs the full (upstream) check."""
+        I = imp()
+        C = I["C"]
+        if kind == "reject":
+            ident = str(obj.get("id"))
+            if deferred:
+                return Item(src, ident, "deferred", [_r("deferred", obj.get("reason", "")[:300])])
+            return Item(src, ident, "rejected", rejected_reason=str(obj.get("reason", ""))[:500])
+        rec = obj
+        if rec.key in seen:
+            return Item(src, rec.key, "rejected", rejected_reason="duplicate import key in this source")
+        seen.add(rec.key)
+        if deferred and full:
+            return Item(src, rec.key, "deferred", [_r("deferred", "upstream check interrupted by a network failure "
+                                                              "or the request budget; tried again next run")])
+        try:
+            tmpl, info = C.build_listing(rec)
+        except C.ImportError_ as e:
+            return Item(src, rec.key, "rejected", rejected_reason=str(e))
+        CLI.normalize_template(tmpl)
+        problems = V.validate_event(tmpl, template=True)
+        if problems:
+            return Item(src, rec.key, "rejected", rejected_reason="invalid template: " + "; ".join(problems)[:400])
+        ident = content_identity(tmpl)
+        quick = self._quick(src, rec.key, ident, tmpl)
+        if quick is not None:
+            return quick
+        if not full:
+            return None
+        return self._classify(src, rec, tmpl, info, ident)
+
+    def _quick(self, src, key, ident, tmpl=None):
+        idx = self.index
+        dec = self.state["decisions"].get(key)
+        if dec and dec.get("decision") == "rejected" and dec.get("identity") == ident:
+            return Item(src, key, "denied", [_r("operator-rejected", "rejected by the operator%s" % (
+                ": " + dec["note"] if dec.get("note") else ""))], identity=ident)
+        why = idx.denied_keys.get(key) or idx.denied_identities.get(ident)
+        if why:
+            return Item(src, key, "denied", [_r("withdrawn-or-removed", why)], identity=ident)
+        if idx.current(idx.by_identity.get(ident, [])):
+            return Item(src, key, "unchanged", identity=ident)
+        if tmpl is None:
+            return None
+        # The same package (locator and file set) already listed under another import key, for example
+        # one torrent catalogued by two archives: already indexed, never listed twice.
+        fs = fileset_hash(tmpl)
+        locs = sorted(locator_keys(tmpl))
+        for loc in locs:
+            for o in idx.current(idx.by_locator.get(loc, ())):
+                if o["key"] != key and fs and o["fileset"] == fs:
+                    return Item(src, key, "unchanged", [_r("already-indexed", "same package already listed as %s "
+                                                                              "(%s)" % (o["id"][:16], o["key"]))],
+                                identity=ident)
+            first = self._run_locs.setdefault(loc, (key, fs))
+            if first[0] != key and fs and first[1] == fs:
+                return Item(src, key, "unchanged", [_r("already-indexed", "same package as %s in this run" % first[0])],
+                            identity=ident)
+        return None
+
+    def _classify(self, src, rec, tmpl, info, ident):
+        I = imp()
+        C = I["C"]
+        idx = self.index
+        key = rec.key
+        hard = []   # anything that keeps the item out of automatic publication
+        prev = None
+        cur = idx.current_for_key(key)
+        if cur:
+            prev = cur[0]
+            hard.append(_r("changes-existing", "changes listing %s already on this node (same import key, different "
+                                               "package identity); changes always go to review" % prev["id"][:16]))
+        elif idx.by_identity.get(ident):
+            hard.append(_r("changes-existing", "matches a superseded listing on this node"))
+        for loc in sorted(locator_keys(tmpl)):
+            others = [idx.listings[i] for i in idx.by_locator.get(loc, ()) if idx.listings[i]["key"] != key]
+            first = self._run_locs.get(loc)
+            if others:
+                hard.append(_r("locator-listed", "locator %s is already listed as %s with a different file list "
+                                                 "(contradictory records)" % (loc[:80], others[0]["key"] or
+                                                                              others[0]["id"][:16])))
+                break
+            if first and first[0] != key:
+                hard.append(_r("locator-listed", "locator %s also comes from %s in this run with a different file "
+                                                 "list (contradictory records)" % (loc[:80], first[0])))
+                break
+        fs = fileset_hash(tmpl)
+        if fs and any(idx.listings[i]["identity"] != ident for i in idx.by_fileset.get(fs, ())):
+            hard.append(_r("same-files-listed", "the same file set is already listed with a different identity "
+                                                "(contradictory records)"))
+        for t in rec.review_reasons:
+            hard.append(_r(reason_code(t), t))
+        if rec.cls != "initial" and not rec.review_reasons:
+            hard.append(_r("importer-review", "importer classification is %s" % rec.cls))
+        if not rec.license_known or rec.license not in C.PERMISSIVE or rec.license.startswith("LicenseRef-"):
+            hard.append(_r("license", "license %s is not a permissive SPDX license from the publisher" % rec.license))
+        complete = (bool(rec.files) and rec.size_matches_files and info["files_inline"] == info["files_total"]
+                    and V.tag_value(tmpl, "files_complete") == "true"
+                    and all(C.HEX64.match(f.get("sha256") or "") and isinstance(f.get("size"), int)
+                            and f.get("path") for f in rec.files))
+        if not complete:
+            hard.append(_r("incomplete-files", "package identity incomplete (file list, sizes or SHA-256 missing)"))
+        if not (rec.facts.get("upstream") and any(c.get("claim") == "origin_match" and c.get("result") == "confirmed"
+                                                  for c in rec.claims)):
+            hard.append(_r("upstream-check", "no completed upstream comparison (license and file hashes)"))
+        if not LICENSE_FILE_URL.match(rec.license_url or ""):
+            hard.append(_r("no-license-file", "no license file at the pinned upstream revision (redistribution "
+                                              "evidence)"))
+        dup = [k for k, v in self._run_identities.items() if v == ident and k != key]
+        if dup:
+            hard.append(_r("duplicate-in-run", "same package identity as %s in this run" % dup[0]))
+        self._run_identities[key] = ident
+        policy = []
+        if src in NO_AUTO_PUBLISH:
+            policy.append(_r("source-review-only", NO_AUTO_PUBLISH[src]))
+        elif src not in self.summary["auto_publish"]:
+            policy.append(_r("source-not-auto-publish", "source %s is not in OMI_INGEST_AUTO_PUBLISH" % src))
+        dec = self.state["decisions"].get(key)
+        approved = bool(dec and dec.get("decision") == "approved" and dec.get("identity") == ident
+                        and not any(r["code"] in NOT_APPROVABLE for r in hard))
+        if approved:
+            cls, reasons = "approved", hard + policy
+        elif hard or policy:
+            cls, reasons = "review", hard + policy
+        else:
+            cls, reasons = "new-eligible", []
+            if self.s.mode != "publish":
+                reasons = [_r("review-mode", "eligible for automatic publication; review mode does not publish")]
+        return Item(src, key, cls, reasons, rec=rec, tmpl=tmpl, info=info, identity=ident, prev=prev)
+
+    # ------------------------------------------------ queue
+
+    def _update_queue(self, src, items):
+        q = self.queue["items"]
+        now = int(time.time())
+        keep = set()
+        for it in items:
+            if it.cls not in ("review", "new-eligible", "approved") or it.rec is None or it.key in self._staged:
+                continue
+            keep.add(it.key)
+            e = q.get(it.key) or {"first_seen": now}
+            r = it.rec
+            e.update({"key": it.key, "id": short_id(it.key), "source": src, "class": it.cls, "reasons": it.reasons,
+                      "identity": it.identity, "title": r.title, "publisher": r.publisher, "license": r.license,
+                      "upstream": r.r, "revision": r.revision, "last_seen": now, "run": self.summary["run_id"],
+                      "changes": it.prev["id"] if it.prev else None})
+            dec = self.state["decisions"].get(it.key)
+            e["decision"] = dec.get("decision") if dec and dec.get("identity") == it.identity else None
+            q[it.key] = e
+        for k in [k for k, e in q.items() if e.get("source") == src and k not in keep]:
+            del q[k]
+        if len(q) > self.s.queue_max:
+            drop = sorted(q, key=lambda k: (q[k].get("last_seen", 0), q[k].get("first_seen", 0)))
+            n = len(q) - self.s.queue_max
+            for k in drop[:n]:
+                del q[k]
+            self.summary["warnings"].append("review queue limit %d reached; %d oldest entries dropped (they return "
+                                            "when seen again)" % (self.s.queue_max, n))
+
+    # ------------------------------------------------ stage + publish
+
+    def _batches(self):
+        try:
+            return sorted(d for d in os.listdir(self.paths.staged)
+                          if os.path.isfile(os.path.join(self.paths.staged, d, "batch.json")))
+        except OSError:
+            return []
+
+    def _load_batch(self, name):
+        return load_json(os.path.join(self.paths.staged, name, "batch.json"), {})
+
+    def _staged_keys(self):
+        out = set()
+        for b in self._batches():
+            for it in self._load_batch(b).get("items", []):
+                out.add(it.get("key"))
+        return out
+
+    def _stage(self, items):
+        now = int(time.time())
+        out = []
+        for it in items:
+            tmpl = json.loads(json.dumps(it.tmpl))
+            created = int(it.rec.created_at or 0) or now
+            supersedes = None
+            if it.prev is not None and it.cls == "approved":
+                if it.prev["pubkey"] == self.pubkey:
+                    supersedes = it.prev["id"]
+                    created = max(created, int(it.prev["created_at"]) + 1)
+                    tmpl["tags"].insert(len(tmpl["tags"]) - 1, ["e", supersedes, "", "supersedes"])
+            tmpl["created_at"] = created
+            problems = V.validate_event(tmpl, template=True)
+            if problems:
+                self.summary["errors"].append("%s: not staged: %s" % (it.key, "; ".join(problems)[:300]))
+                continue
+            claims = [dict(c, evidence=[list(e) for e in c.get("evidence", []) if e]) for c in it.rec.claims]
+            out.append({"key": it.key, "source": it.source, "identity": it.identity, "title": it.rec.title,
+                        "class": it.cls, "supersedes": supersedes, "template": tmpl, "claims": claims})
+        if not out:
+            return
+        name = self.summary["run_id"]
+        batch = {"version": 1, "run_id": name, "created": now, "items": out}
+        self._fill_ids(batch, self.pubkey)
+        write_json(os.path.join(self.paths.staged, name, "batch.json"), batch)
+
+    def _fill_ids(self, batch, pubkey):
+        """Event ids and label templates for the current author key (ids are deterministic)."""
+        batch["pubkey"] = pubkey
+        for it in batch["items"]:
+            it["event_id"] = event_id(pubkey, it["template"])
+            labs = labels_for(it["event_id"], it["template"]["created_at"], it.get("claims", []), set(), pubkey)
+            it["labels"] = [{"event_id": event_id(pubkey, t), "template": t} for t in labs]
+
+    def _publish_staged(self):
+        for name in self._batches():
+            self._publish_batch(name)
+
+    def _publish_batch(self, name):
+        sm = self.summary
+        path = os.path.join(self.paths.staged, name, "batch.json")
+        batch = self._load_batch(name)
+        if not batch.get("items"):
+            self._drop_batch(name)
+            return
+        if batch.get("pubkey") != self.pubkey:
+            self._fill_ids(batch, self.pubkey)
+            write_json(path, batch)
+        blocked = self.index.blocked_ids()
+        wanted = []
+        for it in batch["items"]:
+            if it["event_id"] in blocked:
+                sm["warnings"].append("%s: staged listing %s is withdrawn, removed or superseded on this node; "
+                                      "dropped" % (it["key"], it["event_id"][:16]))
+                it["dropped"] = True
+                continue
+            wanted.append(it["event_id"])
+            wanted += [lab["event_id"] for lab in it["labels"]]
+        present = self.relay.present(wanted)
+        for it in batch["items"]:
+            if it.get("dropped"):
+                continue
+            if self._publish_one(it["template"], it["event_id"], present):
+                sm["counts"]["published_listings"] += 1
+                if len(sm["published"]) < MAX_LISTED:
+                    sm["published"].append({"key": it["key"], "id": it["event_id"]})
+            for lab in it["labels"]:
+                t = lab["template"]
+                tup = (self.pubkey, it["event_id"], V.tag_value(t, "l"), V.tag_value(t, "method"),
+                       V.tag_value(t, "locator"))
+                if lab["event_id"] not in present and tup in self.index.labels:
+                    continue  # the same statement is already on the node under another id
+                if self._publish_one(t, lab["event_id"], present):
+                    sm["counts"]["published_labels"] += 1
+        confirmed = self.relay.present(wanted)
+        missing = [i for i in wanted if i not in confirmed]
+        # labels skipped as already present under another id are not expected back
+        missing = [i for i in missing if not self._label_known_elsewhere(batch, i)]
+        if missing:
+            raise IngestError("read-back from the local relay is missing %d of %d events of batch %s; it stays "
+                              "staged" % (len(missing), len(wanted), name))
+        now = int(time.time())
+        pub = self.state["published"]
+        for it in batch["items"]:
+            if not it.get("dropped"):
+                pub[it["event_id"]] = {"key": it["key"], "identity": it["identity"], "at": now, "batch": name}
+        if len(pub) > MAX_PUBLISHED_STATE:
+            for k in sorted(pub, key=lambda k: pub[k].get("at", 0))[:len(pub) - MAX_PUBLISHED_STATE]:
+                del pub[k]
+        self._drop_batch(name)
+        self._save_state()
+
+    def _label_known_elsewhere(self, batch, eid):
+        for it in batch["items"]:
+            for lab in it["labels"]:
+                if lab["event_id"] == eid:
+                    t = lab["template"]
+                    return (self.pubkey, it["event_id"], V.tag_value(t, "l"), V.tag_value(t, "method"),
+                            V.tag_value(t, "locator")) in self.index.labels
+        return False
+
+    def _publish_one(self, tmpl, eid, present):
+        """Sign and publish one template unless the relay already holds it. True if newly published."""
+        if eid in present:
+            return False
+        ev = self.signer.sign(tmpl)
+        if ev.get("id") != eid:
+            raise IngestError("signed event id %s differs from the staged id %s" % (str(ev.get("id"))[:16], eid[:16]))
+        problems = V.validate_event(ev)
+        if problems:
+            raise IngestError("signed event %s does not validate: %s" % (eid[:16], "; ".join(problems)[:300]))
+        try:
+            ok, reason = self.relay.publish(ev)
+        except (OSError, CLI.OmiError) as e:
+            raise IngestError("publishing %s failed: %s" % (eid[:16], e))
+        if not ok and not str(reason).startswith("duplicate"):
+            raise IngestError("the local relay rejected %s: %s" % (eid[:16], CLI.safe(reason, 300)))
+        present.add(eid)
+        return bool(ok)
+
+    def _drop_batch(self, name):
+        d = os.path.join(self.paths.staged, name)
+        for f in os.listdir(d):
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(d, f))
+        with contextlib.suppress(OSError):
+            os.rmdir(d)
+
+    # ------------------------------------------------ state + summary
+
+    def _save_state(self):
+        d = self.state["decisions"]
+        if len(d) > MAX_DECISIONS:
+            for k in sorted(d, key=lambda k: d[k].get("at", 0))[:len(d) - MAX_DECISIONS]:
+                del d[k]
+        write_json(self.paths.state, self.state)
+        write_json(self.paths.queue, self.queue)
+
+    def _finish(self, sm):
+        with contextlib.suppress(OSError):
+            write_json(os.path.join(self.paths.runs, sm["run_id"] + ".json"), sm)
+            runs = sorted(f for f in os.listdir(self.paths.runs) if f.endswith(".json"))
+            for f in runs[:max(0, len(runs) - self.s.keep_runs)]:
+                os.remove(os.path.join(self.paths.runs, f))
+        with contextlib.suppress(OSError):
+            prune_cache(self.paths.cache, self.s.cache_max_bytes)
+        with contextlib.suppress(OSError):
+            append_log(self.paths.log, summary_line(sm), self.s.log_max_bytes)
+
+
+def append_log(path, line, max_bytes):
+    if os.path.exists(path) and os.path.getsize(path) + len(line) + 1 > max_bytes:
+        os.replace(path, path + ".1")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as fh:
+        fh.write(line[:4000] + "\n")
+
+
+def summary_line(sm):
+    c = sm["counts"]
+    line = ("%s %s run %s: unchanged %d, new-eligible %d, review %d, rejected %d, denied %d, deferred %d, "
+            "approved %d, staged %d; published %d listings, %d labels; requests %d, cache hits %d%s" % (
+                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(sm.get("started", 0))), sm.get("mode"),
+                "ok" if sm.get("ok") else "FAILED", c["unchanged"], c["new-eligible"], c["review"], c["rejected"],
+                c["denied"], c["deferred"], c["approved"], c["staged"], c["published_listings"],
+                c["published_labels"], sm.get("fetch", {}).get("requests", 0),
+                sm.get("fetch", {}).get("cache_hits", 0),
+                ("; errors: " + " | ".join(sm["errors"][:3])) if sm.get("errors") else ""))
+    return CLI.safe(line, 4000)
+
+
+def queue_stats(queue):
+    items = (queue.get("items") or {}) if isinstance(queue, dict) else {}
+    by_reason, by_class = {}, {}
+    for e in items.values():
+        by_class[e.get("class")] = by_class.get(e.get("class"), 0) + 1
+        for r in e.get("reasons") or []:
+            by_reason[r.get("code")] = by_reason.get(r.get("code"), 0) + 1
+    return {"size": len(items), "by_reason": by_reason, "by_class": by_class}
+
+
+# ---------------------------------------------------------------- operator commands
+
+def _print_json(obj):
+    print(json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=False))
+
+
+def cmd_run(node, a):
+    s = Settings.from_env(mode=a.mode, sources=a.source, auto_publish=a.auto_publish,
+                          offline=True if a.offline else None)
+    code, sm = Ingest(node, s).run()
+    if code == EXIT_LOCKED:
+        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        return code
+    if a.json:
+        _print_json(sm)
+    else:
+        print_summary(sm)
+    return code
+
+
+def print_summary(sm):
+    print(summary_line(sm)[21:])
+    for w in sm["warnings"]:
+        print("warning: " + CLI.safe(w, 500))
+    for src, st in sorted(sm["source_status"].items()):
+        if st.get("error"):
+            print("source %s: FAILED: %s" % (src, CLI.safe(st["error"], 300)))
+        else:
+            print("source %s: pointer %s%s, %d records" % (src, CLI.safe(st.get("pointer"), 64),
+                                                           " (changed)" if st.get("changed") else " (unchanged)",
+                                                           st.get("records", 0)))
+    for code, n in sorted(sm["reasons"].items(), key=lambda x: (-x[1], x[0])):
+        print("  reason %s: %d" % (code, n))
+    for rj in sm["rejected"][:20]:
+        print("  rejected %s %s: %s" % (rj["source"], CLI.safe(rj["id"], 120), CLI.safe(rj["reason"], 300)))
+    for p in sm["published"][:20]:
+        print("  published %s %s" % (p["id"], CLI.safe(p["key"], 160)))
+    for e in sm["errors"]:
+        print("error: " + CLI.safe(e, 500), file=sys.stderr)
+    q = sm.get("queue") or {}
+    print("review queue: %d item(s); staged batches: %d (see `omi ingest review`)" % (
+        q.get("size", 0), sm.get("staged_batches", 0)))
+
+
+def cmd_status(node, a):
+    node.require()
+    p = Paths(node)
+    runs = []
+    with contextlib.suppress(OSError):
+        for f in sorted(os.listdir(p.runs), reverse=True)[:5]:
+            sm = load_json(os.path.join(p.runs, f), {})
+            if sm:
+                runs.append({k: sm.get(k) for k in ("run_id", "started", "mode", "ok", "counts", "errors",
+                                                    "duration_s", "source_status")})
+    try:
+        settings = Settings.from_env().describe()
+    except IngestError as e:
+        settings = {"error": str(e)}
+    state = load_json(p.state, {})
+    staged = []
+    with contextlib.suppress(OSError):
+        staged = sorted(d for d in os.listdir(p.staged) if os.path.isfile(os.path.join(p.staged, d, "batch.json")))
+    out = {"settings": settings, "runs": runs, "queue": queue_stats(load_json(p.queue, {})),
+           "staged_batches": staged, "sources": state.get("sources", {}),
+           "interval_hours": os.environ.get("OMI_INGEST_HOURS", "1")}
+    if a.json:
+        _print_json(out)
+        return EXIT_OK
+    st = out["settings"]
+    if "error" in st:
+        print("settings: ERROR: " + st["error"])
+    else:
+        print("mode %s, sources %s, auto-publish %s" % (st["mode"], " ".join(st["sources"]) or "none",
+                                                       " ".join(st["auto_publish"]) or "none"))
+        for w in st["warnings"]:
+            print("warning: " + w)
+    if not runs:
+        print("no ingest runs yet")
+    for r in runs:
+        c = r.get("counts") or {}
+        print("%s %s %s: unchanged %s, new-eligible %s, review %s, rejected %s, denied %s, deferred %s, "
+              "published %s%s" % (time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime(r.get("started") or 0)),
+                                  r.get("mode"), "ok" if r.get("ok") else "FAILED", c.get("unchanged"),
+                                  c.get("new-eligible"), c.get("review"), c.get("rejected"), c.get("denied"),
+                                  c.get("deferred"), c.get("published_listings"),
+                                  ("; " + CLI.safe(" | ".join(r["errors"][:2]), 300)) if r.get("errors") else ""))
+    q = out["queue"]
+    print("review queue: %d item(s)" % q["size"])
+    for code, n in sorted(q["by_reason"].items(), key=lambda x: (-x[1], x[0])):
+        print("  %s: %d" % (code, n))
+    if staged:
+        print("staged batches waiting for publication: %s" % " ".join(staged))
+    return EXIT_OK
+
+
+def cmd_review(node, a):
+    node.require()
+    items = list((load_json(Paths(node).queue, {}).get("items") or {}).values())
+    if a.reason:
+        items = [e for e in items if any(a.reason in (r.get("code") or "") or a.reason in (r.get("text") or "")
+                                         for r in e.get("reasons") or [])]
+    items.sort(key=lambda e: (e.get("first_seen", 0), e.get("key", "")))
+    total = len(items)
+    items = items[:a.limit]
+    if a.json:
+        _print_json({"total": total, "items": items})
+        return EXIT_OK
+    for e in items:
+        print("%s  %s  [%s%s]  %s" % (e.get("id"), CLI.safe(e.get("key"), 200), e.get("class"),
+                                      ", approved" if e.get("decision") == "approved" else "",
+                                      CLI.safe(e.get("title"), 120)))
+        print("    license %s, source %s" % (CLI.safe(e.get("license"), 80), e.get("source")))
+        for r in e.get("reasons") or []:
+            print("    - %s: %s" % (r.get("code"), CLI.safe(r.get("text"), 300)))
+    print("%d of %d queued item(s) shown" % (len(items), total))
+    return EXIT_OK
+
+
+def _decide(node, keys, decision, note=None):
+    p = Paths(node)
+    p.ensure()
+    try:
+        with run_lock(p.lock):
+            state = load_json(p.state, {})
+            state.setdefault("version", 1)
+            if not isinstance(state.get("decisions"), dict):
+                state["decisions"] = {}
+            queue = load_json(p.queue, {})
+            items = queue.get("items") or {}
+            bad = 0
+            for k in keys:
+                match = [e for e in items.values() if e.get("key") == k] or \
+                        [e for e in items.values() if e.get("id") == k]
+                if len(match) != 1:
+                    print("omi ingest: %s is not in the review queue" % CLI.safe(k, 200), file=sys.stderr)
+                    bad += 1
+                    continue
+                e = match[0]
+                state["decisions"][e["key"]] = {"decision": decision, "identity": e.get("identity"),
+                                                "note": " ".join((note or "").split())[:500] or None,
+                                                "at": int(time.time())}
+                if decision == "rejected":
+                    del items[e["key"]]
+                else:
+                    e["decision"] = "approved"
+                print("%s %s" % (decision, CLI.safe(e["key"], 200)))
+            write_json(p.state, state)
+            if queue:
+                write_json(p.queue, queue)
+            return EXIT_FAIL if bad else EXIT_OK
+    except Locked:
+        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        return EXIT_LOCKED
+
+
+def cmd_approve(node, a):
+    node.require()
+    code = _decide(node, a.keys, "approved")
+    if code != EXIT_OK or not a.publish_now:
+        if code == EXIT_OK:
+            print("approved items are published by the next run in publish mode (or use --publish-now)")
+        return code
+    s = Settings.from_env(mode="publish", offline=True if a.offline else None)
+    rc, sm = Ingest(node, s).run(only_approved=True)
+    if rc == EXIT_LOCKED:
+        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        return rc
+    print_summary(sm)
+    return rc
+
+
+def cmd_reject(node, a):
+    node.require()
+    return _decide(node, a.keys, "rejected", a.note)
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(prog="omi ingest", description="Scheduled catalog import (opt-in; see "
+                                 "docs/operator-guide.md). Settings: OMI_INGEST, OMI_INGEST_SOURCES, "
+                                 "OMI_INGEST_AUTO_PUBLISH.")
+    sub = ap.add_subparsers(dest="action", required=True)
+    s = sub.add_parser("run", help="one ingest run (exit 0 ok, 2 failure, 3 another run in progress)")
+    s.add_argument("--mode", choices=["review", "publish"], help="override OMI_INGEST")
+    s.add_argument("--source", action="append", choices=SOURCES, help="override OMI_INGEST_SOURCES (repeatable)")
+    s.add_argument("--auto-publish", action="append", choices=SOURCES,
+                   help="override OMI_INGEST_AUTO_PUBLISH (repeatable; review-only sources such as openface "
+                        "are always refused)")
+    s.add_argument("--offline", action="store_true", help="use only cached source data")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_run)
+    s = sub.add_parser("status", help="last runs, queue size by reason and the settings in effect")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_status)
+    s = sub.add_parser("review", help="list queued items with their reasons")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--limit", type=int, default=50)
+    s.add_argument("--reason", help="only items with this reason code (or text)")
+    s.set_defaults(fn=cmd_review)
+    s = sub.add_parser("approve", help="approve queued items (by key or short id) for publication")
+    s.add_argument("keys", nargs="+")
+    s.add_argument("--publish-now", action="store_true", help="publish the approved items now (publish run)")
+    s.add_argument("--offline", action="store_true", help="with --publish-now: use only cached source data")
+    s.set_defaults(fn=cmd_approve)
+    s = sub.add_parser("reject", help="reject queued items; they are not queued again unless their identity changes")
+    s.add_argument("keys", nargs="+")
+    s.add_argument("--note", default="")
+    s.set_defaults(fn=cmd_reject)
+    return ap
+
+
+def main(node, argv):
+    """Entry point from `omi ingest ...`; returns the exit status."""
+    a = build_parser().parse_args(argv)
+    try:
+        return a.fn(node, a)
+    except IngestError as e:
+        print("omi ingest: " + CLI.safe(str(e), 1000), file=sys.stderr)
+        return EXIT_FAIL

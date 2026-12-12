@@ -1,0 +1,31 @@
+{
+ "cardData": {
+  "license": "apache-2.0"
+ },
+ "gated": false,
+ "id": "acme/open-model",
+ "sha": "0316613118698736c7a48f50958cfe09782294f5",
+ "siblings": [
+  {
+   "blobId": "c25a81432b4ff186e2d872a265ecc599ef076ea5",
+   "lfs": {
+    "sha256": "80fba21f3660b7c71ef30d8a7fba26ffb8ab52f6443ce4f56091752df0bf9e49",
+    "size": 3000000
+   },
+   "rfilename": "model.safetensors",
+   "size": 3000000
+  },
+  {
+   "blobId": "0398ccd0f49298b10a3d76a47800d2ebecd49859",
+   "lfs": {
+    "sha256": "5283e56abb21a57c8fb1cf90f4eaeedc960e533265aee173fd6d48a3f8dfae34",
+    "size": 1200
+   },
+   "rfilename": "LICENSE",
+   "size": 1200
+  }
+ ],
+ "tags": [
+  "license:apache-2.0"
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "files": [
+  {
+   "bytes": 128,
+   "gitSha1": "b67c6e432554b1bba9a22abd85511996e2deb43a",
+   "path": "config.json",
+   "sha256": "6b4910c6af59d02f7d299651822114550bd111f4fee312d30c367e29e167ac20",
+   "source": {
+    "path": "config.json",
+    "repo": "acme/alpha-1b",
+    "revision": "bfb47a4c3d3efe203cdb94463bfaef699a8115a8"
+   }
+  },
+  {
+   "bytes": 2000008,
+   "gitSha1": "7b8e320409c1e6f02b5be257bc8ab7288adbb7fc",
+   "path": "model.safetensors",
+   "role": "weights",
+   "sha256": "cc3cc85611820233c5fc6c0b9e2f118a19d06dcfdee2023940f5b665993badc3",
+   "source": {
+    "path": "model.safetensors",
+    "repo": "acme/alpha-1b",
+    "revision": "bfb47a4c3d3efe203cdb94463bfaef699a8115a8"
+   }
+  },
+  {
+   "bytes": 1108,
+   "gitSha1": "b2e9eccd3f9f182d7005d2074cc20e9abf409332",
+   "path": "LICENSE",
+   "role": "license",
+   "sha256": "4723a5aeb333d0504f966e4e6e2043423250ea8b7fc85ddb8195a671b55b9109",
+   "source": {
+    "path": "LICENSE",
+    "repo": "acme/alpha-1b",
+    "revision": "bfb47a4c3d3efe203cdb94463bfaef699a8115a8"
+   }
+  }
+ ],
+ "format": "safetensors",
+ "license": {
+  "class": "permissive",
+  "spdx": "Apache-2.0"
+ },
+ "name": "Alpha 1B",
+ "publisher": "acme",
+ "schema": "6529.ai.manifest.v2"
+}

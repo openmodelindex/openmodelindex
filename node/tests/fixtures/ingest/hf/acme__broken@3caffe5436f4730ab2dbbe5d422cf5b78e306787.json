@@ -1,0 +1,32 @@
+{
+ "cardData": {
+  "license": "mit"
+ },
+ "gated": false,
+ "id": "acme/broken",
+ "sha": "3caffe5436f4730ab2dbbe5d422cf5b78e306787",
+ "siblings": [
+  {
+   "blobId": "99583d06c4de00d15ebc501dca4102402d67c6ab",
+   "rfilename": "config.json",
+   "size": 132
+  },
+  {
+   "blobId": "ed2447bccaab21073be2bc775a7a1ef0837c115c",
+   "lfs": {
+    "sha256": "54352c3a707c5c87137d62fb3fcf48ab3ce2872358c8741f2646a6ebb579bee7",
+    "size": 2000012
+   },
+   "rfilename": "model.safetensors",
+   "size": 2000012
+  },
+  {
+   "blobId": "c22d434b1327f6c4a5eacc8c41fd185cc28fe51a",
+   "rfilename": "LICENSE",
+   "size": 1112
+  }
+ ],
+ "tags": [
+  "license:mit"
+ ]
+}

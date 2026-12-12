@@ -1,0 +1,37 @@
+{
+ "models": [
+  {
+   "filesCid": "bafkreig3fx52dpxlguvq4q6tdtotzu6kyyzuruagrc2gpwuuoi5mdpksn4",
+   "kind": "model",
+   "manifestCid": "bafkreigtxezgeu6jqhfsg5cggl56v3auh24u2ufjzp3rfd36mhbqehgbc4",
+   "manifestSha256": "d3b9326253c981cb23744632fbeaec143eb94d50a9cbf7128f7e61c3021cc117",
+   "name": "alpha-1b",
+   "totalBytes": 2001244
+  },
+  {
+   "filesCid": "bafkreieaaxjwwlbl32jwv3ddps3txj6k72auytgyyixyajdwxtc3dqcm7q",
+   "kind": "model",
+   "manifestCid": "bafkreidfrurvvc4u2x7phedvfbcuqpcpxezj4uwad57gc2opx2nk5kwoxq",
+   "manifestSha256": "658d235a8b94d5fef390752845483c4fb9329e52c01f7e6169cfbe9aaeaacebc",
+   "name": "beta-7b",
+   "totalBytes": 2001241
+  },
+  {
+   "filesCid": "bafkreicjnp2sgyeixwxdamgf22nxkfjb7brvadppiapzcjwaukispmiclu",
+   "kind": "model",
+   "manifestCid": "bafkreiajunamzjxb7t6ppdntrrezozkrbtkq2sfydzea2bv5bwghd4bjaa",
+   "manifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "name": "broken-entry",
+   "totalBytes": 2001256
+  },
+  {
+   "filesCid": "bafkreigkqn3t5pvfqg3jwfezxexsolapfnpzh5ajp3taq5s46iaf6cftu4",
+   "kind": "model",
+   "manifestCid": "bafkreidvco4af7dkwgz6brp3t5akr33ybfm5u2ulpsmr7n5rvkn2xqydc4",
+   "manifestSha256": "7513b802fc6ab1b3e0c5fb9f40a8ef780959da6a8b7c991fb7b1aa9babc30317",
+   "name": "gamma-2b",
+   "totalBytes": 2001244
+  }
+ ],
+ "schema": "6529.ai.registry-index.v1"
+}

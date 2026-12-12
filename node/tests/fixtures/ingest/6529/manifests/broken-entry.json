@@ -1,0 +1,47 @@
+{
+ "files": [
+  {
+   "bytes": 132,
+   "gitSha1": "99583d06c4de00d15ebc501dca4102402d67c6ab",
+   "path": "config.json",
+   "sha256": "f6c9268aed0f4e0dd210c7fd7b6acf3a168f8a7a08484d10f1448586c627f489",
+   "source": {
+    "path": "config.json",
+    "repo": "acme/broken",
+    "revision": "3caffe5436f4730ab2dbbe5d422cf5b78e306787"
+   }
+  },
+  {
+   "bytes": 2000012,
+   "gitSha1": "ed2447bccaab21073be2bc775a7a1ef0837c115c",
+   "path": "model.safetensors",
+   "role": "weights",
+   "sha256": "54352c3a707c5c87137d62fb3fcf48ab3ce2872358c8741f2646a6ebb579bee7",
+   "source": {
+    "path": "model.safetensors",
+    "repo": "acme/broken",
+    "revision": "3caffe5436f4730ab2dbbe5d422cf5b78e306787"
+   }
+  },
+  {
+   "bytes": 1112,
+   "gitSha1": "c22d434b1327f6c4a5eacc8c41fd185cc28fe51a",
+   "path": "LICENSE",
+   "role": "license",
+   "sha256": "1257ed90f5c6120d0681d6f4c6cad288a0bd4bf920e689b509f06f1004fcc4f4",
+   "source": {
+    "path": "LICENSE",
+    "repo": "acme/broken",
+    "revision": "3caffe5436f4730ab2dbbe5d422cf5b78e306787"
+   }
+  }
+ ],
+ "format": "safetensors",
+ "license": {
+  "class": "permissive",
+  "spdx": "MIT"
+ },
+ "name": "Broken",
+ "publisher": "acme",
+ "schema": "6529.ai.manifest.v2"
+}
