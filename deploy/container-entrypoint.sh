@@ -23,7 +23,7 @@
 #                     publishes) or publish (as review, and also publishes items that pass every
 #                     automatic check, only for sources in OMI_INGEST_AUTO_PUBLISH). Any other
 #                     value is reported and treated as off.
-#   OMI_INGEST_SOURCES       space-separated sources to check (default "6529 openface")
+#   OMI_INGEST_SOURCES       space-separated sources to check (default "6529 openface pirateface")
 #   OMI_INGEST_AUTO_PUBLISH  space-separated sources allowed to publish automatically in publish
 #                     mode (default empty; openface is always review-only)
 #   OMI_INGEST_HOURS  hours between import runs (default 1; 0 disables); each wait gets a random
@@ -147,7 +147,7 @@ ingest() {
   case "$first" in ''|*[!0-9]*) first=900 ;; esac
   offline=""
   case "${OMI_INGEST_OFFLINE:-}" in 1|true|yes) offline="--offline" ;; esac
-  echo "omi: automatic catalog import on ($mode mode${offline:+, offline}), every ${interval}s, sources: ${OMI_INGEST_SOURCES:-6529 openface}" >&2
+  echo "omi: automatic catalog import on ($mode mode${offline:+, offline}), every ${interval}s, sources: ${OMI_INGEST_SOURCES:-6529 openface pirateface}" >&2
   sleep $((first + $(rand_upto $((interval / 10)))))
   while :; do
     rc=0

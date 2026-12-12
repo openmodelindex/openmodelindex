@@ -36,6 +36,7 @@ services:
       OMI_INGEST_FIRST_DELAY: "5"
       OMI_INGEST_TEST_INTERVAL: "20"
       OMI_INGEST_OFFLINE: "1"
+      OMI_INGEST_SOURCES: "6529 openface"
 EOF
 dc() { local p="$1"; shift; docker compose -p "$p" -f "$COMPOSE" -f "$WORK/override.yml" "$@"; }
 cleanup() {

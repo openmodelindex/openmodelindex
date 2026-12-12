@@ -26,7 +26,7 @@ One run goes through separate stages:
 6. summarize: ingest/runs/<run-id>.json and one line in ingest/ingest.log.
 
 Settings come from the environment (CLI flags override): OMI_INGEST (off | review | publish),
-OMI_INGEST_SOURCES (default "6529 openface"), OMI_INGEST_AUTO_PUBLISH (default empty).
+OMI_INGEST_SOURCES (default "6529 openface pirateface"), OMI_INGEST_AUTO_PUBLISH (default empty).
 OpenFace never auto-publishes: its catalog data has no explicit reuse license
 (catalog/LICENSING.md). Exit status: 0 success, 2 failure, 3 another run holds the lock.
 
@@ -70,7 +70,7 @@ SOURCE_SPECS = {
                           "packages need an account and license acceptance (issue #3)"},
 }
 SOURCES = tuple(SOURCE_SPECS)
-DEFAULT_SOURCES = ("6529", "openface")
+DEFAULT_SOURCES = ("6529", "openface", "pirateface")
 NO_AUTO_PUBLISH = {k: v["why"] for k, v in SOURCE_SPECS.items() if not v["auto_publish"]}
 RETRY_CODES = (429, 500, 502, 503, 504)
 # Review reasons an operator approval cannot override: publishing would list one package twice.

@@ -465,7 +465,11 @@ OMI_INGEST_AUTO_PUBLISH=6529
 
 OpenFace always stays review-only, whatever `OMI_INGEST_AUTO_PUBLISH` says: its catalog has
 no explicit reuse license (see [../catalog/LICENSING.md](../catalog/LICENSING.md)), so its
-items are published only when you approve them one by one.
+items are published only when you approve them one by one. Pirate Face is review-only for the
+same reason. It also has no supported way to list its whole catalog, so it is checked only for
+the repositories and search words in `OMI_PIRATEFACE_REPOS` and `OMI_PIRATEFACE_QUERIES` (by
+default, the models named in the original list of magnets). A Pirate Face item it cannot
+confirm, for example one that needs an account, is listed for you but cannot be approved.
 
 Published records are signed with this node's own key (`keys/author.key`), exactly like
 `omi publish`. If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),

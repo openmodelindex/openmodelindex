@@ -71,8 +71,9 @@ OMI_NAME=my-omi-node</code></pre>
 <tr><td><code>OMI_BACKUP_HOURS</code></td><td><code>24</code></td><td>Hours between snapshots; <code>0</code> turns them off.</td></tr>
 <tr><td><code>OMI_BACKUP_KEEP</code></td><td><code>14</code></td><td>Snapshots kept.</td></tr>
 <tr><td><code>OMI_INGEST</code></td><td><code>off</code></td><td>Automatic catalog import: <code>off</code>, <code>review</code> (queue new packages for you to approve; never publishes) or <code>publish</code>. See <a href="operator-guide.html#automatic-catalog-import-optional">Automatic catalog import</a>.</td></tr>
-<tr><td><code>OMI_INGEST_SOURCES</code></td><td><code>6529 openface</code></td><td>Catalogs to check.</td></tr>
-<tr><td><code>OMI_INGEST_AUTO_PUBLISH</code></td><td>empty</td><td>Sources allowed to publish without your approval in <code>publish</code> mode. Only <code>6529</code> can; <code>openface</code> always stays review-only.</td></tr>
+<tr><td><code>OMI_INGEST_SOURCES</code></td><td><code>6529 openface pirateface</code></td><td>Catalogs to check.</td></tr>
+<tr><td><code>OMI_PIRATEFACE_REPOS</code>, <code>OMI_PIRATEFACE_QUERIES</code></td><td>empty</td><td>Hugging Face repo ids and search words to look up on Pirate Face, which has no supported way to list its whole catalog.</td></tr>
+<tr><td><code>OMI_INGEST_AUTO_PUBLISH</code></td><td>empty</td><td>Sources allowed to publish without your approval in <code>publish</code> mode. Only <code>6529</code> can; <code>openface</code> and <code>pirateface</code> always stay review-only.</td></tr>
 <tr><td><code>OMI_INGEST_HOURS</code></td><td><code>1</code></td><td>Hours between import runs; <code>0</code> turns them off.</td></tr>
 <tr><td><code>OMI_WEB_DONATE_ENABLED</code></td><td><code>false</code></td><td>Show your donation addresses (see <a href="#donations">Donations</a>).</td></tr>
 <tr><td><code>OMI_IMAGE</code></td><td><code>ghcr.io/openmodelindex/omi-node:0.2</code></td><td>Node image.</td></tr>

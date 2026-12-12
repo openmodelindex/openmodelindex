@@ -796,6 +796,7 @@ class RealRelay(unittest.TestCase):
         cls.env = dict(os.environ, OMI_STRFRY=STRFRY, OMI_NAK=NAK)
         for k in [k for k in cls.env if k.startswith("OMI_INGEST")]:
             del cls.env[k]
+        cls.env["OMI_INGEST_SOURCES"] = "6529 openface"  # the fixture sources; pirateface has its own tests
         os.environ["OMI_STRFRY"], os.environ["OMI_NAK"] = STRFRY, NAK
         cls.omi("A", "init", "--name", "ingest-a", "--port", str(cls.PORT_A))
         cls.omi("A", "key", "new")
