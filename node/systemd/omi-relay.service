@@ -3,6 +3,11 @@
 #   systemctl --user daemon-reload && systemctl --user enable --now omi-relay omi-sync
 #   loginctl enable-linger "$USER"     # keep running after logout
 # Adjust ExecStart if you installed somewhere other than ~/.local/omi or use another --home.
+#
+# Logs and privacy: in the foreground strfry writes every client IP address to stdout, so the
+# journal keeps them (see node/PILOT-NOTES.md section 9). To limit retention, set for example
+# MaxRetentionSec=7d in /etc/systemd/journald.conf (or a drop-in), and LogRateLimitIntervalSec=
+# below if the relay is busy. To keep no relay log at all, uncomment StandardOutput=null.
 [Unit]
 Description=Open Model Index node relay (strfry)
 After=network-online.target
@@ -13,6 +18,9 @@ Restart=on-failure
 RestartSec=10
 NoNewPrivileges=yes
 PrivateTmp=yes
+#StandardOutput=null
+#LogRateLimitIntervalSec=30s
+#LogRateLimitBurst=1000
 
 [Install]
 WantedBy=default.target

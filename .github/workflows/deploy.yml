@@ -1,0 +1,154 @@
+# Deployment tests: deploy/bootstrap.sh on a real systemd host, the multi-node topology
+# test on Linux, and the container image (node/Dockerfile). See DEPLOYMENT.md.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/**"
+      - "node/**"
+      - ".github/workflows/deploy.yml"
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "node/Dockerfile"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: bootstrap.sh (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # upgrade/rollback test needs an older commit
+      - name: bootstrap.sh as root (builds strfry from source, Caddy with tls internal)
+        run: |
+          set +e
+          start=$(date +%s)
+          sudo sh deploy/bootstrap.sh --domain omi-ci.localhost --name omi-ci --ref "$GITHUB_SHA" \
+            --repo "$GITHUB_WORKSPACE" --tls-internal --no-firewall 2>&1 | tee bootstrap.log
+          rc=${PIPESTATUS[0]}
+          echo "### bootstrap.sh (${{ matrix.arch }}): exit $rc after $(( $(date +%s) - start )) s (exit 1 = warnings only, e.g. no peers)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" -le 1 ] || exit 1
+        shell: bash
+      - name: bootstrap.sh again (idempotent, no rebuild)
+        run: |
+          set +e
+          start=$(date +%s)
+          sudo sh deploy/bootstrap.sh --domain omi-ci.localhost --name omi-ci --ref "$GITHUB_SHA" \
+            --repo "$GITHUB_WORKSPACE" --tls-internal --no-firewall
+          rc=$?
+          echo "### second bootstrap.sh run: exit $rc after $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" -le 1 ] || exit 1
+        shell: bash
+      - name: Services, users, hardening
+        run: |
+          set -x
+          systemctl is-active omi-relay omi-sync caddy omi-backup.timer
+          systemctl status omi-web --no-pager || true
+          ps -o user=,args= -C strfry | grep '^omi '
+          sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node status
+          ls -l /opt/omi /opt/omi/releases /var/lib/omi /var/lib/omi/backups
+          curl -fsS --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt \
+            -H 'Accept: application/nostr+json' https://omi-ci.localhost/ | python3 -m json.tool
+          sudo sh /opt/omi/current/deploy/healthcheck.sh \
+            --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt || [ $? -le 1 ]
+          { echo '### systemd-analyze security'; echo '```';
+            systemd-analyze security omi-relay.service omi-sync.service omi-web.service omi-backup.service 2>&1 | tail -n 6;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          sudo journalctl -u omi-relay -u omi-sync -u omi-web -u omi-backup --no-pager | tail -n 60
+        shell: bash
+      - name: Hardening does not break writes (import through admission, backup service)
+        run: |
+          set -e
+          sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node import /opt/omi/current/share/omi/fixtures/events.jsonl || [ $? -eq 2 ]
+          sudo systemctl start omi-backup.service
+          ls -l /var/lib/omi/backups
+          sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node status
+      - name: Root safety (links planted by the omi user are not followed by root)
+        run: sudo sh deploy/test-root-safety.sh --domain omi-ci.localhost --name omi-ci --ref "$GITHUB_SHA" --repo "$GITHUB_WORKSPACE" --tls-internal
+      - name: upgrade.sh to an older commit and --rollback (systemd)
+        run: |
+          set -e
+          sudo sh deploy/upgrade.sh --repo "$GITHUB_WORKSPACE" --ref 5c3141a
+          sudo sh deploy/upgrade.sh --list
+          systemctl is-active omi-relay
+          sudo sh deploy/upgrade.sh --rollback
+          sudo sh deploy/upgrade.sh --list
+          grep "commit=$GITHUB_SHA" /opt/omi/current/RELEASE
+          systemctl is-active omi-relay omi-sync
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: research/experiments/claude/gen-events/go.mod
+          cache-dependency-path: research/experiments/claude/gen-events/go.sum
+      - name: Multi-node topology test on Linux (deploy/test-local-topology.sh)
+        run: |
+          set +e
+          STRFRY_BINARY=/opt/omi/current/bin/strfry NAK_BINARY=/opt/omi/current/bin/nak \
+            EVENTS=10000 BASE_PORT=18200 sh deploy/test-local-topology.sh 2>&1 | tee topology.log
+          rc=${PIPESTATUS[0]}
+          { echo "### topology test (${{ matrix.arch }}): exit $rc"; echo '```'; sed -n '/== summary/,$p' topology.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: deploy-${{ matrix.arch }}
+          path: |
+            bootstrap.log
+            topology.log
+          retention-days: 7
+
+  docker:
+    name: container image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: docker build -f node/Dockerfile
+        run: |
+          start=$(date +%s)
+          docker build -f node/Dockerfile -t omi-node .
+          docker image ls omi-node
+          echo "### docker build (${{ matrix.arch }}): $(( $(date +%s) - start )) s, image $(docker image inspect omi-node --format '{{.Size}}') bytes" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run a node in the container
+        run: |
+          set -ex
+          docker run -d --name omi -v omi-data:/data -p 127.0.0.1:7777:7777 -e OMI_NAME=omi-docker omi-node
+          for i in $(seq 1 30); do curl -fsS -H 'Accept: application/nostr+json' http://127.0.0.1:7777/ && break; sleep 1; done
+          curl -fsS -H 'Accept: application/nostr+json' http://127.0.0.1:7777/ | grep -q '"name":"omi-docker"'
+          [ "$(docker exec omi id -u)" = 10001 ]
+          docker exec omi omi import /opt/omi/share/omi/fixtures/events.jsonl || true
+          before=$(docker exec omi omi status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["events"])')
+          docker exec omi omi export --gzip
+          docker restart omi
+          for i in $(seq 1 30); do curl -fsS -H 'Accept: application/nostr+json' http://127.0.0.1:7777/ >/dev/null && break; sleep 1; done
+          after=$(docker exec omi omi status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["events"])')
+          echo "events before restart $before, after $after"
+          [ "$before" = "$after" ] && [ "$before" -gt 0 ]
+          docker inspect --format '{{.State.Health.Status}}' omi || true
+          docker logs omi | tail -n 30
+          echo "### container (${{ matrix.arch }}): non-root, NIP-11 OK, $after events persisted across restart" >> "$GITHUB_STEP_SUMMARY"

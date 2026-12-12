@@ -25,6 +25,8 @@ cleanup() {
   for h in "$ROOT"/homes/*; do [ -f "$h/omi.conf" ] && "$PREFIX/bin/omi" --home "$h" stop >/dev/null 2>&1; done
   [ -n "${FOREIGN_PID:-}" ] && kill "$FOREIGN_PID" 2>/dev/null
   [ -n "${LOOP_PID:-}" ] && kill "$LOOP_PID" 2>/dev/null
+  [ -n "${LOCK_PID:-}" ] && kill "$LOCK_PID" 2>/dev/null
+  [ -n "${SERVE_PID:-}" ] && kill "$SERVE_PID" 2>/dev/null
   if [ "${KEEP:-0}" = 1 ]; then echo "kept $ROOT"; return; fi
   # Safe cleanup: only the directory this run created, identified by its marker file.
   case "$ROOT" in "${TMPDIR:-/tmp}"/omi-conformance.*) [ -f "$ROOT/.omi-conformance-root" ] && rm -rf "$ROOT" ;; esac
@@ -259,6 +261,36 @@ W=$(python3 -c 'import os;print(os.urandom(32).hex())')
 P1=$(pub D pkg-torrent --weights "$W"); P2=$(pub D pkg-ipfs --kind 7864 --weights "$W")
 check "show lists shared weights as related, not equivalent" "$(omi D show "$P1" | grep -c 'related package (1 shared weight digest')" 1
 check "search by sha256 finds both packages" "$(omi D search --sha256 "$W" --json | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))')" 2
+
+section "S10 concurrency guards and deterministic snapshots"
+python3 -c 'import fcntl,os,sys,time
+fd=os.open(sys.argv[1],os.O_RDWR|os.O_CREAT,0o600); fcntl.flock(fd,fcntl.LOCK_EX); open(sys.argv[2],"w").close(); time.sleep(30)' \
+  "$ROOT/homes/D/state/sync.lock" "$ROOT/lock-held" & LOCK_PID=$!
+for _ in $(seq 1 50); do [ -f "$ROOT/lock-held" ] && break; sleep 0.1; done
+omi D sync > "$ROOT/S10lock.log" 2>&1; RC=$?
+kill "$LOCK_PID" 2>/dev/null; wait "$LOCK_PID" 2>/dev/null; LOCK_PID=""
+check "sync refuses while another sync holds the lock (exit 1)" "$RC/$(grep -c 'already running' "$ROOT/S10lock.log")" 1/1
+newnode F; omi F peer add "$(url D)" >/dev/null; omi F sync >/dev/null 2>&1
+check "F = D after sync" "$(same D F)" yes
+omi D export --gzip --out "$ROOT/snapD" >/dev/null 2>&1; omi F export --gzip --out "$ROOT/snapF" >/dev/null 2>&1
+check "same events give byte-identical gzip snapshots" "$(cat "$ROOT"/snapD/*.jsonl.gz | sha)" "$(cat "$ROOT"/snapF/*.jsonl.gz | sha)"
+omi F stop >/dev/null
+sed -i.bak -e "s/^port = .*/port = $(port D)/" "$ROOT/homes/F/omi.conf"
+omi F start > "$ROOT/S10port.log" 2>&1; RC=$?
+check "start on a port already in use exits 1" "$RC/$(grep -c 'already in use' "$ROOT/S10port.log")" 1/1
+check "...and the relay on that port is untouched" "$(has D "$DN")" yes
+
+section "W search web interface from the installed package (omi serve)"
+WEBPORT=$((BASE_PORT+8))
+omi D serve --port "$WEBPORT" > "$ROOT/W-serve.log" 2>&1 & SERVE_PID=$!
+web() { python3 -c 'import sys,urllib.request
+try: print(urllib.request.urlopen("http://127.0.0.1:%s%s" % (sys.argv[1], sys.argv[2]), timeout=5).read().decode("utf-8","replace"))
+except Exception as e: print("ERROR", e)' "$WEBPORT" "$1"; }
+for _ in $(seq 1 100); do web / | grep -q '^ERROR' || break; sleep 0.2; done
+check "omi serve answers on loopback" "$(web / | grep -c '^ERROR')" 0
+check "/search finds a published listing by title" "$(web '/search?q=d-new-listing' | grep -c 'd-new-listing' | awk '{print ($1>0)?"yes":"no"}')" yes
+check "/api/search returns that listing's event id" "$(web '/api/search?q=d-new-listing' | grep -c "$DN" | awk '{print ($1>0)?"yes":"no"}')" yes
+kill "$SERVE_PID" 2>/dev/null; wait "$SERVE_PID" 2>/dev/null; SERVE_PID=""
 
 echo "== RESULT pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ] || { printf '  failed: %s\n' "${FAILED[@]}"; exit 1; }

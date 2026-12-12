@@ -120,7 +120,7 @@ sc stop omi-sync.service omi-relay.service
 sleep 1000 & SLEEPER=$!
 echo "$SLEEPER" > "$HOMEDIR/state/relay.pid"
 sc start omi-relay.service
-known "relay starts despite a stale pid file" "$(wait_for 20 answers "$P_MAIN")" yes
+check "relay starts despite a stale pid file" "$(wait_for 20 answers "$P_MAIN")" yes
 kill "$SLEEPER" 2>/dev/null; SLEEPER=""
 sc restart omi-relay.service; sc start omi-sync.service
 

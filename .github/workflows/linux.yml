@@ -158,6 +158,40 @@ jobs:
           echo "### conformance (${{ matrix.arch }}): $(grep '^== RESULT' conformance.log) in $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
+  integration:
+    name: tool-backed unit and security tests (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tools-${{ matrix.arch }}
+          path: tools
+      - name: Runtime libraries for the prebuilt strfry (same package list)
+        run: sudo sh node/scripts/deps-debian.sh --install
+      - name: Install (nak downloaded and checksum-verified)
+        run: |
+          chmod +x tools/*
+          sh node/install.sh --prefix "$RUNNER_TEMP/omi" --strfry-binary tools/strfry
+      - name: Unit tests that need strfry and nak (web projection, importers)
+        working-directory: node
+        run: |
+          OMI_STRFRY="$RUNNER_TEMP/omi/bin/strfry" OMI_NAK="$RUNNER_TEMP/omi/bin/nak" \
+            python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Relay failure and resource tests (node/tests/security)
+        run: |
+          OMI_STRFRY="$RUNNER_TEMP/omi/bin/strfry" OMI_NAK="$RUNNER_TEMP/omi/bin/nak" \
+          OMI_GEN_EVENTS="$PWD/tools/gen-events" OMI_TEST_PORT=17750 \
+            python3 -m unittest discover -s node/tests/security -p 'test_*.py' -v
+
   scale:
     name: scale ${{ matrix.size }} (${{ matrix.arch }})
     needs: build
