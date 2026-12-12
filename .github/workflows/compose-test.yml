@@ -1,0 +1,52 @@
+# Tests deploy/compose/docker-compose.yml on throwaway runners. Deploys nothing: the image is
+# built locally on the runner and every stack is removed at the end.
+name: test compose file (throwaway runners)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/compose/**"
+      - "deploy/container-entrypoint.sh"
+      - "node/**"
+      - ".github/workflows/compose-test.yml"
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "node/Dockerfile"
+      - ".github/workflows/compose-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compose:
+    name: compose (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the node image locally
+        run: |
+          start=$(date +%s)
+          docker build -f node/Dockerfile -t omi-node:ci .
+          echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: Compose test
+        run: |
+          set +e
+          OMI_IMAGE=omi-node:ci BASE_PORT=17780 bash node/tests/ci/compose-test.sh | tee compose.log
+          rc=${PIPESTATUS[0]}
+          echo "### compose (${{ matrix.arch }}): $(grep '^== RESULT' compose.log), image build $BUILD_SECONDS s" >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^  (FAIL|SKIP)' compose.log >> "$GITHUB_STEP_SUMMARY"
+          exit $rc

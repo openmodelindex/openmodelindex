@@ -146,12 +146,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Multi-arch manifest (tags <version> and the commit sha)
+      - name: Multi-arch manifest (tags <version>, <major.minor> and the commit sha)
         if: env.PUSH == 'true'
         run: |
           refs=$(awk -v img="$IMAGE" '{print img "@" $2}' digests/*.txt)
           tags="-t $IMAGE:$VERSION"
-          [ "$RELEASE" = true ] && tags="$tags -t $IMAGE:$GITHUB_SHA"
+          if [ "$RELEASE" = true ]; then
+            tags="$tags -t $IMAGE:$GITHUB_SHA"
+            channel="$(printf '%s' "$VERSION" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p')"   # 0.2.1 -> 0.2
+            if [ -n "$channel" ]; then tags="$tags -t $IMAGE:$channel"; fi
+          fi
           # shellcheck disable=SC2086
           docker buildx imagetools create $tags $refs
           docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' > manifest.json
@@ -169,7 +173,8 @@ jobs:
           } > dist/IMAGES.txt
           if [ -f deploy/compose/docker-compose.yml ]; then
             ref="$IMAGE@${MANIFEST_DIGEST:-sha256:DRY-RUN-NOT-PUSHED}"
-            sed -E "s#^([[:space:]]*image:[[:space:]]*)[^[:space:]]*omi-node[^[:space:]]*#\1$ref#" \
+            # Keep the OMI_IMAGE override; only its default becomes the digest-pinned image.
+            sed -E "s#^([[:space:]]*image:[[:space:]]*)\\$\\{OMI_IMAGE:-[^}]*\\}#\1\\\${OMI_IMAGE:-$ref}#" \
               deploy/compose/docker-compose.yml > dist/docker-compose.yml
             grep -n "image:" dist/docker-compose.yml
             grep -q "$ref" dist/docker-compose.yml || { echo "compose file has no omi-node image line to pin"; exit 1; }
