@@ -103,9 +103,12 @@ class RealCatalog(Base):
             for ev_id in (l["id"] for p in m["packages"] for l in p["listings"]):
                 self.assertIn('href="/listing/%s"' % ev_id, body)
         # one result per model in search, recent and browse
-        for path in ("/search?q=dinov2", "/", "/browse"):
+        for path in ("/search?q=dinov2", "/"):
             _, _, body = self.get(path)
             self.assertEqual(body.count('href="/model/hf/facebook/dinov2-small"'), 1, path)
+        # browse is ordered by publication date and paginated: once across all its pages
+        self.assertEqual(sum(self.get("/browse?page=%d" % n)[2].count('href="/model/hf/facebook/dinov2-small"')
+                             for n in (1, 2, 3)), 1)
         _, _, body = self.get("/search?q=dinov2")
         self.assertIn("1 model for", body)
         row = row_for(body, "hf/facebook/dinov2-small")
@@ -120,6 +123,25 @@ class RealCatalog(Base):
         self.assertNotIn('href="magnet:', row)
         self.assertNotIn('href="ipfs:', row)
         self.assertNotIn("bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm", row)
+
+    def test_latest_models_by_publication_date(self):
+        res = []
+        for n in (1, 2, 3):
+            res += self.api("/api/models?sort=recent&page=%d" % n)["results"]
+        dates = [r["published"] for r in res]
+        self.assertEqual(len(dates), 22)
+        known = [d for d in dates if d is not None]
+        self.assertEqual(dates, known + [None] * (len(dates) - len(known)))  # unknown dates last
+        self.assertEqual(known, sorted(known, reverse=True))                 # newest first
+        unknown = [r["name"] for r in res[len(known):]]
+        self.assertEqual(unknown, sorted(unknown, key=str.lower))             # then by name
+        self.assertTrue(known and len(known) < len(dates))
+        _, _, home = self.get("/")
+        self.assertIn('<h2 class="section">Latest models', home)
+        self.assertNotIn("Recently added", home)
+        first = res[0]["id"]
+        self.assertLess(home.index('href="/model/%s"' % first), home.index('href="/model/%s"' % res[1]["id"]))
+        self.assertIn("Published <time", self.get("/model/" + first)[2])
 
     def test_qwen3_gguf_without_lineage_tag_stays_separate(self):
         a = self.api("/api/model/hf/qwen/qwen3-0.6b")

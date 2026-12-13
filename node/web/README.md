@@ -17,9 +17,9 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 
 | Path | What |
 |---|---|
-| `/` | search box and recently listed |
-| `/search?q=...` | one result per model (see Model grouping). Full-text search on model name, title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`magnet` = `v1` or `v2`, `v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author, any declared file or manifest sha256; 40-hex an infohash; `btmh:1220...` a v2 hash; a pasted magnet link, `ipfs://` URI or CID its listing. |
-| `/browse` | facet counts and all models, newest first, paginated |
+| `/` | search box, the Get filter (All, Magnet, IPFS, Torrent file, Direct as plain links, `?get=`), and Latest models: models by upstream publication date, newest first |
+| `/search?q=...` | one result per model (see Model grouping). Full-text search on model name, title, publisher, description and other fields; filters `format`, `license`, `quantization`, `get` (one of `magnet`, `ipfs`, `torrent` (an HTTPS `.torrent` file), `https` (a direct download that is not a `.torrent` file); the Get links below the search bar), `mech` (`magnet` = `v1` or `v2`, `v1`, `v2`, `ipfs`, `https`, any of; kept for links and the API), `author` (hex pubkey), `publisher`, `sort` (relevance by default; `recent` = Newest, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author, any declared file or manifest sha256; 40-hex an infohash; `btmh:1220...` a v2 hash; a pasted magnet link, `ipfs://` URI or CID its listing. |
+| `/browse` | facet counts and all models, newest first by publication date, paginated |
 | `/model/<id>` | one model: name, one line of key facts (publisher, packages, size, license, format), then the download options per package (warnings above them), then details per package (full links, revision, license, files, signed listings). `<id>` is `<host prefix>/<owner>/<name>` (for example `hf/...`), `u/<sha256 of the normalised upstream URL>` or `id/<event id>` |
 | `/listing/<id>` | detail: fields, locators, files, claims, withdrawal, supersession, related and claimed-interchangeable packages, raw event |
 | `/snapshot` | "Download the index": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
@@ -30,6 +30,18 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 | `/support` | the operator's donation addresses, only when `donate_enabled` is on and at least one address is valid; otherwise a redirect to `/run` |
 | `/api/models`, `/api/model/<id>` | model-level search and model pages as JSON |
 | `/api/search`, `/api/listing/<id>`, `/api/about` | record-level JSON, one entry per signed listing (unchanged) |
+
+## Publication dates and order
+
+- A listing's date is its signed `["published", unix_seconds, basis]` tag (SCHEMA.md section 2), read by
+  `omi_validate.published_at()`: absent, repeated, malformed, or later than the event's `created_at` or the
+  current time by more than 900 seconds means unknown. `created_at` (signing time) and indexing time are never
+  used as a publication date or as a fallback for ordering.
+- A model's date is the earliest known date among its visible listings, so a later copy, mirror or rediscovery
+  of an old model is not new. Shown as "Published YYYY-MM-DD" on the model page and in a Published column on
+  wide screens; "date unknown" in muted text otherwise.
+- Latest models, Browse, the Get filter and the Newest sort all use one order: known dates newest first, then
+  unknown dates, then by name. Search keeps relevance as its default, with the same date as the tiebreak.
 
 ## Display rules
 

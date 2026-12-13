@@ -320,7 +320,8 @@ class Semantics(Base):
         self.assertIn('href="/model/id/%s#get-direct"' % a["id"], search)
         self.assertNotIn('href="magnet:', search)
         self.assertNotIn('href="https://dl.example.invalid', search)
-        self.assertNotIn(">Torrent", search)  # a magnet link is never called a torrent file
+        # a magnet link is never called a torrent file (the Get filter below the search bar names every method)
+        self.assertNotIn(">Torrent", search[search.index('<main'):])
         model = self.get("/model/id/" + a["id"])[2]
         self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link: opens your BitTorrent app">Magnet<span class="visually-hidden">'
                       ' for Hybrid</span></a>', model)
@@ -353,7 +354,7 @@ class Semantics(Base):
         _, _, search = self.get("/search")
         self.assertIn('href="/model/id/%s#get-torrent" title="Torrent file and what you need for it, on the model page">Torrent file<' % a["id"], search)
         self.assertIn('href="/model/id/%s#get-direct" title="Direct download, on the model page">Direct<' % a["id"], search)
-        self.assertEqual(search.count(">Torrent file<"), 1)
+        self.assertEqual(search[search.index('<main'):].count(">Torrent file<"), 1)
         self.assertIn('href="/model/id/%s#get-magnet" title="Magnet link and what you need for it, on the model page">Magnet<' % b["id"], search)
         model = self.get("/model/id/" + a["id"])[2]
         self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file, '
@@ -384,9 +385,11 @@ class SearchFeatures(Base):
     def corpus(self):
         evs = []
         for i in range(25):
-            evs.append(listing("Llama variant %02d" % i, created_at=T0 + i, x="%040x" % (i + 1),
+            # "recent" orders by the upstream publication date, never by created_at (the signing time)
+            evs.append(listing("Llama variant %02d" % i, created_at=T0 - i, x="%040x" % (i + 1),
                                fmt="gguf" if i % 2 else "safetensors", license="MIT" if i % 3 == 0 else "Apache-2.0",
-                               extra=[["quantization", "Q8_0"]] if i % 5 == 0 else []))
+                               extra=([["quantization", "Q8_0"]] if i % 5 == 0 else []) +
+                               [["published", str(T0 - 86400 * 30 + i)]]))
         evs.append(listing("Mistral ipfs", kind=7864, publisher="Other Lab",
                            extra=[["i", "ipfs:bafybeidmhdaoh23qj4qswhxvofzf4ecdoiwktyoiu6yx2nwzz52kstapua"],
                                   ["file", "w.safetensors", "1000", W2, "weights"]]))

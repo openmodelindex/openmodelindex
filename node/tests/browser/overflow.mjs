@@ -48,7 +48,8 @@ await new Promise((resolve, reject) => {
 });
 
 const evs = readFileSync(FIXTURE, 'utf8').trim().split('\n').map(l => JSON.parse(l));
-const pages = ['/', '/browse', '/help/download', '/search?q=synthlab', '/search?mech=ipfs'];
+const pages = ['/', '/?get=torrent', '/browse', '/help/download', '/search?q=synthlab', '/search?q=datelab&get=magnet&sort=recent',
+  '/search?mech=ipfs'];
 const browser = await launchBrowser({ headless: true });
 const failures = [];
 try {

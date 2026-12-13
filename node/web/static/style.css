@@ -27,6 +27,9 @@ nav { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
 header nav { margin: 0 -.3rem; }
 header nav a { padding: 0 .3rem; }
 nav a[aria-current="page"] { text-decoration: none; color: var(--bg); background: var(--fg); }
+/* Get filter below the search bar: the same links and current-page marking as the site links. */
+header nav.getnav { margin: .55rem -.3rem 0; align-items: baseline; }
+.getnav .getlabel { color: var(--muted); padding: 0 .3rem; }
 button.copy { font-size: .8rem; padding: .05rem .5rem; margin-left: .4rem; font-weight: normal; vertical-align: baseline; }
 button { font: inherit; padding: .35rem .9rem; border: 1px solid #767676; background: var(--head); color: var(--fg); cursor: pointer; }
 select, input { font: inherit; }
@@ -104,13 +107,14 @@ ul.plain { padding-left: 1.1rem; }
 .results .fmt { width: 9rem; }
 .results .num { width: 10rem; }
 .results .getvia { width: 14rem; }
+.results .pubdate { width: 6.6rem; }
 .results td { padding: .42rem .5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: baseline; }
 .results tbody tr:hover { background: var(--head); }
 .results .modelname a { font-weight: 600; text-decoration: none; }
 .results .modelname a:hover { text-decoration: underline; }
 /* A method that needs a choice: links to that method's section of the model page (marked with a trailing arrow). */
 a.choose { white-space: nowrap; }
-.results td.pub, .results td.fmt, .results td.modelsize { color: var(--muted); }
+.results td.pub, .results td.fmt, .results td.modelsize, .results td.pubdate { color: var(--muted); }
 .mark { font-size: .78rem; color: var(--muted); border: 1px solid var(--line); padding: 0 .3rem; margin-left: .25rem; white-space: nowrap; }
 .getvia a, .getrow a { margin-right: .7rem; white-space: nowrap; }
 .getvia a:last-child, .getrow a:last-child { margin-right: 0; }
@@ -186,7 +190,7 @@ footer { margin-top: 2.5rem; border-top: 1px solid var(--line); color: var(--mut
 footer a { color: inherit; }
 
 @media (max-width: 60rem) {
-  .results .pub, .results th.pub { display: none; }
+  .results .pub, .results th.pub, .results .pubdate { display: none; }
 }
 @media (max-width: 40rem) {
   body { font-size: 14px; padding: 0 .6rem 1rem; }
@@ -201,6 +205,7 @@ footer a { color: inherit; }
   .results td { border: 0; padding: 0; width: auto !important; }
   .results td.modelname { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
   .results td.fmt, .results td.modelsize { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: .9rem; }
+  .results td.pubdate { display: block; flex: 0 1 auto; font-size: .9rem; }
   .results td.getvia { flex: 1 1 auto; text-align: right; }
   .packages thead { display: none; }
   .packages tr { display: flex; flex-wrap: wrap; gap: 0 .6rem; border-bottom: 1px solid var(--line); padding: .4rem 0; }

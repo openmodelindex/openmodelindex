@@ -48,11 +48,16 @@ VERSION = "0.2.5"
 LIB = os.path.dirname(os.path.realpath(__file__))
 
 MECH_V1, MECH_V2, MECH_IPFS, MECH_HTTPS = 1, 2, 4, 8
+# Index-only bits for the Get filter: an HTTPS download that is a .torrent file, and one that is not. MECH_HTTPS
+# stays set for both, so the record-level "https" mechanism keeps its meaning.
+MECH_TORRENT, MECH_DIRECT = 16, 32
 MECHS = [("v1", MECH_V1, "Magnet (BitTorrent v1)"), ("v2", MECH_V2, "Magnet (BitTorrent v2)"),
          ("ipfs", MECH_IPFS, "IPFS"), ("https", MECH_HTTPS, "Direct")]
 MECH_BY_KEY = {k: (bit, label) for k, bit, label in MECHS}
 MECH_BY_KEY["magnet"] = (MECH_V1 | MECH_V2, "Magnet")  # filter shortcut: either BitTorrent version
-FILTER_MECHS = [("magnet", "Magnet"), ("ipfs", "IPFS"), ("https", "Direct")]
+# The Get filter below the search bar, in this order; labels come from TRANSPORT_LABELS.
+GET_FILTERS = (("magnet", MECH_V1 | MECH_V2), ("ipfs", MECH_IPFS), ("torrent", MECH_TORRENT), ("https", MECH_DIRECT))
+GET_BITS = dict(GET_FILTERS)
 THEMES = {"plain", "pirate", "archive"}
 MAX_QUERY = 256
 MAX_PAGE = 200
@@ -710,7 +715,7 @@ def parse_locator_query(q):
 
 # ---------------------------------------------------------------- projection
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, kind INTEGER, created_at INTEGER, valid INTEGER,
@@ -720,8 +725,9 @@ CREATE TABLE IF NOT EXISTS listings(n INTEGER PRIMARY KEY, id TEXT UNIQUE, kind 
     quantization TEXT, architecture TEXT, revision TEXT, size INTEGER, mech INTEGER, x TEXT, btmh TEXT,
     withdrawn INTEGER DEFAULT 0, superseded INTEGER DEFAULT 0, warnings INTEGER DEFAULT 0,
     gkey TEXT, gname TEXT, gowner TEXT, variant INTEGER DEFAULT 0, archive TEXT, upstream TEXT, gcanon TEXT,
-    ghost TEXT);
+    ghost TEXT, published INTEGER, gpub INTEGER);
 CREATE INDEX IF NOT EXISTS listings_gkey ON listings(gkey);
+CREATE INDEX IF NOT EXISTS listings_gpub ON listings(gpub);
 CREATE TABLE IF NOT EXISTS lookup(listing_id TEXT, k TEXT, PRIMARY KEY(listing_id, k));
 CREATE INDEX IF NOT EXISTS lookup_k ON lookup(k);
 CREATE INDEX IF NOT EXISTS listings_created ON listings(created_at);
@@ -754,6 +760,19 @@ UPDATE listings SET
   warnings = (SELECT COUNT(*) FROM label_targets lt JOIN labels lb ON lb.id = lt.label_id
       WHERE lt.target_id = listings.id AND lb.claim = 'security_warning' AND lb.result = 'confirmed')
 """
+
+# The model's publication date: the earliest known published date among the group's visible listings (all of
+# them when none is visible), so a later copy, mirror or rediscovery of an old model never makes it new. NULL is
+# unknown. Ingest and signing times are never used.
+GPUB_SQL = """
+UPDATE listings SET gpub = (SELECT CASE WHEN SUM(l2.withdrawn = 0 AND l2.superseded = 0) > 0
+      THEN MIN(CASE WHEN l2.withdrawn = 0 AND l2.superseded = 0 THEN l2.published END) ELSE MIN(l2.published) END
+  FROM listings l2 WHERE l2.gkey = listings.gkey)
+"""
+# Chronological order of model groups (columns of the grouped query): known dates newest first, then unknown,
+# then by name. The same rule everywhere: home page, browse, the Get filter and the "Newest" sort.
+NEWEST_GROUPS = "MIN(p) IS NULL, MIN(p) DESC, MIN(t) COLLATE NOCASE, g"
+NEWEST_LISTINGS = "l.gpub IS NULL, l.gpub DESC, l.published IS NULL, l.published DESC, l.title COLLATE NOCASE, l.id"
 
 
 def read_deny_ids(path):
@@ -901,6 +920,8 @@ class Projection:
                     mech |= MECH_IPFS
             elif t[0] == "download":
                 mech |= MECH_HTTPS
+                if len(t) > 1 and V.check_https(t[1]) is None:
+                    mech |= MECH_TORRENT if locator_transport(t[1]) == "torrent" else MECH_DIRECT
         ident = model_identity(ev)
         src = provenance(ev)
         other = " ".join([tv("format"), tv("license"), tv("quantization"), tv("architecture"), tv("revision")] +
@@ -910,11 +931,12 @@ class Projection:
         cur = self.db.execute(
             "INSERT INTO listings(id, kind, pubkey, created_at, title, publisher, description, format, license,"
             " quantization, architecture, revision, size, mech, x, btmh, gkey, gname, gowner, variant, archive, upstream,"
-            " gcanon, ghost) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " gcanon, ghost, published) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (ev["id"], ev["kind"], ev["pubkey"], ev["created_at"], tv("title"), tv("publisher"), ev.get("content", ""),
              tv("format"), tv("license"), tv("quantization"), tv("architecture"), tv("revision"),
              V.canonical_int(tv("size")) or 0, mech, x, btmh, ident["key"], ident["name"], ident["owner"],
-             1 if ident["variant"] else 0, src["archive"], src["upstream"], ident["canonical"], ident["host"]))
+             1 if ident["variant"] else 0, src["archive"], src["upstream"], ident["canonical"], ident["host"],
+             V.published_at(ev)))
         self.db.execute("INSERT INTO fts(rowid, title, publisher, description, other) VALUES(?,?,?,?,?)",
                         (cur.lastrowid, tv("title"), tv("publisher"), ev.get("content", ""), other))
         for d in V.weight_digests(ev):
@@ -994,6 +1016,7 @@ class Projection:
     def _recompute_flags(self):
         self.db.execute("BEGIN")
         self.db.execute(FLAGS_SQL)
+        self.db.execute(GPUB_SQL)
         self.db.execute("COMMIT")
 
     def counts_match(self):
@@ -1077,12 +1100,13 @@ def fts_query(q):
 
 class Search:
     def __init__(self, q="", fmt="", license="", quant="", mechs=(), author="", publisher="",
-                 show_all=False, sort="", page=1, page_size=50):
+                 show_all=False, sort="", page=1, page_size=50, get=""):
         self.q = (q or "").strip()[:MAX_QUERY]
         self.fmt = (fmt or "")[:256]
         self.license = (license or "")[:256]
         self.quant = (quant or "")[:256]
         self.mechs = [m for m in mechs if m in MECH_BY_KEY]
+        self.get = get if get in GET_BITS else ""
         self.author = author if V.HEX64.match(author or "") else ""
         self.publisher = (publisher or "")[:256]
         self.show_all = bool(show_all)
@@ -1101,12 +1125,12 @@ class Search:
             page = 1
         return cls(q=one("q"), fmt=one("format"), license=one("license"), quant=one("quantization"),
                    mechs=p.get("mech", [])[:4], author=one("author"), publisher=one("publisher"),
-                   show_all=one("show") == "all", sort=one("sort"), page=page, page_size=page_size)
+                   show_all=one("show") == "all", sort=one("sort"), page=page, page_size=page_size, get=one("get"))
 
     def params(self, **over):
         d = {"q": self.q, "format": self.fmt, "license": self.license, "quantization": self.quant,
              "author": self.author, "publisher": self.publisher, "show": "all" if self.show_all else "",
-             "sort": self.sort, "page": str(self.page)}
+             "get": self.get, "sort": self.sort, "page": str(self.page)}
         d.update(over)
         items = [(k, v) for k, v in d.items() if v and not (k == "page" and v == "1")]
         items += [("mech", m) for m in self.mechs]
@@ -1163,6 +1187,9 @@ class Search:
                 mask |= MECH_BY_KEY[m][0]
             where.append("(l.mech & ?) != 0")
             args.append(mask)
+        if self.get:
+            where.append("(l.mech & ?) != 0")
+            args.append(GET_BITS[self.get])
         return joins, where, args, rank
 
     def run_models(self, db):
@@ -1181,10 +1208,10 @@ class Search:
             allc = (" WHERE " + " AND ".join(where)) if where else ""
             hidden = db.execute("SELECT COUNT(DISTINCT l.gkey) FROM listings l" + joins + allc, args).fetchone()[0] - total
         sort = self.sort or ("relevance" if rank else "recent")
-        order = {"relevance": "MIN(r), MAX(c) DESC, g", "recent": "MAX(c) DESC, g", "size": "MAX(s) DESC, g",
+        order = {"relevance": "MIN(r), " + NEWEST_GROUPS, "recent": NEWEST_GROUPS, "size": "MAX(s) DESC, g",
                  "title": "MIN(t) COLLATE NOCASE, g"}[sort if (sort != "relevance" or rank) else "recent"]
         # LIMIT -1 keeps SQLite from flattening the subquery, so bm25() stays in a plain FTS query.
-        inner = "SELECT l.gkey AS g, l.created_at AS c, l.size AS s, l.gname AS t, %s AS r %s LIMIT -1" % (rank or "0", base)
+        inner = "SELECT l.gkey AS g, l.gpub AS p, l.size AS s, l.gname AS t, %s AS r %s LIMIT -1" % (rank or "0", base)
         rows = db.execute("SELECT g FROM (" + inner + ") GROUP BY g ORDER BY " + order + " LIMIT ? OFFSET ?",
                           args + [self.page_size, (self.page - 1) * self.page_size]).fetchall()
         return total, hidden, [r[0] for r in rows]
@@ -1192,11 +1219,11 @@ class Search:
     def run(self, db):
         """Record-level search (the /api/search contract): one row per listing."""
         joins, where, args, rank = self._clauses()
-        order = "l.created_at DESC, l.id"
+        order = NEWEST_LISTINGS
         if rank and self.sort in ("", "relevance"):
-            order = rank + ", l.created_at DESC"
+            order = rank + ", " + NEWEST_LISTINGS
         if self.sort == "recent":
-            order = "l.created_at DESC, l.id"
+            order = NEWEST_LISTINGS
         elif self.sort == "size":
             order = "l.size DESC, l.id"
         elif self.sort == "title":
@@ -1220,7 +1247,7 @@ class Search:
 
 def row_dict(r):
     d = {k: r[k] for k in ("id", "kind", "pubkey", "created_at", "title", "publisher", "format", "license",
-                           "quantization", "architecture", "revision", "size")}
+                           "quantization", "architecture", "revision", "size", "published")}
     d["mechanisms"] = [k for k, bit, _ in MECHS if r["mech"] & bit]
     d["withdrawn"] = bool(r["withdrawn"])
     d["superseded"] = bool(r["superseded"])
@@ -1419,7 +1446,12 @@ def model_group(db, gkey, trusted=frozenset()):
         packages.append({"members": ms, "locators": locs, "basis": None if len(ms) == 1 else
                          "identical complete declared file lists" if same_files else
                          "package equivalence label by a verifier this operator trusts"})
-    packages.sort(key=lambda p: (-max(m["row"]["created_at"] for m in p["members"]), p["members"][0]["row"]["id"]))
+    for p in packages:
+        known = [m["row"]["published"] for m in p["members"] if m["row"]["published"] is not None]
+        p["published"] = min(known) if known else None
+    # Newest publication first, unknown dates last; then the newest statement, then the id (stable).
+    packages.sort(key=lambda p: (p["published"] is None, -(p["published"] or 0),
+                                 -max(m["row"]["created_at"] for m in p["members"]), p["members"][0]["row"]["id"]))
     for n, p in enumerate(packages, 1):
         p["n"] = n
     get = {k: [] for k in TRANSPORT_ORDER}
@@ -1456,6 +1488,8 @@ def model_group(db, gkey, trusted=frozenset()):
             "quantizations": distinct("quantization"), "licenses": distinct("license"),
             "size_min": min(sizes) if sizes else 0, "size_max": max(sizes) if sizes else 0,
             "created_at": max(m["row"]["created_at"] for m in shown),
+            "published": rows[0]["gpub"],
+            "published_basis": published_basis(members, rows[0]["gpub"]),
             "signers": sorted(set(m["row"]["pubkey"] for m in shown)),
             "warnings": sum(len(m["warnings"]) for m in shown),
             # warnings signed by someone other than the listing's author (routine self-declared cautions excluded)
@@ -1464,6 +1498,15 @@ def model_group(db, gkey, trusted=frozenset()):
             "superseded": not visible and any(m["row"]["superseded"] for m in hidden),
             "packages": packages, "hidden": hidden, "get": get, "sources": sources, "lineage": lineage,
             "listing_count": total_members, "truncated": total_members > len(rows)}
+
+
+def published_basis(members, ts):
+    """Where the model's date comes from: the basis text of the listings that state that date (claims, shown as
+    text), or ""."""
+    if ts is None:
+        return ""
+    return ", ".join(sorted(set(V.published_basis(m["event"]) for m in members
+                                if m["row"]["published"] == ts and V.published_basis(m["event"]))))[:200]
 
 
 def format_name(fmt):
@@ -1653,10 +1696,11 @@ def model_json(g):
         return dict(row_dict(m["row"]), source=m["source"], files_complete=m["files"] is not None,
                     security_warnings=m["warnings"], package_equivalence_claims=m["equivalence"])
     return {"id": g["id"], "name": g["name"], "publisher": g["owner"], "upstream_repository": g["canonical"] or None,
+            "published": g["published"], "published_basis": g["published_basis"] or None,
             "publishers_claimed": g["publishers_claimed"], "formats": g["formats"], "quantizations": g["quantizations"],
             "licenses": g["licenses"], "listing_count": g["listing_count"], "sources": g["sources"],
             "lineage": g["lineage"], "security_warning_claims": g["warnings"],
-            "packages": [{"package": p["n"], "interchangeable_listings": len(p["members"]) > 1,
+            "packages": [{"package": p["n"], "published": p["published"], "interchangeable_listings": len(p["members"]) > 1,
                           "interchangeable_basis": p["basis"], "listings": [member(m) for m in p["members"]],
                           "locators": [loc for loc, _ in p["locators"]]} for p in g["packages"]],
             "withdrawn_or_superseded_listings": [dict(row_dict(m["row"]), source=m["source"]) for m in g["hidden"]],
@@ -1783,7 +1827,7 @@ class Pages:
         self._nip11 = (0, None, None)
 
     # layout
-    def page(self, title, body, q="", current=None):
+    def page(self, title, body, q="", current=None, below=""):
         c = self.cfg
         notice = ""
         p = self.projection
@@ -1816,7 +1860,7 @@ class Pages:
 <button type="submit">Search</button>
 </form>
 <nav aria-label="Main">{nav}</nav>
-</div>
+</div>{below}
 </header>
 <main id="main">
 {notice}{body}
@@ -1831,7 +1875,7 @@ class Pages:
 """.format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=self.tagline(), maxq=MAX_QUERY,
            brand=('<img class="wordmark" src="/static/piraitebay-wordmark.svg" alt="%s" width="1041" height="252">' % h(c["title"]))
            if c.get("wordmark") == "piraitebay" and c["theme"] == "pirate" else h(c["title"]),
-           q=h(q), notice=notice, body=body, footer=self.with_omi(c["footer"]), nav=self.nav(current),
+           q=h(q), notice=notice, body=body, below=below, footer=self.with_omi(c["footer"]), nav=self.nav(current),
            links=" · ".join(links))
 
     NAV = (("/browse", "Browse"), ("/about", "About"), ("/run", "Run a node"))
@@ -1990,11 +2034,31 @@ class Pages:
                        '<span aria-hidden="true"> \u203a</span></a>' % (h(g["id"]), METHOD_ANCHOR[key], h(title), h(label), b(g["name"])))
         return " ".join(out)
 
+    def get_nav(self, s, path):
+        """Download method filter right below the search bar: plain links, the selected one marked. On search
+        pages the links keep the current query and filters; the order stays chronological in every filter."""
+        def href(key):
+            if path == "/":
+                return "/" + ("?get=" + key if key else "")
+            qs = s.params(get=key, page="1")
+            return path + ("?" + qs if qs else "")
+        links = []
+        for key, label in [("", "All")] + [(k, TRANSPORT_LABELS[k]) for k, _ in GET_FILTERS]:
+            cur = ' aria-current="page"' if s.get == key else ""
+            links.append('<a href="%s"%s>%s</a>' % (h(href(key)), cur, h(label)))
+        return '\n<nav class="getnav" aria-label="Download method"><span class="getlabel">Get:</span> %s</nav>' % " ".join(links)
+
+    def published_cell(self, ts):
+        if ts is None:
+            return '<span class="muted">unknown</span>'
+        return '<time datetime="%s">%s</time>' % (h(when(ts, True)), h(when(ts, True)))
+
     def results_table(self, groups):
         if not groups:
             return '<p class="empty">No models found.</p>'
         out = ['<table class="results"><thead><tr><th scope="col">Model</th><th scope="col" class="pub">Publisher</th>'
                '<th scope="col" class="fmt">Format</th><th scope="col" class="num">Size</th>'
+               '<th scope="col" class="pubdate">Published</th>'
                '<th scope="col" class="getvia">Get</th></tr></thead><tbody>']
         for g in groups:
             marks = []
@@ -2010,10 +2074,10 @@ class Pages:
             fmt = format_list(g["formats"])
             out.append('<tr><td class="modelname"><a href="/model/%s" title="%s">%s</a>%s</td>'
                        '<td class="pub" title="%s">%s</td><td class="fmt" title="%s">%s</td><td class="num modelsize">%s</td>'
-                       '<td class="getvia">%s</td></tr>' % (
+                       '<td class="pubdate">%s</td><td class="getvia">%s</td></tr>' % (
                            h(g["id"]), h(g["name"]), b(g["name"]), mark, h(g["owner"]), b(clip(g["owner"], 40)), h(fmt),
                            b(clip(fmt, 40)),
-                           h(size_range(g["size_min"], g["size_max"])), self.get_via(g)))
+                           h(size_range(g["size_min"], g["size_max"])), self.published_cell(g["published"]), self.get_via(g)))
         out.append("</tbody></table>")
         out.append('<p class="howto small">Magnet, IPFS and the other methods explained: <a href="/help/download">How to download</a></p>')
         return "".join(out)
@@ -2045,8 +2109,6 @@ class Pages:
             if current and not seen:
                 opts.append('<option value="%s" selected>%s</option>' % (h(current), h(current)))
             return '<select name="%s" aria-label="%s">%s</select>' % (name, label, "".join(opts))
-        mech_opts = ['<option value="">Get: any</option>'] + [
-            '<option value="%s"%s>%s</option>' % (k, " selected" if s.mechs == [k] else "", label) for k, label in FILTER_MECHS]
         sorts = "".join('<option value="%s"%s>%s</option>' % (v, " selected" if s.sort == v else "", t)
                         for v, t in (("", "Best match"), ("recent", "Newest"), ("size", "Largest"), ("title", "Name")))
         hidden = ""
@@ -2056,15 +2118,18 @@ class Pages:
                 hidden += '<input type="hidden" name="%s" value="%s">' % (k, h(v))
         if s.show_all:
             hidden += '<input type="hidden" name="show" value="all">'
-        active = any([s.fmt, s.license, s.quant, s.mechs, s.sort])
+        if s.get:
+            hidden += '<input type="hidden" name="get" value="%s">' % h(s.get)
+        for m in s.mechs:
+            hidden += '<input type="hidden" name="mech" value="%s">' % h(m)
+        active = any([s.fmt, s.license, s.quant, s.sort])
         return """<details class="filterbox"{open}><summary>Filters</summary><form class="filters" action="/search" method="get">
 <input type="hidden" name="q" value="{q}">{hidden}
-{fmt} {quant} {lic} <select name="mech" aria-label="Get">{mechs}</select> <select name="sort" aria-label="Sort">{sorts}</select>
+{fmt} {quant} {lic} <select name="sort" aria-label="Sort">{sorts}</select>
 <button type="submit">Apply</button>
 </form></details>""".format(open=" open" if active else "", q=h(s.q), hidden=hidden, fmt=select("format", "Format", s.fmt, "format"),
                   lic=select("license", "License", s.license, "license"),
-                  quant=select("quantization", "Quantization", s.quant, "quantization"), mechs="".join(mech_opts),
-                  sorts=sorts)
+                  quant=select("quantization", "Quantization", s.quant, "quantization"), sorts=sorts)
 
     def hidden_note(self, hidden, s, path):
         if not hidden:
@@ -2087,17 +2152,23 @@ class Pages:
         body = '<h1 class="visually-hidden">%s</h1>%s%s%s%s<p class="api"><a href="/api/models?%s">JSON</a></p>' % (
             h(head), self.filter_form(db, s), summary, self.results_table(self.groups(db, keys)),
             self.pager(s, total, path), h(s.params()))
-        return self.page(head if not s.q else "%s: %s" % (head, s.q), body, s.q)
+        return self.page(head if not s.q else "%s: %s" % (head, s.q), body, s.q,
+                         below=self.get_nav(s, path) if path == "/search" else "")
 
-    def home(self, db):
+    def home(self, db, get=""):
         st = stats(db)
-        s = Search(sort="recent", page_size=20)
-        _, _, keys = s.run_models(db)
+        s = Search(sort="recent", page_size=20, get=get)
+        total, _, keys = s.run_models(db)
+        if s.get:
+            count = "%d model%s with %s" % (total, "" if total == 1 else "s", TRANSPORT_LABELS[s.get])
+            more = '<a href="/search?%s">All models with %s</a>' % (h(s.params(sort="")), h(TRANSPORT_LABELS[s.get]))
+        else:
+            count = "%d model%s on this node" % (st["models"], "" if st["models"] == 1 else "s")
+            more = '<a href="/browse">Browse all models</a>'
         body = """<h1 class="visually-hidden">Search</h1>
-<h2 class="section">Recently added <span class="count">{models} model{ms} on this node</span></h2>{table}
-<p class="more"><a href="/browse">Browse all models</a></p>""".format(
-            models=st["models"], ms="" if st["models"] == 1 else "s", table=self.results_table(self.groups(db, keys)))
-        return self.page("Search", body, current="/")
+<h2 class="section">Latest models <span class="count">{count}, newest first by publication date</span></h2>{table}
+<p class="more">{more}</p>""".format(count=h(count), more=more, table=self.results_table(self.groups(db, keys)))
+        return self.page("Search", body, current="/", below=self.get_nav(s, "/"))
 
     def browse(self, db, s):
         s.sort = s.sort or "recent"
@@ -2109,8 +2180,6 @@ class Pages:
                 blocks.append('<div class="facet"><h2>%s</h2><ul>%s</ul></div>' % (label, "".join(
                     '<li><a href="/search?%s" title="%s">%s</a> <span class="count">%d</span></li>' % (
                         h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), b(clip(r["v"], 40)), r["c"]) for r in items)))
-        blocks.append('<div class="facet"><h2>Get</h2><ul>%s</ul></div>' % "".join(
-            '<li><a href="/search?mech=%s">%s</a></li>' % (k, label) for k, label in FILTER_MECHS))
         total, hidden, keys = s.run_models(db)
         body = ('<h1>Browse</h1><div class="facets">%s</div>'
                 '<h2 class="section">All models <span class="count">%d, newest first.%s</span></h2>%s%s'
@@ -2149,6 +2218,16 @@ class Pages:
             b(l["claim"]), b(note), b(l["result"]), h(l["author"]), h(l["author"]), b(short(l["author"])),
             " (listing author)" if l["author"] == listing_author else "",
             h(when(l["observed_at"], True)), h(when(l["created_at"], True)), b(l["explanation"]), loc, ev, b(l["method"]))
+
+    def published_fact(self, g):
+        """The model's publication date (the earliest one its listings state), or "date unknown". Never the time a
+        listing was signed or indexed."""
+        if g["published"] is None:
+            return '<span class="muted">date unknown</span>'
+        basis = g.get("published_basis") or ""
+        return 'Published <time datetime="%s"%s>%s</time>' % (
+            h(when(g["published"], True)), (' title="Earliest date stated by its listings: %s"' % h(basis)) if basis else "",
+            h(when(g["published"], True)))
 
     def facts_line(self, bits):
         return '<p class="factsline">%s</p>' % " · ".join(b for b in bits if b)
@@ -2448,6 +2527,9 @@ class Pages:
             ("Size", '%s <span class="muted">(%s bytes)</span>' % (h(human_size(L["size"])), h(L["size"]))),
             ("Signed by", '<a class="mono" href="/search?author=%s">%s</a><br><span class="mono small">%s</span>' % (
                 h(ev["pubkey"]), h(ev["pubkey"]), h(npub(ev["pubkey"])))),
+            ("Published", ('%s <span class="muted">(as claimed%s)</span>' % (
+                h(when(V.published_at(ev), True)), (", from " + b(V.published_basis(ev))) if V.published_basis(ev) else ""))
+             if V.published_at(ev) is not None else '<span class="muted">date unknown</span>'),
             ("Listed", h(when(ev["created_at"]))),
             ("Event", '<span class="mono small">%s</span> (kind %d)' % (h(ev["id"]), ev["kind"])),
         ]
@@ -2537,7 +2619,7 @@ class Pages:
         multi_signer = len(g["signers"]) > 1
         facts = ['<a href="/search?publisher=%s">%s</a>' % (h(urllib.parse.quote(g["owner"], safe="")), b(g["owner"])) if g["owner"] else "",
                  "%d packages" % n_pk if n_pk > 1 else "", h(size_range(g["size_min"], g["size_max"])),
-                 b(", ".join(g["licenses"])), b(format_list(g["formats"]))]
+                 b(", ".join(g["licenses"])), b(format_list(g["formats"])), self.published_fact(g)]
         out.append(self.facts_line(facts))
         # context and warnings before any download
         if multi_signer:
@@ -3065,7 +3147,7 @@ def make_handler(app):
                                        "hidden_withdrawn_or_superseded": hidden,
                                        "results": [model_json(g) for g in app.pages.groups(db, keys)]})
             if path == "/":
-                return self.send(200, app.pages.home(db))
+                return self.send(200, app.pages.home(db, ((params.get("get") or [""])[0])))
             if path in ("/search", "/api/search"):
                 s = Search.from_params(params, page_size)
                 if api:

@@ -131,7 +131,50 @@ def synthetic_events():
                        kind=2003, pubkey=key(2), created_at=T0 + 9)
     assert V.validate_event(honest) == [] and V.validate_event(hostile) == []
     evs += [honest, hostile]
+    evs += dated_events()
     return evs
+
+
+DAY = 86400
+# 7. Publication dates: known, ancient, a newer re-upload of an old model, a date after signing, and malformed values.
+# (model, [(published tag values or None, locator tag), ...]); each model is one group (its own upstream repository).
+DATED = (
+    ("date-new", [(["published", str(T0 - DAY)], ["x", "a1" * 20])]),
+    ("date-old", [(["published", str(T0 - 400 * DAY)], ["i", "ipfs:" + cid("dated", "old")])]),
+    ("date-reupload", [(["published", str(T0 - 800 * DAY), "upstream:createdAt"], ["x", "a2" * 20]),
+                       (["published", str(T0 - 3600)], ["download", "https://dl.example.org/dates/reupload.torrent"])]),
+    ("date-ancient", [(["published", "1"], ["download", "https://dl.example.org/dates/ancient.safetensors"])]),
+    ("date-future", [(["published", str(T0 + 50 * 365 * DAY)], ["x", "a3" * 20])]),
+    ("date-malformed", [(["published", "2025-04-29"], ["x", "b1" * 20]), (["published", "-5"], ["x", "b2" * 20]),
+                        (["published", "0123"], ["i", "ipfs:" + cid("dated", "pad")]),
+                        (["published", "0"], ["download", "https://dl.example.org/dates/zero.safetensors"]),
+                        (["published", ""], ["download", "https://dl.example.org/dates/empty.torrent"]),
+                        (["published", "9" * 20], ["x", "b3" * 20]),
+                        (None, ["x", "b4" * 20])]),
+)
+# Expected chronological order of these models: known dates newest first (a model's date is its earliest package's),
+# then unknown dates by name.
+DATED_ORDER = ["date-new", "date-old", "date-reupload", "date-ancient", "date-future", "date-malformed"]
+
+
+def dated_events():
+    out = []
+    for name, pkgs in DATED:
+        ref = "https://huggingface.co/datelab/%s/tree/%s" % (name, "4" * 40)
+        for j, (pub, loc) in enumerate(pkgs):
+            extra = [loc, ["file", "w%d.safetensors" % j, "10", digest("dated", name, j), "weights"]]
+            if pub is None:
+                pass
+            elif name == "date-malformed" and j == 0:
+                extra += [pub, ["published", str(T0 - DAY)]]  # repeated: ambiguous, so unknown
+            else:
+                extra.append(pub)
+            kind = 2003 if loc[0] == "x" else 7864
+            ev = required("datelab/%s package %d" % (name, j), "datelab", ref, "safetensors", 10, extra, kind=kind,
+                          pubkey=key(j % 3), created_at=T0 + j)
+            assert V.validate_event(ev) == [], (name, V.validate_event(ev))  # signed: valid, the date is just unknown
+            out.append(ev)
+    return out
 
 
 def write_fixture(path=FIXTURE):
@@ -199,6 +242,7 @@ class Synthetic(Base):
     def test_every_page_is_well_formed_and_escaped(self):
         paths = {"/", "/browse", "/help/download", "/search?q=synthlab", "/search?q=" + urllib.parse.quote(CJK),
                  "/search?q=" + urllib.parse.quote(LONG), "/search?mech=ipfs", "/search?mech=magnet", "/search?mech=https"}
+        paths |= {"/?get=" + k for k, _ in W.GET_FILTERS} | {"/search?q=synthlab&get=" + k for k, _ in W.GET_FILTERS}
         for ev in self.evs:
             if ev["kind"] != 1985:
                 paths.add("/listing/" + ev["id"])
@@ -278,6 +322,51 @@ class Synthetic(Base):
         lst = self.page("/listing/" + rtl["id"])
         self.assertIn('<h1 dir="auto">', lst)
         self.assertIn("<bdi>%s</bdi>" % W.h(RTL), lst)
+
+    def dated_ids(self, query=""):
+        d = self.api("/api/models?q=datelab&sort=recent" + query)
+        return [r["id"].rsplit("/", 1)[-1] for r in d["results"]]
+
+    def test_publication_dates_order_and_unknowns(self):
+        self.assertEqual(self.dated_ids(), DATED_ORDER)
+        m = self.api("/api/model/hf/datelab/date-reupload")
+        self.assertEqual(m["published"], T0 - 800 * DAY)  # the earliest package date: a re-upload is not new
+        self.assertEqual(m["published_basis"], "upstream:createdAt")
+        self.assertEqual([p["published"] for p in m["packages"]], [T0 - 3600, T0 - 800 * DAY])
+        for name in ("date-future", "date-malformed"):
+            self.assertIsNone(self.api("/api/model/hf/datelab/" + name)["published"], name)
+        self.assertEqual(self.api("/api/model/hf/datelab/date-ancient")["published"], 1)
+        body = self.page("/model/hf/datelab/date-ancient")
+        self.assertIn('Published <time datetime="1970-01-01">1970-01-01</time>', body)
+        for name in ("date-future", "date-malformed"):
+            body = self.page("/model/hf/datelab/" + name)
+            self.assertIn('<span class="muted">date unknown</span>', body)
+            self.assertNotIn("Published <time", body)
+        # The home page: dated models first, newest first, every unknown after them; never the signing time.
+        home = self.page("/")
+        rows = re.findall(r'<tr><td class="modelname"><a href="/model/([^"]+)"', home)
+        dated = [r for r in rows if r.startswith("hf/datelab/")]
+        self.assertEqual(rows[:4], ["hf/datelab/" + n for n in DATED_ORDER[:4]])
+        self.assertEqual([r.rsplit("/", 1)[-1] for r in dated], [n for n in DATED_ORDER if "hf/datelab/" + n in rows])
+        self.assertIn('<time datetime="%s">' % W.when(T0 - DAY, True), home)
+        # the same rule on browse and in search with the Newest sort
+        browse = self.page("/browse")
+        self.assertEqual(re.findall(r'<td class="modelname"><a href="/model/(hf/datelab/[^"]+)"', browse)[:4], rows[:4])
+
+    def test_get_filter_keeps_chronological_order(self):
+        methods = {"date-new": {"magnet"}, "date-old": {"ipfs"}, "date-reupload": {"magnet", "torrent"},
+                   "date-ancient": {"https"}, "date-future": {"magnet"}, "date-malformed": {"magnet", "ipfs", "https", "torrent"}}
+        for get in ("magnet", "ipfs", "torrent", "https"):
+            want = [n for n in DATED_ORDER if get in methods[n]]
+            self.assertEqual(self.dated_ids("&get=" + get), want, get)
+            body = self.page("/?get=" + get)
+            self.assertIn('<a href="/?get=%s" aria-current="page">%s</a>' % (get, W.TRANSPORT_LABELS[get]), body)
+            self.assertEqual(body.count('aria-current="page"'), 1, get)
+            rows = [r.rsplit("/", 1)[-1] for r in re.findall(r'href="/model/hf/datelab/([^"#]+)"', body)]
+            self.assertEqual([r for r in dict.fromkeys(rows)], want, get)
+            body = self.page("/search?q=datelab&sort=recent&get=" + get)
+            self.assertIn('href="/search?q=datelab&amp;get=%s&amp;sort=recent" aria-current="page"' % get, body)
+            self.assertIn('href="/search?q=datelab&amp;sort=recent">All</a>', body)  # All keeps the query
 
     def test_hostile_hybrid_never_stands_in_for_the_honest_magnet(self):
         honest = [e for e in self.evs if ["x", "6" * 40] in e["tags"]][0]

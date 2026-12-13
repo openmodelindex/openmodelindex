@@ -409,7 +409,8 @@ class Review(Base):
         self.assertEqual(W.magnet_named(named, "other"), named)
         self.start([hf("lab/f", "f", kind=2003, x="5" * 40), hf("lab/g", "g", extra=[["i", "ipfs:" + CID1]])])
         body = self.get("/search")[2]
-        self.assertIn('<option value="magnet">Magnet</option>', body)
+        self.assertIn('<a href="/search?get=magnet">Magnet</a>', body)
+        self.assertEqual(self.api("/api/models?get=magnet")["total"], 1)
         self.assertNotIn("BitTorrent v1)", body)
         self.assertEqual(self.api("/api/models?mech=magnet")["total"], 1)
 
