@@ -541,6 +541,12 @@ def b(value):
     return "<bdi>%s</bdi>" % h(value)
 
 
+def license_text(value):
+    """NOASSERTION (SPDX for "no license found") and an empty value are shown as unknown."""
+    v = (value or "").strip()
+    return "unknown" if not v or v.upper() == "NOASSERTION" else v
+
+
 def clip(value, n=60):
     """A raw signed value shortened for display (with "..."); callers show the full value in a title attribute.
     Used for every value from a listing that may be unfamiliar or arbitrarily long."""
@@ -2105,7 +2111,7 @@ class Pages:
             for r in facets(db, col):
                 sel = " selected" if r["v"] == current else ""
                 seen = seen or bool(sel)
-                opts.append('<option value="%s"%s>%s (%d)</option>' % (h(r["v"]), sel, h(r["v"]), r["c"]))
+                opts.append('<option value="%s"%s>%s (%d)</option>' % (h(r["v"]), sel, h(license_text(r["v"]) if col == "license" else r["v"]), r["c"]))
             if current and not seen:
                 opts.append('<option value="%s" selected>%s</option>' % (h(current), h(current)))
             return '<select name="%s" aria-label="%s">%s</select>' % (name, label, "".join(opts))
@@ -2179,7 +2185,7 @@ class Pages:
             if items:
                 blocks.append('<div class="facet"><h2>%s</h2><ul>%s</ul></div>' % (label, "".join(
                     '<li><a href="/search?%s" title="%s">%s</a> <span class="count">%d</span></li>' % (
-                        h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), b(clip(r["v"], 40)), r["c"]) for r in items)))
+                        h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), b(clip(license_text(r["v"]) if col == "license" else r["v"], 40)), r["c"]) for r in items)))
         total, hidden, keys = s.run_models(db)
         body = ('<h1>Browse</h1><div class="facets">%s</div>'
                 '<h2 class="section">All models <span class="count">%d, newest first.%s</span></h2>%s%s'
@@ -2463,7 +2469,7 @@ class Pages:
         gk = db.execute("SELECT gkey FROM listings WHERE id=?", (eid,)).fetchone()[0]
         gcount = db.execute("SELECT COUNT(*) FROM listings WHERE gkey=?", (gk,)).fetchone()[0]
         fmt = format_name(tv("format")) + ((" " + tv("quantization")) if tv("quantization") else "")
-        out.append(self.facts_line([b(L["publisher"]), h(human_size(L["size"])), b(tv("license")), b(fmt),
+        out.append(self.facts_line([b(L["publisher"]), h(human_size(L["size"])), b(license_text(tv("license"))), b(fmt),
                                     '<a href="/model/%s">%s</a>' % (h(gk), "All %d packages of this model" % gcount if gcount > 1 else "Model page")]))
         # prominent state, before any download
         for w in d["withdrawals"]:
@@ -2519,7 +2525,7 @@ class Pages:
             ("Source", ext_link(tv("r"))),
             ("Mirror", self.source_html(provenance(ev))),
             ("Revision", '<span class="mono">%s</span>' % b(tv("revision"))),
-            ("License", '%s <span class="muted">(as claimed)</span>, evidence %s' % (b(tv("license")), ext_link(tv("license_url")))),
+            ("License", '%s <span class="muted">(as claimed)</span>, evidence %s' % (b(license_text(tv("license"))), ext_link(tv("license_url")))),
             ("Format", b(fmt)),
             ("Architecture", b(tv("architecture"))),
             ("Parameters", b(tv("params"))),
@@ -2619,7 +2625,7 @@ class Pages:
         multi_signer = len(g["signers"]) > 1
         facts = ['<a href="/search?publisher=%s">%s</a>' % (h(urllib.parse.quote(g["owner"], safe="")), b(g["owner"])) if g["owner"] else "",
                  "%d packages" % n_pk if n_pk > 1 else "", h(size_range(g["size_min"], g["size_max"])),
-                 b(", ".join(g["licenses"])), b(format_list(g["formats"])), self.published_fact(g)]
+                 b(", ".join(dict.fromkeys(license_text(x) for x in g["licenses"]))), b(format_list(g["formats"])), self.published_fact(g)]
         out.append(self.facts_line(facts))
         # context and warnings before any download
         if multi_signer:

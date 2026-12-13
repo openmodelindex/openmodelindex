@@ -121,5 +121,14 @@ class NoCatalogNamesInCode(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+
+class LicenseTextTest(unittest.TestCase):
+    def test_noassertion_is_shown_as_unknown(self):
+        self.assertEqual(W.license_text("NOASSERTION"), "unknown")
+        self.assertEqual(W.license_text(""), "unknown")
+        self.assertEqual(W.license_text(None), "unknown")
+        self.assertEqual(W.license_text("apache-2.0"), "apache-2.0")
+
+
 if __name__ == "__main__":
     unittest.main()
