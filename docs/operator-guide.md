@@ -520,6 +520,17 @@ going exits with status 3 and does nothing.
   queue until its terms are clarified. It has no supported way to list its whole catalog, so
   it is checked only for the repositories and search words in `OMI_PIRATEFACE_REPOS` and
   `OMI_PIRATEFACE_QUERIES` (by default, the models named in the original list of magnets).
+- `nostrface`: off by default, read only. It reads the signed catalog on
+  `wss://relay.nostrface.co` (never writes to it) and checks every record with Hugging Face
+  like the other sources. NostrFace has not granted permission to reuse its catalog, so every
+  record is held automatically (reason `source-permission`, never the review queue). To turn
+  it on, add it to `OMI_INGEST_SOURCES` (for example `6529 openface nostrface`). Only after
+  NostrFace grants reuse in writing, also set `OMI_NOSTRFACE_PERMISSION=granted`; records that
+  meet every rule are then published like OpenFace ones. Optional limits:
+  `OMI_NOSTRFACE_MAX_EVENTS` (new events read per run, default 500), `OMI_NOSTRFACE_PAGE`
+  (100), `OMI_NOSTRFACE_TIME_BUDGET` (seconds, 120), `OMI_NOSTRFACE_AUTHORS` (accepted signing
+  keys; default the NostrFace indexer key). Original events are kept in `ingest/nostrface/`.
+  Details: [../catalog/ADMISSION.md](../catalog/ADMISSION.md).
 
 Published records are signed with this node's own key (`keys/author.key`), exactly like
 `omi publish`. If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),

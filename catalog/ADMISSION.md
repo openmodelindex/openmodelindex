@@ -49,6 +49,8 @@ Class (a), rejected:
 | duplicate-in-run | The same package appears twice in one run; the first is kept. |
 | duplicate-key | The source lists the same key twice with different content. |
 | superseded-identity | A newer record from the same source replaces this one. |
+| relayed-restricted | The record relays another source whose terms are unresolved (NostrFace records imported from Pirate Face). A relay is never a way around a source's restrictions. |
+| source-withdrawn | The source's own author withdrew the statement (a NIP-09 deletion by the same key). A listing this node made from it earlier stays as history. |
 
 Unsafe URLs are refused by schema validation (only `https` and the listed locator schemes pass),
 so they are `invalid-data`. Records a node operator removed or withdrew are never published again.
@@ -67,6 +69,7 @@ Class (b), deferred and retried:
 | source-pending | The source has not finished checking the package. |
 | held-other | The importer held the record for another reason it could not decide. |
 | budget | The run's request budget ran out before this record. |
+| source-permission | The source has not granted permission to reuse its catalog. A source-level hold: every record of the source carries it, it is checked again every run (no backoff), `omi ingest approve` cannot override it, and nothing goes to the review queue. It lifts only when the operator records the source's written grant (NostrFace: `OMI_NOSTRFACE_PERMISSION=granted`). |
 
 Class (c), admitted with a note: `license-restrictive`, `license-terms` (conditional or
 accept-first license, shown as declared), `license-archive-differs` (the source uses its own
@@ -153,6 +156,75 @@ apart per site.
   so there is no compliant path. With the source on, leads are rejected as `robots-disallowed`
   and checked again each run.
 
+- `nostrface` (off by default, read only, every record held as `source-permission`): see the
+  next section.
+
+## NostrFace (checked 2026-12-13)
+
+What was verified, read only (no event was sent to any relay):
+
+- Relay: `wss://relay.nostrface.co`. NIP-11 (`Accept: application/nostr+json`): name "NostrFace
+  Relay", pubkey `abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742`,
+  supported_nips 1, 9, 11, 35, 56 (no NIP-77), version 0.2.0. Its source
+  (`server/relay/src/index.ts` in github.com/nostrface/nostrface at 8441f55d) also serves
+  `GET /snapshot.json` (a deduplicated view of up to 5,000 model events plus health events) and
+  `/stats.json`; both answer on the live relay. The connector uses bounded REQ paging instead,
+  because the snapshot leaves out deletions and other statements of the same torrent.
+- Indexer key: the same key is the NIP-11 pubkey, NIP-05 `_@nostrface.co` (also `indexer` and
+  `nostrface`) at https://nostrface.co/.well-known/nostr.json, and
+  `apps/web/public/.well-known/nostr.json` in the repository. It is the only author accepted by
+  default (`OMI_NOSTRFACE_AUTHORS`).
+- robots.txt: https://nostrface.co/robots.txt allows every agent (`Allow: /`). The relay host
+  answers 426 for /robots.txt (no robots.txt; under RFC 9309 no rules).
+- Terms (https://nostrface.co/terms, `apps/web/src/pages/Terms.tsx`): the software is MIT;
+  NostrFace hosts no weights; publishers are responsible for the metadata they sign; takedown
+  notices go to @nostrface on X. Nothing grants or refuses reuse or republication of the signed
+  catalog. The MIT license covers the code, not the catalog.
+- Content: in a sample of the newest events, about 80% are datasets, and nearly every model event
+  says it was imported from OpenFace or from Pirate Face (category tag, content, trackers).
+
+Permission status: unresolved, so the source is off by default and every record that passes every
+other rule is held automatically as `source-permission` (a source-level reason, no human queue).
+The question to ask NostrFace (draft in [outreach/nostrface.md](outreach/nostrface.md), not sent):
+"May OMI read your signed kind 2003 catalog from relay.nostrface.co automatically, within a small
+request budget, and republish the identifiers (repository, revision, infohashes, file paths, sizes
+and sha256 tags) in its own signed listings that credit your event, and under what terms?"
+
+How records are translated (node/importers/source_nostrface.py): the original event's id, Schnorr
+signature, author and SCHEMA.md resource limits are checked first and the event is kept unchanged
+under `ingest/nostrface/events`. The fourth item of a NostrFace file tag is a BEP-52 pieces root and
+is never used as a SHA-256; only sha256 tags give file hashes, and nothing missing is filled in.
+Datasets are `not-a-model`; records NostrFace relays from Pirate Face are `relayed-restricted`;
+trackers, web seeds, params and prose are not copied; the publication date is Hugging Face
+createdAt, never the NostrFace created_at. Every record then goes through the same upstream checks
+and rules as OpenFace. Deduplication is by torrent locator and file set against every listing on
+the node, so a NostrFace copy of a package OMI already lists is `already-indexed`, and the same
+locator with other files is `locator-conflict`. The OMI listing is signed by the node and cites
+the original as `["source", "nostrface", <event id>, <author>]`.
+
+Dry run on 2026-12-13, review mode, on a disposable node holding a read-only copy of the 1,079
+events on wss://piraitebay.com. Two runs read 324 distinct NostrFace events (cap 300, then 50 new
+events per run); run 2 also ran `openface`, so NostrFace copies of OpenFace packages met the OpenFace
+records of the same run.
+
+| NostrFace events and records | Run 1 (nostrface only) | Run 2 (openface + nostrface) |
+|---|---|---|
+| events received (with page overlap) / distinct | 700 / 320 | 800 / 353 |
+| valid id, signature, author and limits (stored) | 291 | 324 in the store |
+| refused before parsing: over 64 KiB or 256 tags | 29 | 29 |
+| datasets excluded (`not-a-model`) | 92 (then counted as `invalid-data`, fixed) | 92 |
+| relayed from Pirate Face (`relayed-restricted`) | 29 | 29 |
+| duplicate of an OMI source (`already-indexed`: same locator and files) | 0 | 203 |
+| incomplete (deferred: hash or upstream) | 110 (request budget) | 0 |
+| held only for source permission | 60 | 0 |
+| NostrFace-only models eligible once permission is granted | 0 | 0 |
+
+Every model in the window that is not from Pirate Face is an OpenFace torrent (170 of 170 in run 1
+are in the OpenFace catalog; none is on piraitebay.com yet), so with OpenFace in the same run all
+203 are duplicates and nothing new would come from NostrFace. No NIP-09 deletion by the indexer was
+in the window. The relay also holds kind 2003 events by other keys (5 of 400 newest, model events
+with no relay tag); the author policy does not accept them, and widening it is not proposed.
+
 ## Corrections of this node's own listings
 
 A correction only adds a field the upstream documents to a listing this node signed: the base
@@ -174,3 +246,5 @@ the correction waits with it, and an approval then counts only for the same base
 3. Withdrawals: `omi ingest reconcile --apply --withdraw-invalid` withdraws this node's own
    listings that are objectively invalid. "Run it on pirAItebay after reading the dry-run
    report?" It is never run automatically.
+4. NostrFace: whether to send the draft in [outreach/nostrface.md](outreach/nostrface.md). Until
+   NostrFace answers, the source stays off and held.

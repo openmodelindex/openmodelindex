@@ -5,7 +5,8 @@ publisher's host, and writes unsigned OMI 0.2 event templates (JSONL) that `omi 
 It needs Python 3.8 or newer and its standard library only, and reuses `node/lib/omi_validate.py`
 for every template it writes.
 
-It never downloads model weights, never signs, never publishes and never connects to a relay.
+It never downloads model weights, never signs and never publishes. Only the NostrFace source reads
+a relay, read only (it cannot send EVENT); nothing here writes to any relay.
 
 Supported sources:
 
@@ -14,6 +15,7 @@ Supported sources:
 | OpenFace (`openface`) | `https://openface.co/api/v1/snapshot/catalog.jsonl` | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
 | 6529 AI (`6529`) | GitHub `6529-Collections/6529-ai` at a pinned commit: `pins/registry/index.json`, `pins/registry/manifests/<entry>.json`, `pins/ipfs.tsv` | IPFS folder CID (`i ipfs:`, kind 7864) |
 | Pirate Face (`pirateface`, review-only) | `https://pirateface.co/robots.txt`, `/s/<query>`, and `/api/torrents?repo=<repo>[&quant=<id>]` only while robots.txt allows /api (it does not on 2026-12-12) | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
+| NostrFace (`nostrface`, off by default, held until permission) | signed kind 2003 and 5 events of the indexer key on `wss://relay.nostrface.co`, read only through `nostr_read.py` (REQ and CLOSE only) by `omi ingest`; see `source_nostrface.py` and catalog/ADMISSION.md | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
 | Hugging Face (cross-check only) | `https://huggingface.co/api/models/<repo>/revision/<rev>?blobs=true`, and optionally non-LFS files up to 10 MiB | none (no single package URL) |
 
 Licensing of each source's metadata: see `catalog/LICENSING.md`.

@@ -84,11 +84,19 @@ Looked up once each, by hand, with the importer's User-Agent (about 30 Pirate Fa
 
 The derivative packages declare Apache-2.0 on Hugging Face while their MiniMax base models use MiniMax's own licenses; a declared license on a derivative is not taken as evidence of the right to redistribute it.
 
+## NostrFace (checked 2026-12-13)
+- Site https://nostrface.co, relay wss://relay.nostrface.co (also relay2.nostrface.co and two .onion relays, listed in its NIP-05 file). A distribution index of signed kind 2003 events (NIP-35 style) with BitTorrent v1+v2 locators; not a publisher. Software: https://github.com/nostrface/nostrface (MIT, commit 8441f55d checked).
+- Indexer key abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742: confirmed by the relay's NIP-11 pubkey, NIP-05 `_@nostrface.co` (https://nostrface.co/.well-known/nostr.json) and the same file in the repository.
+- Terms of Use (https://nostrface.co/terms): MIT for the web app, `nf` CLI and relay software; no hosting of weights; "Publishers are solely responsible for the metadata they sign and broadcast"; each model stays under its upstream license; takedown notices to @nostrface on X. No license or permission for reusing or republishing the signed catalog is stated, and none is refused. The MIT license is for software and is not taken as a grant for the catalog or for any weights.
+- robots.txt: nostrface.co allows every agent; the relay host has none (426). llms.txt lists machine-readable endpoints (/api/stats.json, /api/catalog.json, the relays) without terms.
+- Provenance: most model events say they were imported from OpenFace (resolved terms; OMI reads OpenFace directly, so these are duplicates) or from Pirate Face (unresolved terms; robots.txt disallows its API). OMI rejects the Pirate Face ones (`relayed-restricted`) so that NostrFace is never a way around Pirate Face's restrictions.
+- Decision: off by default, read only, every record held automatically (`source-permission`) until NostrFace grants reuse in writing; then the operator sets `OMI_NOSTRFACE_PERMISSION=granted`. What OMI would take: identifiers only (repository, revision, v1/v2 infohash, file paths, sizes, sha256 tags), each checked against Hugging Face; never descriptions, trackers or web seeds. Draft request: [outreach/nostrface.md](outreach/nostrface.md) (not sent). Nobody at NostrFace was contacted.
+
 ## Hugging Face
 - Facts used: file paths, sizes, LFS SHA-256, git blob SHA-1 and declared license at a pinned revision, from the public API without a token. These are factual identifiers; model cards themselves are not copied.
 
 ## Recommendation
-Ask Pirate Face for permission for automated /api reads and a metadata reuse license (see above). This is the only open source-level permission question; see catalog/ADMISSION.md.
+Ask Pirate Face for permission for automated /api reads and a metadata reuse license (see above). The other open source-level permission question is NostrFace (above, draft in outreach/nostrface.md); see catalog/ADMISSION.md.
 OpenFace: resolved on 2026-12-13 (see above). An explicit license on catalog.jsonl would still be welcome.
 
 ## Other sources checked
