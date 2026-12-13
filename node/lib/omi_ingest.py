@@ -1,13 +1,21 @@
 """omi ingest: opt-in scheduled catalog import for an OMI node (Python 3.8+ standard library only).
 
     omi ingest run [--mode review|publish] [--source S ...] [--auto-publish S ...] [--offline] [--json]
+                   [--quiet] [--wait]
     omi ingest status [--json]
     omi ingest review [--json] [--limit N] [--reason R]
     omi ingest approve KEY... [--publish-now]
     omi ingest reject KEY... [--note TEXT]
-    omi ingest labels [--json] [--publish] [--offline]
+    omi ingest labels [--json] [--publish] [--offline] [--quiet] [--wait]
     omi ingest deferred [--json] [--limit N] [--reason R]
-    omi ingest reconcile [--apply] [--withdraw-invalid] [--offline] [--json]
+    omi ingest reconcile [--apply] [--withdraw-invalid] [--offline] [--json] [--quiet] [--wait]
+    omi ingest stop [--timeout SECONDS]
+
+Long commands report progress on stderr (omi_progress.py): one updating line on a terminal, plain
+timestamped lines otherwise; --quiet or OMI_PROGRESS=off turns it off, and stdout keeps only the
+result (pure JSON with --json). Ctrl+C (SIGINT) or SIGTERM stops a run at its next safe point:
+completed sources, caches and staged batches are kept, and the next run continues from there
+without publishing anything twice. Exit status 130 (SIGINT) or 143 (SIGTERM).
 
 Admission follows objective rules that are the same for every source (omi_admission.py,
 catalog/ADMISSION.md): records are admitted, deferred (missing evidence; retried automatically
@@ -38,7 +46,7 @@ OMI_INGEST_SOURCES (default "6529 openface"), OMI_INGEST_AUTO_PUBLISH (default e
 every enabled source whose collection terms are resolved; "none" publishes approved items only).
 Pirate Face is off by default and never auto-publishes: its metadata reuse terms are unresolved
 and its robots.txt disallows the API (catalog/ADMISSION.md). Exit status: 0 success, 2 failure,
-3 another run holds the lock.
+3 another run holds the lock (--wait waits for it instead), 130/143 stopped by SIGINT/SIGTERM.
 
 Deduplication reads the signed events on the local relay (strfry scan), keyed by import key,
 by content identity and by locator; no "emitted" file decides what is new. Nothing here
@@ -55,12 +63,14 @@ import importlib
 import json
 import os
 import re
+import signal
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import omi_admission as A  # noqa: E402
 import omi_cli as CLI  # noqa: E402
+import omi_progress as P  # noqa: E402
 import omi_validate as V  # noqa: E402
 
 LIB = os.path.dirname(os.path.realpath(__file__))
@@ -118,7 +128,9 @@ class PublishRefused(IngestError):
 
 
 class Locked(Exception):
-    pass
+    def __init__(self, holder=None):
+        Exception.__init__(self, holder or "")
+        self.holder = holder
 
 
 # ---------------------------------------------------------------- importers
@@ -284,20 +296,55 @@ class Paths:
             _mkdir(d)
 
 
+def lock_holder(path):
+    """(pid or None, description) of the process named in the lock file."""
+    try:
+        with open(path, encoding="ascii", errors="replace") as fh:
+            words = fh.read(64).split()
+    except OSError:
+        return None, ""
+    if not words or not words[0].isdigit():
+        return None, ""
+    text = "pid %s" % words[0]
+    if len(words) > 1 and words[1].isdigit():
+        text += ", started %s" % time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(words[1])))
+    return int(words[0]), text
+
+
+def lock_message(node):
+    _, holder = lock_holder(Paths(node).lock)
+    return "%s%s; it keeps running. Wait for it to finish (`omi ingest status`), run again with --wait, or " \
+           "stop it with `omi ingest stop`" % (LOCK_MESSAGE, " (%s)" % holder if holder else "")
+
+
 @contextlib.contextmanager
-def run_lock(path):
-    """Exclusive flock. A lock file left by a dead process is not held, so it never blocks a run."""
+def run_lock(path, wait=False, cancel=None, progress=None):
+    """Exclusive flock. A lock file left by a dead process is not held, so it never blocks a run.
+    Held: raises Locked, or with wait=True waits (Ctrl+C still stops the wait)."""
     _mkdir(os.path.dirname(path))
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as e:
-            if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
-                raise
-            raise Locked()
+        announced = False
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as e:
+                if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+                    raise
+                holder = lock_holder(path)[1]
+                if not wait:
+                    raise Locked(holder)
+                if not announced:
+                    announced = True
+                    msg = "waiting for another ingest run to finish%s" % (" (%s)" % holder if holder else "")
+                    if progress is not None and progress.on:
+                        progress.stage(msg)
+                    else:
+                        print("omi ingest: " + msg, file=sys.stderr, flush=True)
+                (cancel or P.CANCEL).sleep(1)
         os.ftruncate(fd, 0)
-        os.pwrite(fd, str(os.getpid()).encode(), 0)
+        os.pwrite(fd, ("%d %d\n" % (os.getpid(), int(time.time()))).encode(), 0)
         yield
     finally:
         os.close(fd)
@@ -409,6 +456,9 @@ def make_fetcher(cache_dir, offline=False, max_requests=600, timeout=30, retries
     C = imp()["C"]
 
     class IngestFetcher(C.Fetcher):
+        progress = None   # omi_progress.Progress: names a request that waits for more than ~2 s
+        cancel = None     # omi_progress.Cancel: a stop request abandons the request in progress
+
         def __init__(self):
             C.Fetcher.__init__(self, cache_dir, min_interval=min_interval, offline=offline, timeout=timeout,
                                retries=retries, max_requests=max_requests, opener=opener)
@@ -417,8 +467,11 @@ def make_fetcher(cache_dir, offline=False, max_requests=600, timeout=30, retries
             self.errors = []
 
         def _request(self, url, limit, headers=None):
+            prog, cancel = self.progress, self.cancel
             try:
-                return C.Fetcher._request(self, url, limit, headers)
+                with (prog.waiting(P.describe_url(url)) if prog else contextlib.suppress()), \
+                        (cancel.interruptible() if cancel else contextlib.suppress()):
+                    return C.Fetcher._request(self, url, limit, headers)
             except C.ImportError_ as e:
                 msg = str(e)
                 m = re.match(r"HTTP (\d+) ", msg)
@@ -699,27 +752,46 @@ class Item:
 
 # ---------------------------------------------------------------- the engine
 
+# Item classes as the progress report counts them.
+PROGRESS_COUNT = {"new-eligible": "admitted", "approved": "admitted", "review": "review", "deferred": "deferred",
+                  "rejected": "rejected", "denied": "denied", "unchanged": "unchanged"}
+
+
 class Ingest:
-    def __init__(self, node, settings, fetcher=None, relay=None, signer=None):
+    def __init__(self, node, settings, fetcher=None, relay=None, signer=None, progress=None, cancel=None):
         self.node = node
         self.s = settings
         self.paths = Paths(node)
         self.fetcher = fetcher
         self.relay = relay or LocalRelay(node)
         self.signer = signer or Signer(node)
+        self.progress = progress or P.Progress("omi ingest")   # mode off unless the command passes one
+        self.cancel = cancel or P.CANCEL
 
     # ------------------------------------------------ public entry points
 
-    def run(self, only_approved=False, labels_only=False):
+    def run(self, only_approved=False, labels_only=False, wait=False):
         """One run. Returns (exit code, summary or None when locked).
         labels_only: report (review mode) or publish (publish mode) missing labels of this node's
-        own listings, and nothing else: no listings are staged and the review queue is not changed."""
+        own listings, and nothing else: no listings are staged and the review queue is not changed.
+        wait: wait for another run holding the lock instead of returning EXIT_LOCKED.
+        A stop request (SIGINT, SIGTERM) ends the run at its next safe point with exit 130 or 143;
+        the summary then has "stopped" and "saved_records"."""
         self.labels_only = labels_only
         try:
-            with run_lock(self.paths.lock):
+            with run_lock(self.paths.lock, wait=wait, cancel=self.cancel, progress=self.progress):
                 return self._locked_run(only_approved)
         except Locked:
             return EXIT_LOCKED, None
+        except P.Stopped:   # stopped while waiting for the lock: nothing was done
+            return self.cancel.code, {"stopped": P.SIGNAL_NAMES.get(self.cancel.requested, "signal"),
+                                      "saved_records": 0, "ok": False}
+
+    def _checkpoint(self):
+        """A safe point to stop at: between records and before each event is published."""
+        if self._slow:
+            self.cancel.sleep(self._slow)
+        self.cancel.check()
 
     def _locked_run(self, only_approved):
         self.paths.ensure()
@@ -739,9 +811,19 @@ class Ingest:
             self.fetcher = make_fetcher(self.paths.cache, offline=self.s.offline, max_requests=self.s.max_requests,
                                         timeout=self.s.timeout, retries=self.s.retries,
                                         min_interval=self.s.min_interval)
+        with contextlib.suppress(AttributeError):
+            self.fetcher.progress, self.fetcher.cancel = self.progress, self.cancel
+        self._saved = 0          # records whose result is saved (finished sources, earlier batches published)
+        self._slow = test_slow()
+        # Requests: per source against its budget while a source is read, else the run's total.
+        self._req_run = self._req_base = self.fetcher.requests
+        self._req_budget = None
+        self.progress.requests = lambda: (self.fetcher.requests - self._req_base, self._req_budget)
         code = EXIT_FAIL
         try:
             code = self._pipeline(only_approved)
+        except P.Stopped:
+            pass
         except IngestError as e:
             sm["errors"].append(str(e))
         except CLI.OmiError as e:
@@ -749,11 +831,26 @@ class Ingest:
         except Exception as e:  # never leave a run without a summary
             sm["errors"].append("internal error: %s: %s" % (type(e).__name__, e))
         finally:
+            if self.cancel.requested:
+                # Stopped: keep what finished sources found (their queue entries, deferrals and
+                # source pointers; the source being read when the stop came is read again next run).
+                # Staged batches stay staged; the next run publishes what the relay does not hold yet.
+                sm["stopped"] = P.SIGNAL_NAMES.get(self.cancel.requested, "signal")
+                sm["saved_records"] = self._saved
+                for st in sm["source_status"].values():
+                    if "records" not in st and not st.get("error"):
+                        st["stopped"] = True
+                if getattr(self, "state", None) is not None and getattr(self, "queue", None) is not None:
+                    try:
+                        self._save_state()
+                    except OSError as e:
+                        sm["errors"].append("state not saved: %s" % e)
+                code = self.cancel.code
             f = self.fetcher
             sm["fetch"] = {"requests": f.requests, "cache_hits": f.cache_hits,
                            "not_modified": getattr(f, "not_modified", 0), "failures": getattr(f, "failures", 0),
                            "budget_reached": getattr(f, "budget_hit", False), "errors": getattr(f, "errors", [])[:20]}
-            if sm["errors"]:
+            if sm["errors"] and not self.cancel.requested:
                 code = EXIT_FAIL
             sm["ok"] = code == EXIT_OK
             sm["finished"] = int(time.time())
@@ -790,6 +887,8 @@ class Ingest:
             refusal = policy_refusal(self.node, self.pubkey)
             if refusal is None and not self.relay.ready():
                 refusal = "relay not running; nothing was published, the batch stays staged (`omi start`)"
+        P_ = self.progress
+        P_.stage("read local relay")
         self._read_index()
         self._run_identities = {}
         self._run_locs = {}
@@ -800,7 +899,7 @@ class Ingest:
         stuck = None
         if publish and refusal is None and self._batches():
             try:
-                self._publish_staged()
+                self._publish_staged(earlier=True)
             except PublishRefused:
                 raise
             except IngestError as e:
@@ -813,12 +912,16 @@ class Ingest:
         self._staged = self._staged_keys()
         self._staged_labels = self._staged_label_keys()
         for src in self.s.sources:
+            self.cancel.check()
             st = sm["source_status"][src] = {"error": None}
+            P_.set_source(src)
+            req0 = self.fetcher.requests
             try:
                 got, pointer = self._process_source(src)
             except SourceError as e:
                 st["error"] = str(e)
                 sm["errors"].append("%s: %s" % (src, e))
+                P_.source_done("FAILED: %s" % CLI.safe(str(e), 200))
                 continue
             items += got
             st.update(pointer)
@@ -828,6 +931,10 @@ class Ingest:
                 A.update_deferred(self.state, src, got, int(time.time()))
             self.state["sources"][src] = dict(pointer["state"], checked_at=int(time.time()))
             st.pop("state", None)
+            self._saved += len(got)
+            P_.source_done(source_tally(got, self.fetcher.requests - req0))
+        P_.set_source(None)
+        self._req_base, self._req_budget = self._req_run, None
         if not self.labels_only:
             # Queue entries and deferrals of a source that is no longer enabled are dropped; they come back
             # through the same rules if the source is enabled again.
@@ -867,7 +974,9 @@ class Ingest:
                                   "`omi ingest labels --publish` adds them)" % (lab["missing"], lab["listings"]))
         if not publish or only_approved:
             backfill = []
+        self.cancel.check()
         if to_stage or backfill:
+            P_.stage("stage batch")
             self._stage(to_stage, backfill)
             for it in to_stage:
                 self.queue["items"].pop(it.key, None)
@@ -899,6 +1008,7 @@ class Ingest:
         # others; what does not fit is deferred to the next run (the cache keeps what was fetched).
         if self.s.max_requests is not None:
             f.max_requests = f.requests + self.s.max_requests
+        self._req_base, self._req_budget = f.requests, self.s.max_requests
         E = I["C"].ImportError_
         prev = self.state["sources"].get(src) or {}
         spec = SOURCE_SPECS[src]
@@ -909,6 +1019,8 @@ class Ingest:
         except ImportError:
             raise SourceError("importer module %s.py is not installed" % spec["module"])
         commit = None
+        P_ = self.progress
+        P_.stage("fetch index", source=src)
         try:
             if spec["pointer"] == "commit":
                 sha, when = mod.latest_commit(f)
@@ -930,12 +1042,20 @@ class Ingest:
                                       commit=commit, cache=self.paths.cache)
 
         items, need = [], {}
+
+        def add(it):
+            items.append(it)
+            P_.step()
+            P_.count(PROGRESS_COUNT.get(it.cls, it.cls))
+
         seen = set()
+        P_.stage("classify")
         for kind, obj, deferred in self._gather(ns(True), None):
             it = self._convert(src, kind, obj, deferred, seen)
             if it is not None:
-                items.append(it)
+                add(it)
                 continue
+            P_.step()
             need[obj.key] = obj
         # A record deferred earlier for missing evidence waits for its next retry time (backoff);
         # deferrals caused by the request budget or a network failure are retried every run.
@@ -946,8 +1066,10 @@ class Ingest:
                 it = Item(src, k, "deferred", [w])
                 it.waiting = True
                 items.append(it)
+                P_.count("deferred")
                 del need[k]
         if need:
+            P_.stage("check upstream", total=len(need))
             sel = {s: set() for s in SOURCES}
             sel[src] = {self._entry_name(src, r) for r in need.values()}
             done = set()
@@ -956,7 +1078,7 @@ class Ingest:
                     if obj.key not in need or obj.key in done:
                         continue
                     done.add(obj.key)
-                    items.append(self._convert(src, kind, obj, deferred, set(), full=True))
+                    add(self._convert(src, kind, obj, deferred, set(), full=True))
                     continue
                 # A record that passed the quick conversion but failed with upstream data.
                 name = self._reject_name(src, obj)
@@ -964,10 +1086,10 @@ class Ingest:
                     if k not in done and self._entry_name(src, r) == name:
                         done.add(k)
                         it = self._convert(src, kind, obj, deferred, set(), full=True)
-                        items.append(Item(src, k, it.cls, it.reasons, rejected_reason=it.rejected_reason))
+                        add(Item(src, k, it.cls, it.reasons, rejected_reason=it.rejected_reason))
             for k in need:
                 if k not in done:
-                    items.append(Item(src, k, "deferred", [_r("budget", "not converted with upstream data")]))
+                    add(Item(src, k, "deferred", [_r("budget", "not converted with upstream data")]))
         return items, pointer
 
     @staticmethod
@@ -987,6 +1109,7 @@ class Ingest:
         f = self.fetcher
         gen = I["IA"].gather(ns, f, sel)
         while True:
+            self._checkpoint()
             before = f.failures
             try:
                 kind, obj = next(gen)
@@ -1360,9 +1483,15 @@ class Ingest:
                 labs = labels_for(it["event_id"], it["template"]["created_at"], it.get("claims", []), set(), pubkey)
             it["labels"] = [{"event_id": event_id(pubkey, t), "template": t} for t in labs]
 
-    def _publish_staged(self):
-        for name in self._batches():
-            self._publish_batch(name)
+    def _publish_staged(self, earlier=False):
+        names = self._batches()
+        self.progress.stage("publish earlier batches" if earlier else "publish", unit="events")
+        self._publishing_earlier = earlier
+        try:
+            for name in names:
+                self._publish_batch(name)
+        finally:
+            self._publishing_earlier = False
 
     def _publish_batch(self, name):
         sm = self.summary
@@ -1393,20 +1522,33 @@ class Ingest:
                 wanted.append(it["event_id"])
             wanted += [lab["event_id"] for lab in it["labels"]]
         present = self.relay.present(wanted)
+        # A stop request is honoured only between events: the batch file stays in place until every
+        # event is read back, so an interrupted batch is finished by the next run (event ids are
+        # deterministic and events the relay already holds are skipped: nothing is published twice).
+        P_ = self.progress
+        P_.set_total(len(wanted))
         for it in batch["items"]:
             if it.get("dropped"):
                 continue
-            if not it.get("labels_only") and self._publish_one(it["template"], it["event_id"], present):
-                sm["counts"]["published_listings"] += 1
-                if len(sm["published"]) < MAX_LISTED:
-                    sm["published"].append({"key": it["key"], "id": it["event_id"]})
+            if not it.get("labels_only"):
+                self._checkpoint()
+                P_.step()
+                if self._publish_one(it["template"], it["event_id"], present):
+                    sm["counts"]["published_listings"] += 1
+                    P_.count("published")
+                    if len(sm["published"]) < MAX_LISTED:
+                        sm["published"].append({"key": it["key"], "id": it["event_id"]})
             for lab in it["labels"]:
                 t = lab["template"]
                 tup = label_key(self.pubkey, it["event_id"], V.tag_value(t, "l"), V.tag_value(t, "locator"))
                 if lab["event_id"] not in present and tup in self.index.labels:
                     continue  # the same statement is already on the node under another id
+                self._checkpoint()
+                P_.step()
                 if self._publish_one(t, lab["event_id"], present):
                     sm["counts"]["published_labels"] += 1
+                    P_.count("published")
+        P_.stage("read back")
         confirmed = self.relay.present(wanted)
         missing = [i for i in wanted if i not in confirmed]
         # labels skipped as already present under another id are not expected back
@@ -1424,6 +1566,8 @@ class Ingest:
                 del pub[k]
         self._drop_batch(name)
         self._save_state()
+        if getattr(self, "_publishing_earlier", False):
+            self._saved += sum(1 for it in batch["items"] if not it.get("dropped"))
 
     def _label_known_elsewhere(self, batch, eid):
         for it in batch["items"]:
@@ -1491,6 +1635,25 @@ def append_log(path, line, max_bytes):
         fh.write(line[:4000] + "\n")
 
 
+def test_slow(env=None):
+    """OMI_INGEST_TEST_SLOW: seconds to pause at every safe point (tests of stopping only; default 0)."""
+    env = os.environ if env is None else env
+    try:
+        return max(0.0, float((env.get("OMI_INGEST_TEST_SLOW") or "").strip() or 0))
+    except ValueError:
+        return 0.0
+
+
+def source_tally(items, requests):
+    """One source's result for the progress report."""
+    t = {}
+    for it in items:
+        k = PROGRESS_COUNT.get(it.cls, it.cls)
+        t[k] = t.get(k, 0) + 1
+    shown = ", ".join("%s %d" % (k, t[k]) for k in P.COUNT_ORDER if t.get(k))
+    return "%d records%s; %d requests" % (len(items), " (%s)" % shown if shown else "", requests)
+
+
 def summary_line(sm):
     c = sm["counts"]
     line = ("%s %s run %s: unchanged %d, new-eligible %d, review %d, rejected %d, denied %d, deferred %d, "
@@ -1503,6 +1666,8 @@ def summary_line(sm):
                 sm.get("fetch", {}).get("requests", 0),
                 sm.get("fetch", {}).get("cache_hits", 0),
                 ("; errors: " + " | ".join(sm["errors"][:3])) if sm.get("errors") else ""))
+    if sm.get("stopped"):
+        line += "; stopped by %s, %d records saved" % (sm["stopped"], sm.get("saved_records") or 0)
     return CLI.safe(line, 4000)
 
 
@@ -1524,20 +1689,65 @@ def queue_stats(queue):
 # ---------------------------------------------------------------- operator commands
 
 def _print_json(obj):
-    print(json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=False))
+    print(json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=False), flush=True)
+
+
+@contextlib.contextmanager
+def long_command(a, name):
+    """Progress on stderr, SIGINT/SIGTERM handled as stop requests, and with --json, anything a
+    library might print while the command runs sent to stderr, so stdout holds only the JSON."""
+    prog = P.make(name, quiet=getattr(a, "quiet", False))
+    C = imp()["C"]
+    hook = getattr(C, "LOG_HOOK", None)
+    if prog.on and hasattr(C, "LOG_HOOK"):
+        C.LOG_HOOK = prog.note   # importer messages (retry notices) print above the status line
+    prog.start()
+    try:
+        with P.handle_signals(P.CANCEL, prog):
+            if getattr(a, "json", False):
+                with contextlib.redirect_stdout(sys.stderr):
+                    yield prog
+            else:
+                yield prog
+    finally:
+        prog.finish()
+        if hasattr(C, "LOG_HOOK"):
+            C.LOG_HOOK = hook
+
+
+def finish_line(code, sm):
+    if not sm:
+        return None
+    if sm.get("stopped"):
+        return "stopped by %s" % sm["stopped"]
+    c = sm.get("counts") or {}
+    return "%s: published %d listings and %d labels; admitted %d, review %d, deferred %d, rejected %d, " \
+           "unchanged %d; %d requests" % (
+               "done" if code == EXIT_OK else "finished with errors", c.get("published_listings", 0),
+               c.get("published_labels", 0), c.get("new-eligible", 0) + c.get("approved", 0), c.get("review", 0),
+               c.get("deferred", 0), c.get("rejected", 0), c.get("unchanged", 0),
+               (sm.get("fetch") or {}).get("requests", 0))
+
+
+def report_stop(sm):
+    if sm and sm.get("stopped"):
+        print(P.stopped_message(sm.get("saved_records") or 0), file=sys.stderr, flush=True)
 
 
 def cmd_run(node, a):
     s = Settings.from_env(mode=a.mode, sources=a.source, auto_publish=a.auto_publish,
                           offline=True if a.offline else None)
-    code, sm = Ingest(node, s).run()
+    with long_command(a, "omi ingest run") as prog:
+        code, sm = Ingest(node, s, progress=prog).run(wait=a.wait)
+        prog.finish(finish_line(code, sm))
     if code == EXIT_LOCKED:
-        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        print("omi ingest: " + lock_message(node), file=sys.stderr)
         return code
     if a.json:
         _print_json(sm)
-    else:
+    elif not (sm.get("stopped") and "counts" not in sm):
         print_summary(sm)
+    report_stop(sm)
     return code
 
 
@@ -1548,6 +1758,8 @@ def print_summary(sm):
     for src, st in sorted(sm["source_status"].items()):
         if st.get("error"):
             print("source %s: FAILED: %s" % (src, CLI.safe(st["error"], 300)))
+        elif st.get("stopped"):
+            print("source %s: stopped before it was finished; read again by the next run" % src)
         else:
             print("source %s: pointer %s%s, %d records" % (src, CLI.safe(st.get("pointer"), 64),
                                                            " (changed)" if st.get("changed") else " (unchanged)",
@@ -1579,7 +1791,7 @@ def cmd_status(node, a):
             sm = load_json(os.path.join(p.runs, f), {})
             if sm:
                 runs.append({k: sm.get(k) for k in ("run_id", "started", "mode", "ok", "counts", "errors",
-                                                    "duration_s", "source_status")})
+                                                    "duration_s", "source_status", "stopped")})
     try:
         settings = Settings.from_env().describe()
     except IngestError as e:
@@ -1608,7 +1820,8 @@ def cmd_status(node, a):
         c = r.get("counts") or {}
         print("%s %s %s: unchanged %s, new-eligible %s, review %s, rejected %s, denied %s, deferred %s, "
               "published %s%s" % (time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime(r.get("started") or 0)),
-                                  r.get("mode"), "ok" if r.get("ok") else "FAILED", c.get("unchanged"),
+                                  r.get("mode"), "ok" if r.get("ok") else
+                                  "stopped (%s)" % r["stopped"] if r.get("stopped") else "FAILED", c.get("unchanged"),
                                   c.get("new-eligible"), c.get("review"), c.get("rejected"), c.get("denied"),
                                   c.get("deferred"), c.get("published_listings"),
                                   ("; " + CLI.safe(" | ".join(r["errors"][:2]), 300)) if r.get("errors") else ""))
@@ -1689,7 +1902,7 @@ def _decide(node, keys, decision, note=None):
                 write_json(p.queue, queue)
             return EXIT_FAIL if bad else EXIT_OK
     except Locked:
-        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        print("omi ingest: " + lock_message(node), file=sys.stderr)
         return EXIT_LOCKED
 
 
@@ -1701,23 +1914,33 @@ def cmd_approve(node, a):
             print("approved items are published by the next run in publish mode (or use --publish-now)")
         return code
     s = Settings.from_env(mode="publish", offline=True if a.offline else None)
-    rc, sm = Ingest(node, s).run(only_approved=True)
+    with long_command(a, "omi ingest approve") as prog:
+        rc, sm = Ingest(node, s, progress=prog).run(only_approved=True)
+        prog.finish(finish_line(rc, sm))
     if rc == EXIT_LOCKED:
-        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        print("omi ingest: " + lock_message(node), file=sys.stderr)
         return rc
-    print_summary(sm)
+    if "counts" in sm:
+        print_summary(sm)
+    report_stop(sm)
     return rc
 
 
 def cmd_labels(node, a):
     """Report (or with --publish, add) the labels missing on this node's own imported listings."""
     s = Settings.from_env(mode="publish" if a.publish else "review", offline=True if a.offline else None)
-    code, sm = Ingest(node, s).run(labels_only=True)
+    with long_command(a, "omi ingest labels") as prog:
+        code, sm = Ingest(node, s, progress=prog).run(labels_only=True, wait=a.wait)
+        prog.finish(finish_line(code, sm))
     if code == EXIT_LOCKED:
-        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        print("omi ingest: " + lock_message(node), file=sys.stderr)
         return code
     if a.json:
         _print_json(sm)
+        report_stop(sm)
+        return code
+    if sm.get("stopped"):
+        report_stop(sm)
         return code
     lab = sm["labels"]
     for t in lab["targets"][:50]:
@@ -1873,10 +2096,12 @@ def withdraw_invalid(eng, checks):
     return done
 
 
-def reconcile(node, settings, apply=False, withdraw=False, fetcher=None, relay=None, signer=None):
+def reconcile(node, settings, apply=False, withdraw=False, fetcher=None, relay=None, signer=None, progress=None,
+              wait=False):
     """Re-evaluate every queued, deferred, held or rejected record and every listing this node
     published, under the current admission rules. Every record goes through the same rules as a
-    normal run: nothing is approved in bulk. Dry run unless apply. Returns (exit code, report)."""
+    normal run: nothing is approved in bulk. Dry run unless apply. Returns (exit code, report).
+    Stopped by SIGINT or SIGTERM: (130 or 143, {"stopped": ..., "saved_records": N, "run": summary})."""
     node.require()
     if withdraw and (not apply or settings.mode != "publish"):
         raise IngestError("--withdraw-invalid needs --apply and publish mode (OMI_INGEST=publish or --mode publish)")
@@ -1885,10 +2110,13 @@ def reconcile(node, settings, apply=False, withdraw=False, fetcher=None, relay=N
     if not apply or settings.mode == "off":
         settings.mode = "review"   # a dry run classifies like review mode; publish rules still decide eligibility
     cls = Ingest if apply else DryIngest
-    eng = cls(node, settings, fetcher=fetcher, relay=relay, signer=signer)
-    code, sm = eng.run()
+    eng = cls(node, settings, fetcher=fetcher, relay=relay, signer=signer, progress=progress)
+    code, sm = eng.run(wait=wait)
     if code == EXIT_LOCKED:
         return code, None
+    if sm.get("stopped"):
+        return code, {"stopped": sm["stopped"], "saved_records": sm.get("saved_records") or 0, "run": sm}
+    eng.progress.stage("reconcile")
     try:
         events = eng.relay.events()
     except CLI.OmiError as e:
@@ -1900,6 +2128,7 @@ def reconcile(node, settings, apply=False, withdraw=False, fetcher=None, relay=N
                                     kinds=(V.KIND_TORRENT, V.KIND_LISTING), label_kind=V.KIND_LABEL)
         try:
             with run_lock(p.lock):
+                eng.progress.stage("withdraw invalid listings")
                 rep["withdrawn"] = withdraw_invalid(eng, checks)
         except Locked:
             return EXIT_LOCKED, None
@@ -1910,9 +2139,17 @@ def reconcile(node, settings, apply=False, withdraw=False, fetcher=None, relay=N
 
 def cmd_reconcile(node, a):
     s = Settings.from_env(mode=a.mode, offline=True if a.offline else None)
-    code, rep = reconcile(node, s, apply=a.apply, withdraw=a.withdraw_invalid)
+    with long_command(a, "omi ingest reconcile") as prog:
+        code, rep = reconcile(node, s, apply=a.apply, withdraw=a.withdraw_invalid, progress=prog, wait=a.wait)
+        prog.finish(("stopped by %s" % rep["stopped"]) if rep and rep.get("stopped") else
+                    "done" if rep is not None else None)
     if code == EXIT_LOCKED:
-        print("omi ingest: " + LOCK_MESSAGE, file=sys.stderr)
+        print("omi ingest: " + lock_message(node), file=sys.stderr)
+        return code
+    if rep.get("stopped"):
+        if a.json:
+            _print_json(rep)
+        report_stop(rep)
         return code
     if a.json:
         _print_json(rep)
@@ -1921,6 +2158,50 @@ def cmd_reconcile(node, a):
         if rep.get("withdrawn") is not None:
             print("withdrawn: %d listing(s)" % len(rep["withdrawn"]))
     return code
+
+
+def cmd_stop(node, a):
+    """Ask the run holding the lock to stop (SIGINT, like Ctrl+C) and wait for it to save its work.
+    For `docker compose exec -T` sessions whose Ctrl+C does not reach the process in the container."""
+    node.require()
+    path = Paths(node).lock
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except OSError:
+        print("no ingest run is in progress")
+        return EXIT_OK
+    try:
+        def free():
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return False
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            return True
+        if free():
+            print("no ingest run is in progress")
+            return EXIT_OK
+        pid, holder = lock_holder(path)
+        if not pid:
+            print("omi ingest: a run holds the lock but its process id is unknown", file=sys.stderr)
+            return EXIT_FAIL
+        try:
+            os.kill(pid, signal.SIGINT)
+        except OSError as e:
+            print("omi ingest: cannot signal %s: %s" % (holder, e.strerror or e), file=sys.stderr)
+            return EXIT_FAIL
+        print("asked the ingest run (%s) to stop; waiting up to %ds for it to save its work" % (holder, a.timeout),
+              flush=True)
+        deadline = time.time() + a.timeout
+        while time.time() < deadline:
+            if free():
+                print("stopped")
+                return EXIT_OK
+            time.sleep(0.5)
+        print("omi ingest: the run is still stopping after %ds (%s)" % (a.timeout, holder), file=sys.stderr)
+        return EXIT_FAIL
+    finally:
+        os.close(fd)
 
 
 def build_parser():
@@ -1935,7 +2216,8 @@ def build_parser():
                    help="override OMI_INGEST_AUTO_PUBLISH (repeatable; review-only sources such as openface "
                         "are always refused)")
     s.add_argument("--offline", action="store_true", help="use only cached source data")
-    s.add_argument("--json", action="store_true")
+    s.add_argument("--json", action="store_true", help="print the run summary as JSON (progress stays on stderr)")
+    add_long_options(s)
     s.set_defaults(fn=cmd_run)
     s = sub.add_parser("status", help="last runs, queue size by reason and the settings in effect")
     s.add_argument("--json", action="store_true")
@@ -1949,12 +2231,14 @@ def build_parser():
     s.add_argument("keys", nargs="+")
     s.add_argument("--publish-now", action="store_true", help="publish the approved items now (publish run)")
     s.add_argument("--offline", action="store_true", help="with --publish-now: use only cached source data")
+    s.add_argument("--quiet", action="store_true", help="with --publish-now: no progress report on stderr")
     s.set_defaults(fn=cmd_approve)
     s = sub.add_parser("labels", help="report labels missing on this node's own imported listings; --publish "
                        "adds them (signed with the node key, same checks as a publish run)")
     s.add_argument("--json", action="store_true")
     s.add_argument("--publish", action="store_true", help="sign and publish the missing labels")
     s.add_argument("--offline", action="store_true", help="use only cached source data")
+    add_long_options(s)
     s.set_defaults(fn=cmd_labels)
     s = sub.add_parser("reject", help="reject queued items; they are not queued again unless their identity changes")
     s.add_argument("keys", nargs="+")
@@ -1974,8 +2258,19 @@ def build_parser():
     s.add_argument("--mode", choices=["review", "publish"], help="override OMI_INGEST (with --apply)")
     s.add_argument("--offline", action="store_true", help="use only cached source data")
     s.add_argument("--json", action="store_true")
+    add_long_options(s)
     s.set_defaults(fn=cmd_reconcile)
+    s = sub.add_parser("stop", help="ask the run in progress to stop (like Ctrl+C) and wait until it has saved "
+                       "its work")
+    s.add_argument("--timeout", type=int, default=60, help="seconds to wait (default 60)")
+    s.set_defaults(fn=cmd_stop)
     return ap
+
+
+def add_long_options(s):
+    s.add_argument("--quiet", action="store_true", help="no progress report on stderr (also OMI_PROGRESS=off)")
+    s.add_argument("--wait", action="store_true", help="if another ingest run is in progress, wait for it instead "
+                   "of exiting with status 3")
 
 
 def main(node, argv):

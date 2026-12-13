@@ -173,6 +173,8 @@ mv "$PREFIX/bin/nak.new" "$PREFIX/bin/nak"
 
 # --- OMI files ----------------------------------------------------------------
 cp "$SRC/lib/omi_cli.py" "$SRC/lib/omi_validate.py" "$SRC/lib/omi-policy" "$PREFIX/lib/omi/"
+# Progress reports and stopping for long commands (`omi sync`, `omi ingest`).
+if [ -f "$SRC/lib/omi_progress.py" ]; then cp "$SRC/lib/omi_progress.py" "$PREFIX/lib/omi/"; fi
 chmod 755 "$PREFIX/lib/omi/omi-policy"
 cp "$SRC/bin/omi" "$PREFIX/bin/omi"
 chmod 755 "$PREFIX/bin/omi"

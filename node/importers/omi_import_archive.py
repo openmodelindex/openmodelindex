@@ -110,8 +110,7 @@ def cmd_fetch(a):
         sha, when = K.fetch(f, a.commit, only)
         K.resolve_commit(f, sha)  # cached under the full sha by latest_commit; no extra request
         os.makedirs(a.cache, exist_ok=True)
-        with open(latest_6529_path(a.cache), "w", encoding="utf-8") as fh:
-            json.dump({"commit": sha, "time": when}, fh)
+        C._write_atomic(latest_6529_path(a.cache), json.dumps({"commit": sha, "time": when}).encode("utf-8"))
         print("6529-ai registry at commit %s" % sha)
         if a.hf:
             reg = K.Registry(f, sha, when)

@@ -1116,7 +1116,8 @@ def _record(node, res):
             fh.write(json.dumps(res, sort_keys=True) + "\n")
 
 
-def sync_round(node, only=None, force=False, quiet=False):
+def sync_round(node, only=None, force=False, quiet=False, progress=None):
+    """One sync with every due peer. progress: an omi_progress.Progress for stderr status lines."""
     peers = [only] if only else node.peers()
     if not peers:
         if not quiet:
@@ -1131,12 +1132,18 @@ def sync_round(node, only=None, force=False, quiet=False):
         if u not in due and not quiet:
             print("%-40s skipped (backing off until %s)" % (safe(u, 120), time.strftime("%H:%M:%S", time.localtime(state[u]["next_attempt"]))))
     results = []
+    if progress is not None and due:
+        progress.stage("syncing with %d peer%s" % (len(due), "" if len(due) == 1 else "s"), total=len(due),
+                       unit="peers")
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, node.get("sync", "concurrency", 2, int))) as ex:
         for res in ex.map(lambda u: sync_peer(node, u), due):
             if _stopping.is_set():
                 continue  # interrupted by shutdown: not a peer failure, do not back off
             _record(node, res)
             results.append(res)
+            if progress is not None:
+                progress.step()
+                progress.clear()
             if not quiet:
                 detail = "have %s need %s, added %s" % (res.get("have"), res.get("need"), res.get("added")) if "have" in res else ""
                 if res.get("rejected_here") or res.get("rejected_by_peer"):
@@ -1154,8 +1161,18 @@ def cmd_sync(node, a):
         print("warning: local relay is not running; peers cannot sync with this node until `omi start`", file=sys.stderr)
     lock = node.p("state", "sync.lock")
     if not a.loop:
-        with file_lock(lock, "another `omi sync`"):
-            res = sync_round(node, only=a.peer, force=a.force, quiet=a.quiet or a.json)
+        progress = None
+        try:
+            import omi_progress
+            progress = omi_progress.make("omi sync", quiet=a.quiet).start()
+        except ImportError:   # an older installation without omi_progress.py
+            pass
+        try:
+            with file_lock(lock, "another `omi sync`"):
+                res = sync_round(node, only=a.peer, force=a.force, quiet=a.quiet or a.json, progress=progress)
+        finally:
+            if progress is not None:
+                progress.finish()
         if a.json:
             print(json.dumps(res, indent=1))
         if any(not r["status"].startswith("complete") for r in res):

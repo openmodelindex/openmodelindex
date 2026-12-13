@@ -149,16 +149,31 @@ ingest() {
   offline=""
   case "${OMI_INGEST_OFFLINE:-}" in 1|true|yes) offline="--offline" ;; esac
   echo "omi: automatic catalog import on ($mode mode${offline:+, offline}), every ${interval}s, sources: ${OMI_INGEST_SOURCES:-6529 openface}" >&2
-  sleep $((first + $(rand_upto $((interval / 10)))))
-  while :; do
+  # Stopping (`docker compose stop`, SIGTERM): the run in progress gets SIGTERM, saves its work
+  # (finished sources, caches, staged batches) and exits within OMI_STOP_TIMEOUT seconds; this
+  # loop then ends. Waits run in the background so the signal is handled at once.
+  child=""; stopping=""
+  trap 'stopping=1; [ -z "$child" ] || kill -TERM "$child" 2>/dev/null || true' TERM
+  pause() { sleep "$1" & child=$!; wait "$child" 2>/dev/null || true; child=""; }
+  pause $((first + $(rand_upto $((interval / 10)))))
+  while [ -z "$stopping" ]; do
     rc=0
-    $OMI ingest run $offline || rc=$?
+    $OMI ingest run $offline &
+    child=$!
+    [ -z "$stopping" ] || kill -TERM "$child" 2>/dev/null || true
+    wait "$child" || rc=$?
+    if [ -n "$stopping" ]; then
+      rc=0; wait "$child" 2>/dev/null || rc=$?   # the first wait returned early for the signal
+    fi
+    child=""
     case "$rc" in
       0) ;;
       3) echo "omi: catalog import skipped: another run is in progress" >&2 ;;
+      130|143) echo "omi: catalog import stopped; completed work is saved and the next run continues" >&2 ;;
       *) echo "omi: catalog import failed (exit $rc); will retry next interval (details: omi ingest status)" >&2 ;;
     esac
-    sleep $((interval + $(rand_upto $((interval / 10)))))
+    [ -z "$stopping" ] || break
+    pause $((interval + $(rand_upto $((interval / 10)))))
   done
 }
 ingest &
@@ -166,6 +181,9 @@ INGEST=$!
 
 stop() {
   kill "$SYNC" "$WEB" "$BACKUP" "$INGEST" 2>/dev/null || true
+  # An import run in progress saves its work before the relay stops (it exits within
+  # OMI_STOP_TIMEOUT seconds, default 20, inside the Compose stop grace period of 30 s).
+  wait "$INGEST" 2>/dev/null || true
   $OMI stop || true
   kill "$TAIL" 2>/dev/null || true
   exit "${1:-0}"

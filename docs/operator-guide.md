@@ -526,6 +526,45 @@ Published records are signed with this node's own key (`keys/author.key`), exact
 it must include this node's public key (`omi key show`); otherwise nothing is published, the
 batch stays staged and `omi ingest status` says so.
 
+#### Progress and stopping
+
+`omi ingest run`, `reconcile`, `labels` and `approve --publish-now`, and a one-off `omi sync`,
+report progress on stderr while they work: the source, the stage (fetch index, classify, check
+upstream, stage batch, publish, read back, reconcile), records done, requests used against the
+budget, the counts so far (admitted, published, deferred, rejected, unchanged) and the elapsed
+time. When a network request has waited more than about 2 seconds, the line names the host and
+path it is waiting for.
+
+- In a terminal (including `docker compose exec omi ...`) this is one line that updates in place,
+  plus a summary line for each source.
+- Without a terminal (`docker compose exec -T`, `docker compose logs`, cron, the container's
+  scheduled runs) it is plain timestamped lines: one per stage, one per finished source, a final
+  summary, and one every 10 seconds in between (`OMI_PROGRESS_INTERVAL`).
+- stdout keeps only the result, so `--json` output stays pure JSON. `--quiet` turns progress off;
+  `OMI_PROGRESS=auto|tty|plain|off` overrides the detection.
+
+Ctrl+C (SIGINT) or SIGTERM stops a run at its next safe point (a network wait is abandoned at
+once). Sources already finished, the download cache and staged batches are kept; the run prints
+`Stopped. N records saved; run again to continue.` and exits with 130 (SIGINT) or 143 (SIGTERM).
+Running it again continues from there and never publishes a record twice: a batch interrupted
+while publishing stays staged and the next run publishes only what the relay does not hold yet.
+A second Ctrl+C exits at once; state files are always written to a temporary file and renamed, so
+nothing is left half written. After SIGTERM a run exits on its own within `OMI_STOP_TIMEOUT`
+seconds (default 20).
+
+Only one ingest run works at a time. A second one exits with status 3 and says which process
+holds the lock; add `--wait` to wait for it instead. `omi ingest stop` asks the run in progress to
+stop (like Ctrl+C) and waits until it has saved its work.
+
+With Docker Compose:
+
+- `docker compose exec omi omi ingest run` has a terminal, so Ctrl+C reaches the run directly.
+- With `docker compose exec -T`, Docker versions that forward signals pass Ctrl+C to the run.
+  Where Docker does not, Ctrl+C ends only the local `docker` command and the run keeps going in
+  the container; stop it with `docker compose exec omi omi ingest stop`.
+- `docker compose stop` stops the scheduled run cleanly within the 30 second grace period, and the
+  next run after a start continues where it stopped.
+
 ## 11. Searching and inspecting
 
 ```sh

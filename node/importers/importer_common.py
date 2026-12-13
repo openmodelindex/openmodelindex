@@ -48,8 +48,16 @@ class ImportError_(Exception):
     """A record cannot be converted; the message is the rejection reason."""
 
 
+# A callable(text) that prints importer messages instead of log() writing them to stderr directly;
+# `omi ingest` sets it so messages appear above its progress line.
+LOG_HOOK = None
+
+
 def log(*parts):
-    print(*parts, file=sys.stderr)
+    if LOG_HOOK is not None:
+        LOG_HOOK(" ".join(str(p) for p in parts))
+        return
+    print(*parts, file=sys.stderr, flush=True)
 
 
 # ---------------------------------------------------------------- canonical JSON
@@ -102,12 +110,21 @@ def _retry_after(value):
 
 
 def _write_atomic(path, data):
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
+    """Write to a temporary file, then rename it into place: an interrupted write never leaves a
+    partial file under the real name."""
+    tmp = "%s.tmp.%d" % (path, os.getpid())
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -586,8 +603,7 @@ def build_listing(rec, manifest_dir=None, manifest_base_url=None):
         digest = sha256_hex(body)
         os.makedirs(manifest_dir, exist_ok=True)
         path = os.path.join(manifest_dir, digest + ".json")
-        with open(path, "wb") as fh:
-            fh.write(body)
+        _write_atomic(path, body)
         manifest = (digest, manifest_base_url.rstrip("/") + "/" + digest + ".json")
         info["manifest_written"] = path
     # Inline the weight files first, then others, as many as fit. Never claim completeness.
@@ -697,11 +713,7 @@ class State:
             return
         d = os.path.dirname(os.path.abspath(self.path))
         os.makedirs(d, exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(self.data, fh, indent=1, sort_keys=True)
-            fh.write("\n")
-        os.replace(tmp, self.path)
+        _write_atomic(self.path, (json.dumps(self.data, indent=1, sort_keys=True) + "\n").encode("utf-8"))
 
 
 def read_events(path):

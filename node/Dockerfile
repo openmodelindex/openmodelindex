@@ -60,7 +60,9 @@ RUN apt-get update \
  && ln -s /opt/omi/bin/omi /usr/local/bin/omi \
  && /opt/omi/bin/strfry --version && /opt/omi/bin/nak --version </dev/null && /opt/omi/bin/omi --version
 USER 10001:10001
-ENV OMI_HOME=/data/node
+# PYTHONUNBUFFERED: output of `omi` commands (progress lines, run summaries) reaches `docker compose
+# logs` and `docker compose exec` at once, not when a buffer fills.
+ENV OMI_HOME=/data/node PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 7777 8090
 HEALTHCHECK --interval=60s --timeout=30s --start-period=30s \

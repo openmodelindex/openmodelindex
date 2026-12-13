@@ -10,7 +10,12 @@
 # the container, node/tests/ci/ingest-seed.py), the stack is recreated with OMI_INGEST=review,
 # OMI_INGEST_OFFLINE=1, the piraitebay brand and donation addresses, and the scheduled run, the
 # unchanged signing key, events, wordmark and /support page are checked. Nothing is published and
-# nothing is fetched from the network.
+# nothing is fetched from the network. Then progress and stopping: `docker compose exec -T` (plain
+# progress lines on stderr, pure JSON on stdout), `exec` with a pseudo-terminal from `script`
+# (one updating progress line; Ctrl+C typed into it stops the run with exit 130), SIGINT sent to
+# the docker CLI of an `exec -T` run, the run lock against a second run, and `docker compose stop`
+# while the scheduled run is in progress (slowed down with OMI_INGEST_TEST_SLOW): it stops within
+# the grace period and the next start continues cleanly.
 # Stack D (OMI_DOMAIN set): Caddy accepts the domain configuration and redirects HTTP to HTTPS.
 # Peering (stack B syncing with stack A through A's Caddy over wss with `tls internal`) runs only
 # when the compose file supports OMI_TLS=internal; otherwise it is reported as SKIP.
@@ -37,6 +42,7 @@ services:
       OMI_INGEST_TEST_INTERVAL: "20"
       OMI_INGEST_OFFLINE: "1"
       OMI_INGEST_SOURCES: "6529 openface"
+      OMI_INGEST_TEST_SLOW: "${OMI_INGEST_TEST_SLOW:-}"
 EOF
 dc() { local p="$1"; shift; docker compose -p "$p" -f "$COMPOSE" -f "$WORK/override.yml" "$@"; }
 cleanup() {
@@ -122,6 +128,82 @@ check "wordmark renders for OMI_WEB_BRAND=piraitebay" "$(get "http://127.0.0.1:$
 check "wordmark SVG served" "$(curl -fsS -o /dev/null -w '%{content_type}' "http://127.0.0.1:$HA/static/piraitebay-wordmark.svg" 2>/dev/null | cut -d';' -f1)" image/svg+xml
 check "donation address from env on /support" "$(get "http://127.0.0.1:$HA/support" | grep -c "$BTC" | awk '{print ($1>0)?"yes":"no"}')" yes
 check "review queue not on the public pages" "$(get "http://127.0.0.1:$HA/search?q=acme" | grep -ci 'review queue' | tr -d ' ')" 0
+
+echo "== A: progress on stderr, stopping with Ctrl+C or SIGTERM, one run at a time"
+# --wait: the scheduled run (every 20 s, under a second each) may hold the lock for a moment.
+RUNARGS="omi ingest run --mode review --offline --wait"
+DCX="docker compose -p omia -f $COMPOSE -f $WORK/override.yml exec"
+has() { python3 -c 'import sys; print("yes" if sys.argv[2].encode() in open(sys.argv[1], "rb").read() else "no")' "$@"; }
+# shellcheck disable=SC2086
+dc omia exec -T omi $RUNARGS --json > "$WORK/run.out" 2> "$WORK/run.err"; RC=$?
+check "exec -T: run exits 0" "$RC" 0
+check "exec -T: stdout is one JSON document" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ok"])' "$WORK/run.out" 2>/dev/null || echo ERROR)" True
+check "exec -T: timestamped progress lines on stderr" "$(grep -cE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z omi ingest run: source 6529, classify' "$WORK/run.err" | awk '{print ($1>0)?"yes":"no"}')" yes
+check "exec -T: final summary on stderr" "$(grep -c 'omi ingest run: done' "$WORK/run.err" | awk '{print ($1>0)?"yes":"no"}')" yes
+check "exec -T: no carriage returns without a terminal" "$(has "$WORK/run.err" $'\r')" no
+if command -v script >/dev/null && command -v timeout >/dev/null; then
+  script -qec "$DCX -e OMI_INGEST_TEST_SLOW=0.2 omi $RUNARGS" /dev/null > "$WORK/tty.out" 2>&1; RC=$?
+  check "exec with a terminal: run exits 0" "$RC" 0
+  check "exec with a terminal: one progress line, redrawn in place" "$(has "$WORK/tty.out" $'\r\033[2Komi ingest run: source 6529')" yes
+  check "exec with a terminal: per-source summary" "$(has "$WORK/tty.out" 'omi ingest run: source 6529 done in')" yes
+  # Ctrl+C typed into the terminal: docker passes it to the container's terminal, which sends SIGINT.
+  { sleep 8; printf '\003'; } | script -qec "$DCX -e OMI_INGEST_TEST_SLOW=2 omi $RUNARGS" /dev/null > "$WORK/ttyint.out" 2>&1
+  RC=${PIPESTATUS[1]}
+  check "Ctrl+C in an exec terminal: exit 130" "$RC" 130
+  check "Ctrl+C in an exec terminal: Stopped message" "$(has "$WORK/ttyint.out" 'Stopped. ')" yes
+  check "Ctrl+C in an exec terminal: run summary says stopped" "$(dc omia exec -T omi omi ingest status --json | python3 -c 'import json,sys; print(any(r.get("stopped") == "SIGINT" for r in json.load(sys.stdin)["runs"]))' 2>/dev/null)" True
+  # SIGINT to the docker CLI of an exec -T run (what Ctrl+C does in a terminal without -t).
+  # shellcheck disable=SC2086
+  timeout --preserve-status -s INT 8 $DCX -T -e OMI_INGEST_TEST_SLOW=2 omi $RUNARGS > "$WORK/int.out" 2> "$WORK/int.err"; RC=$?
+  if grep -q '^Stopped\. ' "$WORK/int.err"; then
+    check "exec -T: SIGINT to the docker CLI stops the run (exit 130)" "$RC" 130
+    check "exec -T: the run announced the stop on stderr" "$(grep -c 'SIGINT received: stopping after the current step' "$WORK/int.err" | awk '{print ($1>0)?"yes":"no"}')" yes
+  else
+    skip "exec -T: this Docker version does not forward SIGINT to the process in the container (docker CLI exit $RC); docs/operator-guide.md says to use omi ingest stop"
+    check "omi ingest stop stops the run the interrupted exec -T left behind" "$(dc omia exec -T omi omi ingest stop --timeout 60 2>&1 | tail -n 1)" stopped
+  fi
+else
+  skip "pseudo-terminal and SIGINT checks: script(1) or timeout(1) is not installed"
+fi
+
+# The scheduled run, slowed down (5 s at every safe point, about a minute in all), is in progress:
+# a second run is refused, and docker compose stop (SIGTERM) ends it within the grace period with
+# its work saved.
+OMI_PEERS= OMI_NAME=omi-ci-a OMI_DOMAIN= OMI_HTTP_PORT=$HA OMI_HTTPS_PORT=$SA OMI_WEB_BRAND=piraitebay \
+  OMI_WEB_DONATE_ENABLED=true OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | $BTC" OMI_INGEST=review OMI_INGEST_TEST_SLOW=5 \
+  dc omia up -d --force-recreate >/dev/null 2>&1
+lock_held() { dc omia exec -T omi python3 -c 'import fcntl, os, sys
+fd = os.open("/data/node/ingest/lock", os.O_RDWR)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.exit(0)
+sys.exit(1)'; }
+check "the scheduled run starts (it holds the run lock)" "$(wait_for 90 lock_held)" yes
+loop_running() { docker compose -p omia -f "$COMPOSE" logs omi 2>&1 | grep -q 'omi ingest run: source 6529'; }
+check "the scheduled run reports progress in the container log" "$(wait_for 30 loop_running)" yes
+dc omia exec -T omi omi ingest run --mode review --offline > /dev/null 2> "$WORK/lock.err"; RC=$?
+check "a second run while the scheduled one is in progress exits 3" "$RC" 3
+check "and says which run holds the lock" "$(grep -c 'another ingest run is in progress (pid' "$WORK/lock.err" | awk '{print ($1>0)?"yes":"no"}')" yes
+T0=$(date +%s)
+dc omia stop omi >/dev/null 2>&1
+T1=$(date +%s)
+echo "    docker compose stop took $((T1 - T0)) s"
+check "docker compose stop ends the running import within the grace period (30 s)" "$([ $((T1 - T0)) -lt 30 ] && echo yes || echo no)" yes
+check "the container exited by itself (exit code 0, not killed)" "$(docker inspect --format '{{.State.ExitCode}}' "$(dc omia ps -aq omi)")" 0
+check "the scheduled run saved its work and stopped" "$(docker compose -p omia -f "$COMPOSE" logs omi 2>&1 | grep -c 'catalog import stopped; completed work is saved' | awk '{print ($1>0)?"yes":"no"}')" yes
+check "the run printed the Stopped message" "$(docker compose -p omia -f "$COMPOSE" logs omi 2>&1 | grep -c 'Stopped\. .* saved; run again to continue' | awk '{print ($1>0)?"yes":"no"}')" yes
+OMI_PEERS= OMI_NAME=omi-ci-a OMI_DOMAIN= OMI_HTTP_PORT=$HA OMI_HTTPS_PORT=$SA OMI_WEB_BRAND=piraitebay \
+  OMI_WEB_DONATE_ENABLED=true OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | $BTC" OMI_INGEST=review \
+  dc omia up -d --force-recreate >/dev/null 2>&1
+check "healthy after the stop" "$(wait_for 120 healthy omia)" yes
+check "import state files are whole JSON after the stop" "$(dc omia exec -T omi python3 -c 'import json
+for f in ("state.json", "queue.json"): json.load(open("/data/node/ingest/" + f))
+print("ok")' 2>&1)" ok
+check "the stopped run is recorded (omi ingest status)" "$(dc omia exec -T omi omi ingest status --json | python3 -c 'import json,sys; print(any(r.get("stopped") == "SIGTERM" for r in json.load(sys.stdin)["runs"]))' 2>/dev/null)" True
+newest_ok() { set -- $(ingest_runs omia); [ "${2:-}" = True ]; }
+check "the next scheduled run succeeds (no stale lock, state consistent)" "$(wait_for 120 newest_ok)" yes
+check "no scheduled run failed after the stop" "$(docker compose -p omia -f "$COMPOSE" logs omi 2>&1 | grep -c 'catalog import failed' | tr -d ' ')" 0
 
 echo "== D: domain mode (OMI_DOMAIN set)"
 OMI_PEERS= OMI_NAME=omi-ci-d OMI_DOMAIN=node-d.test OMI_HTTP_PORT=$HD OMI_HTTPS_PORT=$SD OMI_INGEST=sometimes dc omid up -d >/dev/null 2>&1
