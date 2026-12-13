@@ -3,7 +3,7 @@
 # This creates only temporary, unexposed containers and does not publish any events.
 set -euo pipefail
 umask 077
-release="${OMI_TEST_RELEASE:-v0.2.1}"
+release="${OMI_TEST_RELEASE:-v0.2.3}"
 peer="${OMI_TEST_PEER:-wss://piraitebay.com}"
 [[ "$release" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ "$peer" == wss://* ]]
