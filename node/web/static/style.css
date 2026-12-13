@@ -42,6 +42,10 @@ main p, main li { max-width: 52rem; }
 /* Signed values can be any length and contain no spaces: every text in the main area may wrap anywhere. */
 main { overflow-wrap: anywhere; min-width: 0; }
 .morechoices { margin: .4rem 0; }
+.also { margin: .2rem 0; color: var(--muted); }
+.also a { color: var(--fg); margin: 0 .15rem; }
+.also .morechoices { display: inline; margin: 0; }
+.also .morechoices[open] { display: block; }
 .morechoices > summary { color: var(--muted); font-size: .9rem; }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }

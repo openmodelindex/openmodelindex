@@ -43,7 +43,7 @@ def mk(kind, tags, content="", pubkey=A, created_at=T0):
 
 def listing(title, kind=2003, pubkey=A, created_at=T0, extra=None, x="1" * 40, content="desc",
             fmt="safetensors", license="Apache-2.0", publisher="Example Lab", size="1000"):
-    tags = [["title", title], ["publisher", publisher], ["r", "https://example.invalid/src"],
+    tags = [["title", title], ["publisher", publisher], ["r", "https://example.invalid/"],
             ["revision", "v1"], ["license", license], ["license_url", "https://example.invalid/LICENSE"],
             ["format", fmt], ["size", size]]
     if kind == 2003:
@@ -325,7 +325,7 @@ class Semantics(Base):
         self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link: opens your BitTorrent app">Magnet<span class="visually-hidden">'
                       ' for Hybrid</span></a>', model)
         self.assertIn('title="Direct HTTPS download from the website named in the listing">Direct<span class="visually-hidden"> for Hybrid</span></a>', model)
-        self.assertIn('<a href="https://example.invalid/src" rel="nofollow noopener noreferrer">https://example.invalid/src</a>', body)
+        self.assertIn('<a href="https://example.invalid/" rel="nofollow noopener noreferrer">https://example.invalid/</a>', body)
         self.assertIn('rel="nofollow noopener noreferrer">https://dl.example.invalid/m.gguf</a>', body)
         self.assertIn("Partial or unconfirmed file list", body)
         self.assertIn(W1, body)
@@ -367,7 +367,7 @@ class Semantics(Base):
         own = label("security_warning", [a["id"]], pubkey=A, content="Package declares pickle-capable files")
         self.start([a, own])
         _, _, body = self.get("/listing/" + a["id"])
-        self.assertIn('<p class="note">Note from the signer: <span class="pre">Package declares pickle-capable files', body)
+        self.assertIn('<p class="note">Note from the signer: <span class="pre"><bdi>Package declares pickle-capable files', body)
         self.assertNotIn('role="alert"', body)
         _, _, results = self.get("/search")
         self.assertNotIn('class="mark"', results)

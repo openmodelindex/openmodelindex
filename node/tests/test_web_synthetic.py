@@ -65,7 +65,7 @@ def synthetic_events():
     # 1. Very long names and publishers with no spaces; RTL, CJK and emoji text.
     for i, (title, pub) in enumerate(((LONG, LONG_PUB), (RTL, RTL), (CJK, CJK), (EMOJI, EMOJI),
                                       (HOSTILE + LONG[:200], HOSTILE))):
-        evs.append(required(title, pub, "https://example.invalid/names/%d" % i, "safetensors", 1000 + i,
+        evs.append(required(title, pub, "https://example.invalid/", "safetensors", 1000 + i,
                             [["download", "https://dl.example.org/names/%d/model.safetensors" % i],
                              ["file", "model.safetensors", str(1000 + i), digest("n", i), "weights"],
                              ["files_complete", "true"]], content=LONG_TEXT + " " + title))
@@ -240,7 +240,7 @@ class Synthetic(Base):
         self.assertIn("Withdrawn or replaced", body)
         self.assertIn("Show ", body)
         self.assertIn("Synthetic warning 1 &lt;script&gt;", body)
-        self.assertIn(">variant-03 bf16</a>", body)  # named by the listings' own distinguishing words
+        self.assertIn("><bdi>variant-03 bf16</bdi></a>", body)  # named by the listings' own distinguishing words
 
     def test_thirty_options_on_one_package(self):
         ev = [e for e in self.evs if e["kind"] == 2003 and ["title", "thirty options"] in e["tags"]][0]
@@ -249,15 +249,35 @@ class Synthetic(Base):
         ipfs = body[body.index('<section class="method" id="get-ipfs"'):]
         ipfs = ipfs[:ipfs.index("</section>")]
         self.assertLessEqual(len(re.findall(r'<tr id="get-ipfs-\d+"', ipfs.split('<details class="morechoices">')[0])), W.FOLD)
-        self.assertIn("10 links to the same package: if one fails, try the next.", body)
+        self.assertIn("10 links to the same package: if one fails, try the next (Also).", body)
         self.assertIn("9 links to the same package", body)
         self.assertNotIn("different packages", body)
-        self.assertIn("main file weights.safetensors, link 10", body)
+        self.assertNotIn("weights.safetensors, link", body)
+        for anchor in ("get-ipfs", "get-direct", "get-torrent"):
+            sec = body[body.index('<section class="method" id="%s"' % anchor):]
+            sec = sec[:sec.index("</section>")]
+            self.assertEqual(len(re.findall(r'<tr id="%s-\d+"' % anchor, sec)), 1, anchor)  # one package row
+            also = sec[sec.index('<div class="also small">Also: '):]
+            self.assertEqual(also.split("<details")[0].count("<a "), 3, anchor)  # three shown, the rest folded
+            self.assertIn("<summary>%d more</summary>" % (5 if anchor == "get-torrent" else 6), also)
         self.assertIn("2.2 TB", body)
         self.assertIn("very large", ipfs)
         lst = self.page("/listing/" + ev["id"])
         self.assertIn("Show ", lst)
         self.assertIn(W.h(W.encode_ipfs_path(DEEP)), lst)
+
+    def test_signed_text_is_direction_isolated(self):
+        rtl = self.evs[1]
+        body = self.page(self.model_of(rtl))
+        self.assertIn('<h1 dir="auto">%s</h1>' % W.h(RTL), body)
+        self.assertIn("<bdi>%s</bdi>" % W.h(RTL), body)  # publisher in the facts line
+        for path in ("/", "/browse", "/search?q=" + urllib.parse.quote(RTL)):
+            page = self.page(path)
+            self.assertNotRegex(page, r"(?<!<bdi)>%s<" % re.escape(W.h(RTL)), path)  # never bare between other text
+            self.assertIn("<bdi>%s</bdi>" % W.h(RTL), page, path)
+        lst = self.page("/listing/" + rtl["id"])
+        self.assertIn('<h1 dir="auto">', lst)
+        self.assertIn("<bdi>%s</bdi>" % W.h(RTL), lst)
 
     def test_hostile_hybrid_never_stands_in_for_the_honest_magnet(self):
         honest = [e for e in self.evs if ["x", "6" * 40] in e["tags"]][0]

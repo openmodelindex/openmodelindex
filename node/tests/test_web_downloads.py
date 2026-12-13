@@ -191,7 +191,7 @@ class Downloads(Base):
         self.assertNotIn("magnet:", row)
         self.assertIn('href="/model/hf/lab/popular#get-ipfs"', row)
         sec = section(self.get("/model/hf/lab/popular")[2], "get-ipfs")
-        self.assertIn('<td><a class="mono" href="/search?author=%s">%s</a></td>' % (B, B[:12]), sec)
+        self.assertIn('<td><a class="mono" href="/search?author=%s"><bdi>%s</bdi></a></td>' % (B, B[:12]), sec)
         self.assertNotIn(A[:12], sec)
         self.assertLess(sec.index(B[:12]), sec.index("gw.example.org"))
 
@@ -228,7 +228,7 @@ class Review(Base):
         body = self.get("/model/hf/lab/same")[2]
         mag = section(body, "get-magnet")
         self.assertEqual(mag.count('href="magnet:'), 1)
-        self.assertIn('<td><a class="mono" href="/search?author=%s">%s</a>, <a class="mono" href="/search?author=%s">%s</a></td>'
+        self.assertIn('<td><a class="mono" href="/search?author=%s"><bdi>%s</bdi></a>, <a class="mono" href="/search?author=%s"><bdi>%s</bdi></a></td>'
                       % (A, A[:12], B, B[:12]), mag)
         self.assertIn("odd pickle in b", mag)
         self.assertLess(mag.index("odd pickle in b"), mag.index('href="magnet:'))
@@ -343,6 +343,20 @@ class Review(Base):
         self.assertIn('href="https://gw.example.org/ipfs/%s/config.json"' % CID1, more)
         self.assertIn('href="https://gw.example.org/ipfs/%s/"' % CID1, more)  # the folder's file list
 
+    def test_large_note_ignores_undeclared_sizes(self):
+        big = 6 * 1024 ** 3
+        ev = hf("lab/und", "und", files=[["file", "a.safetensors", str(big), W1, "weights"],
+                                         ["file", "b.safetensors", "0", W2, "weights"]],
+                extra=[["i", "ipfs:" + CID1]])
+        self.start([ev])
+        sec = section(self.get("/model/hf/lab/und")[2], "get-ipfs")
+        self.assertIn("Files here are 6.4 GB.", sec)
+        self.assertNotIn("-\u2013", sec)
+        self.assertNotIn("Files here are -", sec)
+        sizes = [0, None, big]
+        known = [x for x in sizes if x]
+        self.assertEqual(W.size_range(min(known), max(known)), "6.4 GB")
+
     def test_large_note_mentions_bittorrent_only_with_a_magnet(self):
         big = 6 * 1024 ** 3
         files = [["file", "a.gguf", str(big), W1, "weights"], ["file", "LICENSE", "10", "3" * 64, "license"]]
@@ -361,8 +375,8 @@ class Review(Base):
                content="Wan-T2V-A14B: IPFS folder of text-to-video weights.", created_at=T0 + 2)
         self.start([a, b])
         sec = section(self.get("/model/hf/lab/wan")[2], "get-ipfs")
-        self.assertIn(">Wan-I2V-A14B</a>", sec)
-        self.assertIn(">Wan-T2V-A14B</a>", sec)
+        self.assertIn("><bdi>Wan-I2V-A14B</bdi></a>", sec)
+        self.assertIn("><bdi>Wan-T2V-A14B</bdi></a>", sec)
         self.assertNotIn("listing by", sec)  # listing links live in Package details
 
     def test_indistinguishable_packages_point_to_details(self):

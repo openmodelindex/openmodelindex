@@ -20,7 +20,7 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 | `/` | search box and recently listed |
 | `/search?q=...` | one result per model (see Model grouping). Full-text search on model name, title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`magnet` = `v1` or `v2`, `v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author, any declared file or manifest sha256; 40-hex an infohash; `btmh:1220...` a v2 hash; a pasted magnet link, `ipfs://` URI or CID its listing. |
 | `/browse` | facet counts and all models, newest first, paginated |
-| `/model/<id>` | one model: name, one line of key facts (publisher, packages, size, license, format), then the download options per package (warnings above them), then details per package (full links, revision, license, files, signed listings). `<id>` is `hf/<owner>/<name>` or `id/<event id>` |
+| `/model/<id>` | one model: name, one line of key facts (publisher, packages, size, license, format), then the download options per package (warnings above them), then details per package (full links, revision, license, files, signed listings). `<id>` is `<host prefix>/<owner>/<name>` (for example `hf/...`), `u/<sha256 of the normalised upstream URL>` or `id/<event id>` |
 | `/listing/<id>` | detail: fields, locators, files, claims, withdrawal, supersession, related and claimed-interchangeable packages, raw event |
 | `/snapshot` | "Download the index": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
 | `/connect` | relay address, `omi peer add`, Nostr kinds, JSON API |
@@ -59,16 +59,23 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 Search, recent and browse show one row per model. The grouping is derived by the node from tags inside each
 signed listing; nothing is republished, and `/listing/<id>` and `/api/search` stay record-level.
 
-- A listing whose `r` is a Hugging Face model URL belongs to that repository's group (owner and name compared
-  case-insensitively). The claimed `publisher` text does not decide the group. Different repositories (so
+- A listing whose `r` is a repository URL on a host in the upstream host table (`UPSTREAM_HOSTS` in
+  `omi_web.py`; Hugging Face is the first entry) belongs to that repository's group, with that host's case rule
+  (Hugging Face: owner and name compared case-insensitively). Each entry gives the host, the owner/name path
+  pattern, the reference scheme (`hf:`), the case rule and the display name used in "Upstream: ... on <name>".
+- Any other https `r` URL with a path groups with every listing whose `r` normalises to the same host and path
+  (`u/<sha256>`): host lowercased; query, fragment, trailing slashes and `.git` removed; path case kept. The page
+  shows "Upstream: <host/path> on <host>". An `r` without a path groups nothing.
+- The claimed `publisher` text does not decide the group. Different repositories (so
   different publishers and different sizes) are different groups. Titles are never compared.
 - If the listing contradicts itself (an `imported_from` `hf:` id naming another repository, or different full
   revisions in `r`, `revision` and `imported_from`), it is its own group.
 - A quantized package joins its base model's group only when it has exactly one `base_model` tag naming a
-  Hugging Face repository by the same owner, has a `quantization` tag or a quantized format (gguf, gptq, ...),
+  repository on the same host by the same owner, has a `quantization` tag or a quantized format (gguf, gptq, ...),
   and its repository name is the base name plus format suffixes only (`Qwen3-0.6B-GGUF`). Otherwise the
   `base_model` claim is shown as "derived from" and the package keeps its own group.
-- Any other listing is its own group.
+- Any other listing is its own group. Grouping is only a display convenience: for every host, listings by
+  different signers never become one package, and search rows always link to the model page's method sections.
 - Inside a group, listings are one interchangeable package only when their complete declared file lists are
   identical, or a confirmed `package_equivalence` label by a `trusted_verifiers` key links them. Shared weight
   digests never do.
@@ -94,6 +101,17 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
   choices, each is named by the words of its own signed title (else the start of its description) that its
   siblings do not share; if that does not tell them apart, the section says "N different packages, see Package
   details". The listing links are in Package details.
+- Several links of one listing for the same method (mirrors, several CIDs) are one package row: the first link
+  as usual, then "Also: 2 · 3 · 4", the rest folded. Each number is built from its own validated locator; for
+  IPFS it opens the main file (or the CID) on the first gateway, and every option is on the listing page.
+- Every signed value shown as text (titles, publishers, formats, quantizations, licenses, file names, warnings,
+  notes, filter labels, signer labels) is wrapped in `<bdi>`, and headings and descriptions that hold only one
+  signed value get `dir="auto"`, so right-to-left text cannot reorder the words around it.
+- The large-file note ignores undeclared sizes; if no size is known it says "Some files are very large."
+- `node/tests/test_web_guard.py` fails if `omi_web.py` or `style.css` names an archive, source, publisher or
+  model from `catalog/` outside comments, or holds a 64-hex literal. `node/tests/browser/overflow.mjs` checks for
+  horizontal overflow on the synthetic pages at 320, 600, 1100 and 1920 px (`OMI_BROWSER_LAUNCHER=<module>`
+  names a vetted launcher exporting `launchBrowser`; skipped without one).
 - The pages are data-driven: no model, publisher, archive or listing gets its own code or layout. Unknown formats,
   quantizations and archive ids are shown as signed, shortened with "..." where long. Any signed text may wrap
   anywhere. Lists longer than 10 (choices per method, links per listing, withdrawn listings) show the first 10 and

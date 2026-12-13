@@ -112,7 +112,7 @@ class RealCatalog(Base):
         self.assertNotIn("6529, openface", row)
         # Distinct packages require choosing on the model page: one link per method, each to that method's section.
         self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#get-magnet" title="Magnet link and what you need '
-                      'for it, on the model page">Magnet<span class="visually-hidden"> options for dinov2-small</span>'
+                      'for it, on the model page">Magnet<span class="visually-hidden"> options for <bdi>dinov2-small</bdi></span>'
                       '<span aria-hidden="true"> \u203a</span></a> <a class="choose" href="/model/hf/facebook/dinov2-small#get-ipfs"', row)
         self.assertNotIn("\u00b7", row)  # separate links, never one combined link
         self.assertEqual(row.count("<a class=\"choose\""), 2)
@@ -135,13 +135,13 @@ class RealCatalog(Base):
         # One rule for every listing: the signed title and the signed archive id are shown as they are signed.
         gguf = [e for e in self.evs if "Qwen3-0.6B-GGUF" in json.dumps(e)][0]
         _, _, body = self.get("/listing/" + gguf["id"])
-        self.assertIn("<h1>Qwen3-0.6B GGUF Q8_0 (6529 AI entry qwen3-0.6b)</h1>", body)
-        self.assertIn("Mirror</th><td>6529", body)
+        self.assertIn("<h1 dir=\"auto\">Qwen3-0.6B GGUF Q8_0 (6529 AI entry qwen3-0.6b)</h1>", body)
+        self.assertIn("Mirror</th><td><bdi>6529", body)
         self.assertIn('href="/model/hf/qwen/qwen3-0.6b-gguf"', body)
         _, _, body = self.get("/model/hf/facebook/dinov2-small")
         self.assertIn('<a href="https://raw.githubusercontent.com/6529-Collections/6529-ai/', body)
         self.assertIn('<a href="https://openface.co/api/v1/snapshot/catalog.jsonl"', body)
-        self.assertIn('<p class="factsline"><a href="/search?publisher=facebook">facebook</a> · 2 packages', body)
+        self.assertIn('<p class="factsline"><a href="/search?publisher=facebook"><bdi>facebook</bdi></a> · 2 packages', body)
         self.assertIn("Publisher also given as: Meta.", body)
 
     def test_search_matches_identifiers(self):
@@ -231,8 +231,32 @@ class Synthetic(Base):
                       ["format", "safetensors"], ["size", "5"], ["i", "ipfs:" + CID2]])
         d = mk(7864, [t for t in c["tags"][1:]], "other", B)
         self.start([a, b, c, d])
-        self.assertEqual(self.api("/api/models")["total"], 4)
-        self.assertEqual(sorted(r["id"] for r in self.api("/api/models")["results"])[:2], ["hf/alice/tiny", "hf/bob/tiny"])
+        # c and d share a generic upstream URL: one model, but each signer's listing stays its own package
+        self.assertEqual(self.api("/api/models")["total"], 3)
+        ids = sorted(r["id"] for r in self.api("/api/models")["results"])
+        self.assertEqual(ids[:2], ["hf/alice/tiny", "hf/bob/tiny"])
+        generic = [r for r in self.api("/api/models")["results"] if r["id"].startswith("u/")][0]
+        self.assertEqual(len(generic["packages"]), 2)
+
+    def test_generic_upstream_host_groups_by_normalised_url(self):
+        def gen(r, pub=A, files=None, created_at=T0):
+            return mk(7864, [["title", "t"], ["publisher", "Some Lab"], ["r", r], ["revision", "v1"], ["license", "MIT"],
+                             ["license_url", "https://example.invalid/L"], ["format", "safetensors"], ["size", "5"],
+                             ["download", "https://dl.example.org/%d.bin" % created_at]] + (files or []), "", pub, created_at)
+        a = gen("https://Git.Example.ORG/Lab/Model-X.git/")
+        b = gen("https://git.example.org/Lab/Model-X?tab=readme#top", pub=B, created_at=T0 + 1)
+        c = gen("https://git.example.org/lab/model-x", created_at=T0 + 2)  # path case is kept: another repository
+        d = gen("https://git.example.org/", created_at=T0 + 3)  # no path: its own model
+        self.start([a, b, c, d])
+        res = self.api("/api/models")["results"]
+        self.assertEqual(len(res), 3)
+        g = [r for r in res if r["upstream_repository"] == "git.example.org/Lab/Model-X"][0]
+        self.assertTrue(g["id"].startswith("u/"))
+        self.assertEqual(g["name"], "Model-X")
+        self.assertEqual(len(g["packages"]), 2)  # different signers never merge
+        body = self.get("/model/" + g["id"])[2]
+        self.assertIn('Upstream: <bdi class="mono">git.example.org/Lab/Model-X</bdi> on <bdi>git.example.org</bdi>.', body)
+        self.assertIn('href="/model/%s#get-direct"' % g["id"], self.get("/search?q=Model-X")[2])  # rows link to sections
 
     def test_lineage_variant_joins_base_but_is_a_distinct_package(self):
         base = hf("Qwen/Qwen3-0.6B", "Qwen/Qwen3-0.6B", kind=2003, x="7" * 40)
@@ -374,7 +398,7 @@ class HostileSigner(Base):
         _, _, page = self.get("/model/hf/lab/popular")
         self.assertIn("Listed by 2 different signers", page)
         for key in (A, B):  # every package in the download table names its signer
-            self.assertIn('<td><a class="mono" href="/search?author=%s">%s</a></td>' % (key, key[:12]),
+            self.assertIn('<td><a class="mono" href="/search?author=%s"><bdi>%s</bdi></a></td>' % (key, key[:12]),
                           page[page.index('id="downloads"'):page.index("<summary>Package details</summary>")])
         self.assertLess(page.index("Listed by 2 different signers"), page.index('id="downloads"'))
 
