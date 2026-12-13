@@ -1049,7 +1049,7 @@ class Ingest:
         if quick is not None and quick.cls == "unchanged" and self.pubkey and not self.labels_only:
             lin = self._lineage(src, rec, tmpl, info, ident, quick, full)
             if lin is not False:
-                return self._correction(src, lin)
+                return lin if lin is None else self._classify(src, rec, tmpl, info, ident, correcting=lin)
         if quick is not None:
             return quick
         if not full:
@@ -1137,17 +1137,21 @@ class Ingest:
                             identity=ident)
         return None
 
-    def _classify(self, src, rec, tmpl, info, ident):
+    def _classify(self, src, rec, tmpl, info, ident, correcting=None):
         """Apply the admission rules (omi_admission, catalog/ADMISSION.md) to one converted record.
         Every reason gets a code; the strongest action among them decides: reject, defer (retried
-        automatically), review (a permission question for a human) or admit."""
+        automatically), review (a permission question for a human) or admit.
+
+        correcting: the Item from _lineage when the record corrects this node's own listing of the same package
+        (base model, publication date). A correction goes through every rule a new record does, with the
+        correction's reasons added; its approval counts only for the same base model and date."""
         I = imp()
         C = I["C"]
         idx = self.index
         key = rec.key
-        reasons = []
-        prev = None
-        cur = idx.current_for_key(key)
+        reasons = list(correcting.reasons) if correcting else []
+        prev = correcting.prev if correcting else None
+        cur = None if correcting else idx.current_for_key(key)
         if cur:
             prev = cur[0]
             if prev["pubkey"] == self.pubkey:
@@ -1156,7 +1160,7 @@ class Ingest:
             else:
                 reasons.append(_r("other-author-listed", "listing %s by another author has this import key and a "
                                                          "different package identity" % prev["id"][:16]))
-        elif idx.by_identity.get(ident):
+        elif not correcting and idx.by_identity.get(ident):
             reasons.append(_r("superseded-identity", "matches a listing this node already superseded"))
         for loc in sorted(locator_keys(tmpl)):
             others = [o for o in idx.current(idx.by_locator.get(loc, ())) if o["key"] != key]
@@ -1218,7 +1222,8 @@ class Ingest:
                         rec=rec, tmpl=tmpl, info=info, identity=ident, prev=prev)
         if act == A.REVIEW:
             # An operator approval answers the review question; it never overrides a reject or defer.
-            ok = bool(dec and dec.get("decision") == "approved" and dec.get("identity") == ident)
+            ok = (correcting.cls == "approved" if correcting else
+                  bool(dec and dec.get("decision") == "approved" and dec.get("identity") == ident))
             return Item(src, key, "approved" if ok else "review", reasons, rec=rec, tmpl=tmpl, info=info,
                         identity=ident, prev=prev)
         return self._eligible(Item(src, key, "new-eligible", reasons, rec=rec, tmpl=tmpl, info=info, identity=ident,
@@ -1231,19 +1236,6 @@ class Ingest:
         if self.s.mode != "publish":
             it.reasons.append(_r("review-mode", "eligible for automatic publication; review mode does not publish"))
         return it
-
-    def _correction(self, src, lin):
-        """A correction of this node's own listing that the upstream states (lineage, publication date):
-        objective, so it is admitted like any other record, unless the source itself needs review."""
-        if lin is None or lin.cls != "review":
-            return lin
-        if src in NO_AUTO_PUBLISH:
-            lin.reasons.append(_r("source-review-only", NO_AUTO_PUBLISH[src]))
-            return lin
-        if any(A.action(r["code"]) != A.ADMIT for r in lin.reasons):
-            return lin
-        lin.cls = "new-eligible"
-        return self._eligible(lin)
 
     # ------------------------------------------------ queue
 

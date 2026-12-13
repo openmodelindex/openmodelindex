@@ -255,6 +255,125 @@ class Classes(T.Base):
         self.assertEqual(d["code"], "hash-incomplete")                # so it cannot be verified: deferred
 
 
+class Corrections(T.Base):
+    """A correction of this node's own listing (publication date, base model) goes through every admission
+    rule a new record does. Only a clean correction is published automatically."""
+
+    def setUp(self):
+        T.Base.setUp(self)
+        import test_published as P
+        self.P = P
+        self.web = P.DatedWeb()
+        with P.importer_reads(None):
+            code, sm = self.run_ingest()
+        self.assertEqual(code, 0, sm["errors"])
+        [self.old] = [l for l in self.relay.listings() if "alpha-1b" in G.import_key(l)]
+        self.assertIsNone(V.published_at(self.old))
+        self.P.Backfill.state_reset_checked(self)
+        self.n = len(self.relay.listings())
+
+    def corrected(self):
+        return [l for l in self.relay.listings() if "alpha-1b" in G.import_key(l) and l["id"] != self.old["id"]]
+
+    def alpha(self):
+        return self.queue().get(G.import_key(self.old))
+
+    def test_clean_date_correction_is_published_automatically(self):
+        code, sm = self.run_ingest()
+        self.assertEqual(code, 0, sm["errors"])
+        [new] = self.corrected()
+        self.assertIn(["e", self.old["id"], "", "supersedes"], new["tags"])
+        self.assertEqual(V.published_at(new), 1745725208)
+
+    def test_correction_from_a_review_only_source_waits_for_a_human(self):
+        with mock.patch.dict(G.NO_AUTO_PUBLISH, {"6529": "test: terms unresolved"}):
+            code, sm = self.run_ingest()
+            self.assertEqual(code, 0, sm["errors"])
+            self.assertEqual(self.corrected(), [])
+            e = self.alpha()
+            self.assertEqual(e["class"], "review")
+            self.assertEqual({r["code"] for r in e["reasons"]} >= {"published-date", "source-review-only"}, True)
+            code, out = self.cli("approve", e["key"])
+            self.assertEqual(code, 0, out)
+            self.P.Backfill.state_reset_checked(self)
+            code, sm = self.run_ingest()
+            self.assertEqual(code, 0, sm["errors"])
+            self.assertEqual(len(self.corrected()), 1)               # the matching approval counts
+
+    def test_correction_whose_record_now_fails_admission_is_not_published(self):
+        class Gated(self.P.DatedWeb):
+            def body(self_, url):
+                data = self.P.DatedWeb.body(self_, url)
+                if re.search(ALPHA_HF, url):
+                    data = json.dumps(gated(json.loads(data))).encode()
+                return data
+        self.web = Gated()
+        shutil.rmtree(os.path.join(self.home, "ingest", "cache"))   # read the upstream again
+        code, sm = self.run_ingest()
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(self.corrected(), [])
+        self.assertIsNone(self.alpha())
+        self.assertIn(self.old["id"], {l["id"] for l in self.relay.listings()})   # nothing withdrawn
+
+    def test_correction_with_a_locator_conflict_is_not_published(self):
+        other = {k: copy.deepcopy(self.old[k]) for k in ("kind", "content", "tags", "created_at")}
+        for t in other["tags"]:
+            if t[0] == "file" and t[1] == "config.json":
+                t[3] = "0" * 64
+            if t[0] == "imported_from":
+                t[2] = "6529:someone-else@x"
+        ev = T.FakeSigner("b" * 64).sign(other)
+        self.relay.store[ev["id"]] = ev
+        code, sm = self.run_ingest()
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(self.corrected(), [])
+        self.assertTrue(any(r.get("code") == "locator-conflict" for r in sm["rejected"]), sm["rejected"])
+
+    def test_correction_with_an_unsafe_field_is_not_published(self):
+        C = G.imp()["C"]
+        orig = C.build_listing
+
+        def build(rec, *a, **kw):
+            tmpl, info = orig(rec, *a, **kw)
+            if "alpha-1b" in rec.key:
+                tmpl["tags"] = [["license_url", "javascript:alert(1)"] if t[0] == "license_url" else t
+                                for t in tmpl["tags"]]
+            return tmpl, info
+        with mock.patch.object(C, "build_listing", build):
+            code, sm = self.run_ingest()
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(self.corrected(), [])
+        self.assertTrue(any(r.get("code") == "invalid-data" and "alpha-1b" in r["id"] for r in sm["rejected"]))
+
+    def test_base_model_correction_needs_the_matching_approval(self):
+        C = G.imp()["C"]
+        orig = C.build_listing
+        base = {"v": "hf:example/alpha-base"}
+
+        def build(rec, *a, **kw):
+            tmpl, info = orig(rec, *a, **kw)
+            if "alpha-1b" in rec.key:
+                tmpl["tags"].insert(1, ["quantization", "Q8_0"])
+                tmpl["tags"].insert(1, ["base_model", base["v"]])
+            return tmpl, info
+        with mock.patch.object(C, "build_listing", build), \
+                mock.patch.dict(G.NO_AUTO_PUBLISH, {"6529": "test: terms unresolved"}):
+            self.run_ingest(mode="review")
+            e = self.alpha()
+            self.assertIn("lineage", [r["code"] for r in e["reasons"]])
+            code, out = self.cli("approve", e["key"])
+            self.assertEqual(code, 0, out)
+            base["v"] = "hf:example/another-base"                 # the upstream now states something else
+            st = self.state()
+            st.pop("lineage_checked", None)
+            st.pop("published_checked", None)
+            G.write_json(os.path.join(self.home, "ingest", "state.json"), st)
+            code, sm = self.run_ingest()
+            self.assertEqual(code, 0, sm["errors"])
+            self.assertEqual(self.corrected(), [])                # the approval was for another base model
+            self.assertEqual(self.alpha()["class"], "review")
+
+
 class Reconcile(T.Base):
     def reconcile(self, apply=False, withdraw=False, mode="review", auto=G.ALL):
         s = G.Settings(mode=mode, sources=("6529", "openface"), auto_publish=auto, min_interval=0, retries=0)
