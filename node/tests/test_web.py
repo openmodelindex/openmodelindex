@@ -199,7 +199,7 @@ class Semantics(Base):
         self.assertNotIn("Withdrawn by its author", body)
         self.assertIn("not by the listing author: no effect", body)
         _, _, body = self.get("/search")
-        self.assertIn("1 model hidden because all its matching listings are withdrawn or superseded", body)
+        self.assertIn("1 withdrawn or replaced model hidden", body)
 
     def test_supersession_same_author_only(self):
         old = listing("Model v1", created_at=T0)
@@ -211,14 +211,14 @@ class Semantics(Base):
         titles = sorted(r["title"] for r in self.api("/api/search")["results"])
         self.assertEqual(titles, ["Hijack", "Model v2", "Points nowhere", "Victim"])
         _, _, body = self.get("/listing/" + old["id"])
-        self.assertIn("Superseded by its author", body)
+        self.assertIn("Replaced by its author", body)
         self.assertIn("/listing/" + new["id"], body)
         _, _, body = self.get("/listing/" + new["id"])
         self.assertIn("(same author)", body)
         _, _, body = self.get("/listing/" + hijack["id"])
         self.assertIn("by a different author: ignored", body)
         _, _, body = self.get("/listing/" + other["id"])
-        self.assertNotIn("Superseded by its author", body)
+        self.assertNotIn("Replaced by its author", body)
         self.assertIn("they are ignored", body)
         _, _, body = self.get("/listing/" + missing["id"])
         self.assertIn("not on this node", body)
@@ -272,14 +272,15 @@ class Semantics(Base):
         rej = label("origin_match", [a["id"]], result="rejected", pubkey=VER)
         self.start([a, warn, rej])
         _, _, body = self.get("/listing/" + a["id"])
-        self.assertIn('role="alert"><strong>Security warning claimed (1).', body)
+        self.assertIn('role="alert"><strong>Security warning (1).', body)
         self.assertIn("pickle payload in model.bin", body)
-        self.assertIn("not verified findings", body)
-        self.assertLess(body.index("Security warning claimed"), body.index("<h2>Get it</h2>"))
+        self.assertIn("not a finding by this node", body)
+        self.assertLess(body.index("Security warning (1)"), body.index('<h2 id="downloads">'))
         _, _, results = self.get("/search")
-        self.assertIn("Security note", results)
+        self.assertIn('<span class="mark">warning</span>', results)
         self.assertNotIn('href="magnet:', results)
-        self.assertNotIn("security warning claimed (1)", results)
+        self.assertNotIn("pickle payload", results)
+        self.assertNotIn('class="alert', results)
         d = self.api("/api/listing/" + a["id"])
         self.assertEqual(sorted(l["claim"] for l in d["labels"]), ["origin_match", "security_warning"])
 
@@ -292,9 +293,11 @@ class Semantics(Base):
         self.assertIn("1.5 GB", body)
         self.assertIn('href="magnet:?xt=urn:btih:' + "1" * 40 + "&amp;xt=urn:btmh:1220" + "2" * 64 + '"', body)
         self.assertIn("BitTorrent v1 + BitTorrent v2 magnet", body)
-        self.assertLess(body.index("<h2>Get it</h2>"), body.index('<table class="facts">'))
+        self.assertLess(body.index('<h2 id="downloads">'), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=Hybrid")
-        self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link">Magnet</a> <a href="https://dl.example.invalid/m.gguf"', search)
+        self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link">Magnet</a> <a class="get" href="https://dl.example.invalid/m.gguf"', search)
+        self.assertIn('title="Direct HTTPS download">Direct</a>', search)
+        self.assertNotIn(">Torrent", search)  # a magnet link is never called a torrent file
         self.assertIn('<a href="https://example.invalid/src" rel="nofollow noopener noreferrer">https://example.invalid/src</a>', body)
         self.assertIn('rel="nofollow noopener noreferrer">https://dl.example.invalid/m.gguf</a>', body)
         self.assertIn("Partial or unconfirmed file list", body)
@@ -310,9 +313,32 @@ class Semantics(Base):
         _, _, body = self.get("/listing/" + a["id"])
         self.assertIn('href="ipfs://' + cid + '"', body)
         self.assertIn('data-copy="' + cid + '"', body)
-        self.assertLess(body.index("<h2>Get it</h2>"), body.index('<table class="facts">'))
+        self.assertLess(body.index('<h2 id="downloads">'), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=IPFS")
-        self.assertIn('<a href="ipfs://' + cid + '" title="ipfs:// link (needs an IPFS client or gateway of your choice)">IPFS</a>', search)
+        self.assertIn('<a class="get" href="ipfs://' + cid + '" title="Needs an IPFS client or a gateway">IPFS</a>', search)
+        self.assertNotIn(cid, search.replace('href="ipfs://' + cid + '"', ""))  # no bare CID in result rows
+
+    def test_torrent_file_label_only_for_torrent_urls(self):
+        a = listing("Two links", kind=7864, extra=[["download", "https://dl.example.invalid/pkg.torrent"],
+                                                   ["download", "https://dl.example.invalid/pkg.tar"]])
+        b = listing("Magnet only", x="7" * 40)
+        self.start([a, b])
+        _, _, search = self.get("/search")
+        self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file">Torrent file</a>', search)
+        self.assertIn('href="https://dl.example.invalid/pkg.tar" rel="nofollow noopener noreferrer" title="Direct HTTPS download">Direct</a>', search)
+        self.assertEqual(search.count(">Torrent file</a>"), 1)
+        self.assertIn('magnet link">Magnet</a>', search)
+
+    def test_author_note_is_neutral_and_third_party_warning_is_not(self):
+        a = listing("Pickled", x="7" * 40)
+        own = label("security_warning", [a["id"]], pubkey=A, content="Package declares pickle-capable files")
+        self.start([a, own])
+        _, _, body = self.get("/listing/" + a["id"])
+        self.assertIn('<p class="note">Note from the signer: <span class="pre">Package declares pickle-capable files', body)
+        self.assertNotIn('role="alert"', body)
+        _, _, results = self.get("/search")
+        self.assertNotIn('class="mark"', results)
+        self.assertNotIn('href="magnet:', results)  # any security claim still sends the row to the model page
 
     def test_npub(self):
         self.assertEqual(W.npub("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
@@ -363,7 +389,7 @@ class SearchFeatures(Base):
         self.assertIn('href="/search?q=llama&amp;sort=recent&amp;page=2"', body)
         _, _, body = self.get("/browse?page=2")
         self.assertIn("Page 2 of 3", body)
-        self.assertIn("Formats", body)
+        self.assertIn("<h2>Format</h2>", body)
         self.assertEqual(self.get("/search?page=99999")[0], 200)
         self.assertEqual(self.get("/search?page=abc")[0], 200)
 
@@ -371,7 +397,7 @@ class SearchFeatures(Base):
         self.start(self.corpus())
         _, _, body = self.get("/search?q=llama")
         self.assertIn('<form class="filters" action="/search" method="get">', body)
-        self.assertIn('<label for="q">', body)
+        self.assertIn('<label for="q"', body)
         self.assertIn('<button type="submit">Apply</button>', body)
         _, _, body = self.get("/listing/" + self.events[0]["id"])
         self.assertIn('<code class="copytext">magnet:?', body)  # copyable without JS
@@ -437,7 +463,7 @@ class HttpBehaviour(Base):
         self.start([listing("One")])
         st, _, body = self.get("/snapshot")
         self.assertEqual(st, 200)
-        self.assertIn("has not published a snapshot", body)
+        self.assertIn("has not published a copy of its index", body)
 
     def test_about_without_relay(self):
         with open(os.path.join(self.home, "peers.txt"), "w") as fh:

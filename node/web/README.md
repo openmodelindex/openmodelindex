@@ -20,9 +20,9 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 | `/` | search box and recently listed |
 | `/search?q=...` | one result per model (see Model grouping). Full-text search on model name, title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author, any declared file or manifest sha256; 40-hex an infohash; `btmh:1220...` a v2 hash; a pasted magnet link, `ipfs://` URI or CID its listing. |
 | `/browse` | facet counts and all models, newest first, paginated |
-| `/model/<id>` | one model: every distinct package with revision, format, quantization, size, license, signer and source; download options first, warnings above them; links to each signed listing. `<id>` is `hf/<owner>/<name>` or `id/<event id>` |
+| `/model/<id>` | one model: name, one line of key facts (publisher, packages, size, license, format), then the download options per package (warnings above them), then details per package (full links, revision, license, files, signed listings). `<id>` is `hf/<owner>/<name>` or `id/<event id>` |
 | `/listing/<id>` | detail: fields, locators, files, claims, withdrawal, supersession, related and claimed-interchangeable packages, raw event |
-| `/snapshot` | "Download": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
+| `/snapshot` | "Download the index": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
 | `/connect` | relay address, `omi peer add`, Nostr kinds, JSON API |
 | `/about` | node name, public relay URL (if configured), NIP-11 from the local relay, counts, peer count, how to read the site, a link to Why open weights matter (`why_url`) |
 | `/run` | why to run a node, a link to the setup guide (`guide_url`), this node as a starting peer |
@@ -42,8 +42,12 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
   supersession is shown as ignored.
 - Withdrawn and superseded listings are hidden from search and browse by default (the page says how many,
   with a link to show them). Their detail pages stay reachable with a prominent notice.
-- Security warnings (`security_warning`/`confirmed`, any signer) are a badge in results and a box at the top
-  of the detail page, always attributed to the signer.
+- Security warnings (`security_warning`/`confirmed`) signed by anyone other than the listing's author are a
+  bordered box above the download options on the model and listing pages, attributed to the signer (and marked
+  when the signer is in `trusted_verifiers`), and a small neutral "warning" mark in result rows. Warnings the
+  listing's own author signed about it (routine file-format cautions such as pickle-capable files) are a small
+  neutral note next to that package's download options. No warning is coloured red, and result rows never show
+  warning text. Any security warning sends the row's links to the model page instead of a direct download.
 - Related packages share at least one declared weight digest (not transitive). "Matching declared package"
   means both complete file lists are identical. Neither is called interchangeable. Only a
   `package_equivalence` label makes that claim, and the page names its signer and whether the signer is in
@@ -69,8 +73,12 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
   digests never do.
 - Groups are formed before filtering: a model matches when any of its listings matches; counts, facets, sorting
   and pages are per model. Withdrawn and superseded listings never appear as download options.
-- Get via links directly when a transport has one option across the model's packages (hybrid magnet from
-  `x`/`btmh`, `ipfs://` plus the CID to copy, HTTPS); with several options it links to the model page.
+- Result rows have five columns: Model, Publisher, Format, Size, Get. No CIDs, hashes or keys appear in rows.
+- Download labels are the same everywhere: "Magnet" (a magnet link built from `x`/`btmh`; never called a
+  torrent), "Torrent file" (an HTTPS `download` URL whose path ends in `.torrent`), "IPFS" (`ipfs://`) and
+  "Direct" (any other HTTPS `download` URL).
+- Get links directly when the model has one package, one signer, one option for that transport and no
+  security warning; otherwise the label opens the model page.
 - Displayed titles drop the old importer's "(6529 AI entry ...)" suffix; the signed title is shown on the
   listing page. Archives (`imported_from`: 6529 AI, OpenFace, Pirate Face) are shown as the source, not the publisher.
 

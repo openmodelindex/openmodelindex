@@ -48,8 +48,8 @@ VERSION = "0.2.3"
 LIB = os.path.dirname(os.path.realpath(__file__))
 
 MECH_V1, MECH_V2, MECH_IPFS, MECH_HTTPS = 1, 2, 4, 8
-MECHS = [("v1", MECH_V1, "BitTorrent v1"), ("v2", MECH_V2, "BitTorrent v2"),
-         ("ipfs", MECH_IPFS, "IPFS"), ("https", MECH_HTTPS, "HTTPS")]
+MECHS = [("v1", MECH_V1, "Magnet (BitTorrent v1)"), ("v2", MECH_V2, "Magnet (BitTorrent v2)"),
+         ("ipfs", MECH_IPFS, "IPFS"), ("https", MECH_HTTPS, "Direct")]
 MECH_BY_KEY = {k: (bit, label) for k, bit, label in MECHS}
 THEMES = {"plain", "pirate", "archive"}
 MAX_QUERY = 256
@@ -1136,11 +1136,19 @@ def listing_details(db, eid, trusted=frozenset()):
             "related": related, "equivalence": equivalence}
 
 
+TRANSPORT_ORDER = ("magnet", "torrent", "ipfs", "https")
+# One label per transport, used everywhere. A magnet link is never called a torrent; "Torrent file" is only an
+# HTTPS URL of an actual .torrent file.
+TRANSPORT_LABELS = {"magnet": "Magnet", "torrent": "Torrent file", "ipfs": "IPFS", "https": "Direct"}
+
+
 def locator_transport(loc):
     if loc.startswith("magnet:"):
-        return "torrent"
+        return "magnet"
     if loc.startswith("ipfs://"):
         return "ipfs"
+    if urllib.parse.urlsplit(loc).path.lower().endswith(".torrent"):
+        return "torrent"
     return "https"
 
 
@@ -1222,7 +1230,7 @@ def model_group(db, gkey, trusted=frozenset()):
     packages.sort(key=lambda p: (-max(m["row"]["created_at"] for m in p["members"]), p["members"][0]["row"]["id"]))
     for n, p in enumerate(packages, 1):
         p["n"] = n
-    get = {"torrent": [], "ipfs": [], "https": []}
+    get = {k: [] for k in TRANSPORT_ORDER}
     for p in packages:
         for loc, m in p["locators"]:
             get[locator_transport(loc)].append((loc, m, p))
@@ -1258,6 +1266,8 @@ def model_group(db, gkey, trusted=frozenset()):
             "created_at": max(m["row"]["created_at"] for m in shown),
             "signers": sorted(set(m["row"]["pubkey"] for m in shown)),
             "warnings": sum(len(m["warnings"]) for m in shown),
+            # warnings signed by someone other than the listing's author (routine self-declared cautions excluded)
+            "warnings_other": sum(1 for m in shown for w in m["warnings"] if w["author"] != m["row"]["pubkey"]),
             "withdrawn": not visible and any(m["row"]["withdrawn"] for m in hidden),
             "superseded": not visible and any(m["row"]["superseded"] for m in hidden),
             "packages": packages, "hidden": hidden, "get": get, "sources": sources, "lineage": lineage,
@@ -1328,6 +1338,17 @@ def human_size(n):
         if n < 1000 or unit == "PB":
             return ("%d %s" % (n, unit)) if unit == "B" else ("%.1f %s" % (n, unit))
         n /= 1000
+
+
+def size_range(lo, hi):
+    """Compact size or size range: "2.5 GB", "2.5-15.8 GB", "639.2 MB-1.8 GB"."""
+    a, b = human_size(lo), human_size(hi)
+    if a == b:
+        return b
+    ua, ub = a.rsplit(" ", 1), b.rsplit(" ", 1)
+    if len(ua) == 2 and len(ub) == 2 and ua[1] == ub[1]:
+        return "%s\u2013%s" % (ua[0], b)
+    return "%s\u2013%s" % (a, b)
 
 
 def when(ts, date_only=False):
@@ -1404,6 +1425,11 @@ class Pages:
             notice = '<p class="notice" role="status">The search index is being built. Results may be incomplete.</p>'
         elif p is not None and p.last_error:
             notice = '<p class="notice" role="status">The search index could not be refreshed recently; results may be out of date.</p>'
+        links = ['<a href="/snapshot">Download the index</a>', '<a href="/connect">Connect</a>',
+                 '<a href="%s" rel="noopener noreferrer">Source code</a>' % h(c["source_url"] or DEFAULTS["source_url"])]
+        if c.get("donations"):
+            links.append('<a href="/support">Support this node</a>')
+        links.append("Node: %s" % h(c["name"]))
         return """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1417,19 +1443,21 @@ class Pages:
 <a class="skip" href="#main">Skip to content</a>
 <header>
 <div class="masthead"><a class="brand" href="/">{brand}</a> <span class="tagline">{tagline}</span></div>
-<nav aria-label="Main">{nav}</nav>
+<div class="bar">
 <form class="searchbar" role="search" action="/search" method="get">
-<label for="q">Search models</label>
-<input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="model, publisher, sha256, infohash, magnet, CID or record id">
+<label for="q" class="visually-hidden">Search models</label>
+<input id="q" name="q" type="search" maxlength="{maxq}" value="{q}" placeholder="Search models, hashes or magnet links">
 <button type="submit">Search</button>
 </form>
+<nav aria-label="Main">{nav}</nav>
+</div>
 </header>
 <main id="main">
 {notice}{body}
 </main>
 <footer>
 <p>{footer}</p>
-<p>Node: {name}.{support} <a href="{source}" rel="noopener noreferrer">Source code</a>.</p>
+<p class="footlinks">{links}</p>
 </footer>
 <script src="/static/copy.js"></script>
 </body>
@@ -1437,12 +1465,10 @@ class Pages:
 """.format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=self.tagline(), maxq=MAX_QUERY,
            brand=('<img class="wordmark" src="/static/piraitebay-wordmark.svg" alt="%s" width="1041" height="252">' % h(c["title"]))
            if c.get("wordmark") == "piraitebay" and c["theme"] == "pirate" else h(c["title"]),
-           q=h(q), notice=notice, body=body, footer=self.with_omi(c["footer"]), name=h(c["name"]), nav=self.nav(current),
-           source=h(c["source_url"] or DEFAULTS["source_url"]),
-           support=' <a href="/support">Support this node</a>.' if c.get("donations") else "")
+           q=h(q), notice=notice, body=body, footer=self.with_omi(c["footer"]), nav=self.nav(current),
+           links=" · ".join(links))
 
-    NAV = (("/", "Search"), ("/browse", "Browse"), ("/snapshot", "Download"), ("/connect", "Connect"),
-           ("/about", "About"), ("/run", "Run a node"))
+    NAV = (("/browse", "Browse"), ("/about", "About"), ("/run", "Run a node"))
 
     def nav(self, current):
         return " ".join('<a href="%s"%s>%s</a>' % (href, ' aria-current="page"' if href == current else "", label)
@@ -1466,75 +1492,71 @@ class Pages:
         sep = " " if not text or text[-1] in ".!?" else ". "
         return (text + sep if text else "") + "Powered by %s." % self.omi_link()
 
-    def badges(self, r):
+    # small building blocks
+    def state_words(self, r):
         out = []
         if r["withdrawn"]:
-            out.append('<span class="badge bad">withdrawn by author</span>')
+            out.append("withdrawn")
         if r["superseded"]:
-            out.append('<span class="badge old">superseded by author</span>')
-        if r["warnings"]:
-            out.append('<span class="badge bad">security warning claimed (%d)</span>' % r["warnings"])
-        return " ".join(out)
+            out.append("replaced")
+        return out
 
-    def group_badges(self, g):
-        out = []
-        if g["withdrawn"]:
-            out.append("withdrawn by author")
-        if g["superseded"]:
-            out.append("superseded by author")
-        if g["warnings"]:
-            out.append("Security note")
-        if len(g["signers"]) > 1:
-            out.append("%d signers; choose a package" % len(g["signers"]))
-        return " · ".join(out)
+    def get_link(self, loc, label=None, extra_title=""):
+        """One download link built from a validated locator (V.locators)."""
+        kind = locator_transport(loc)
+        label = label or TRANSPORT_LABELS[kind]
+        if kind == "magnet":
+            kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
+            return '<a class="get" href="%s" title="%s magnet link%s">%s</a>' % (h(loc), h(kinds), h(extra_title), h(label))
+        if kind == "ipfs":
+            return '<a class="get" href="%s" title="Needs an IPFS client or a gateway%s">%s</a>' % (h(loc), h(extra_title), h(label))
+        return '<a class="get" href="%s" rel="nofollow noopener noreferrer" title="%s%s">%s</a>' % (
+            h(loc), "Download a .torrent file" if kind == "torrent" else "Direct HTTPS download", h(extra_title), h(label))
 
     def get_via(self, g):
-        """Short transport labels; raw locators and package provenance belong on the detail page."""
+        """Short transport labels for a result row. Direct links only when the choice is unambiguous: one package,
+        one signer, one option for that transport and no security warning. Otherwise the label opens the model page."""
         out = []
         multi = len(g["packages"]) > 1
         one_signer = len(g["signers"]) <= 1
-        for key, label in (("torrent", "Magnet"), ("ipfs", "IPFS"), ("https", "HTTPS")):
+        for key in TRANSPORT_ORDER:
             opts = g["get"][key]
             if not opts:
                 continue
+            label = TRANSPORT_LABELS[key]
             if multi or not one_signer or len(opts) > 1 or g["warnings"]:
                 # Start at the top, so security notes and signer context cannot be skipped.
                 url = "/model/" + g["id"]
                 if not g["warnings"] and one_signer:
                     url += "#downloads"
-                title = "%d option%s; choose the package on the model page" % (len(opts), "" if len(opts) == 1 else "s")
+                title = "%d options: choose on the model page" % len(opts) if len(opts) > 1 else "Choose on the model page"
                 out.append('<a href="%s" title="%s">%s</a>' % (h(url), h(title), h(label)))
                 continue
-            loc, m, _ = opts[0]
-            if key == "torrent":
-                kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
-                out.append('<a href="%s" title="%s magnet link">Magnet</a>' % (h(loc), h(kinds)))
-            elif key == "ipfs":
-                out.append('<a href="%s" title="ipfs:// link (needs an IPFS client or gateway of your choice)">IPFS</a>' % h(loc))
-            else:
-                out.append('<a href="%s" rel="nofollow noopener noreferrer" title="direct HTTPS download (mutable URL)">HTTPS</a>' % h(loc))
-        return " ".join(out) or "-"
+            out.append(self.get_link(opts[0][0]))
+        return " ".join(out) or '<span class="muted">none</span>'
 
     def results_table(self, groups):
         if not groups:
-            return '<p>No models found.</p>'
-        out = ['<table class="results"><thead><tr><th scope="col">Model</th>'
-               '<th scope="col" class="num">Size</th><th scope="col">Get via</th></tr></thead><tbody>']
+            return '<p class="empty">No models found.</p>'
+        out = ['<table class="results"><thead><tr><th scope="col">Model</th><th scope="col" class="pub">Publisher</th>'
+               '<th scope="col" class="fmt">Format</th><th scope="col" class="num">Size</th>'
+               '<th scope="col" class="getvia">Get</th></tr></thead><tbody>']
         for g in groups:
-            meta = [g["owner"], ", ".join(g["formats"])]
-            if len(g["packages"]) > 1:
-                meta.append("%d packages" % len(g["packages"]))
-            note = self.group_badges(g)
-            if note:
-                meta.append(note)
-            size = human_size(g["size_max"])
-            if human_size(g["size_min"]) != size:
-                size = human_size(g["size_min"]) + " – " + size
-            out.append('<tr><td class="modelname"><a href="/model/%s">%s</a>'
-                       '<div class="modelmeta">%s</div></td><td class="num modelsize">%s</td>'
+            marks = []
+            if g["withdrawn"]:
+                marks.append("withdrawn")
+            if g["superseded"]:
+                marks.append("replaced")
+            if g["warnings_other"]:
+                marks.append("warning")
+            if len(g["signers"]) > 1:
+                marks.append("%d signers" % len(g["signers"]))
+            mark = "".join(' <span class="mark">%s</span>' % h(m) for m in marks)
+            out.append('<tr><td class="modelname"><a href="/model/%s" title="%s">%s</a>%s</td>'
+                       '<td class="pub">%s</td><td class="fmt">%s</td><td class="num modelsize">%s</td>'
                        '<td class="getvia">%s</td></tr>' % (
-                           h(g["id"]), h(g["name"]), h(" · ".join(x for x in meta if x)),
-                           h(size), self.get_via(g)))
+                           h(g["id"]), h(g["name"]), h(g["name"]), mark, h(g["owner"]),
+                           h(", ".join(g["formats"]) or "-"), h(size_range(g["size_min"], g["size_max"])), self.get_via(g)))
         out.append("</tbody></table>")
         return "".join(out)
 
@@ -1556,7 +1578,7 @@ class Pages:
 
     def filter_form(self, db, s):
         def select(name, label, current, col):
-            opts = ['<option value="">any</option>']
+            opts = ['<option value="">%s: any</option>' % label]
             seen = False
             for r in facets(db, col):
                 sel = " selected" if r["v"] == current else ""
@@ -1564,79 +1586,94 @@ class Pages:
                 opts.append('<option value="%s"%s>%s (%d)</option>' % (h(r["v"]), sel, h(r["v"]), r["c"]))
             if current and not seen:
                 opts.append('<option value="%s" selected>%s</option>' % (h(current), h(current)))
-            return '<label>%s <select name="%s">%s</select></label>' % (label, name, "".join(opts))
-        mechs = " ".join('<label class="check"><input type="checkbox" name="mech" value="%s"%s> %s</label>' % (
-            k, " checked" if k in s.mechs else "", label) for k, _, label in MECHS)
+            return '<select name="%s" aria-label="%s">%s</select>' % (name, label, "".join(opts))
+        mech_opts = ['<option value="">Get: any</option>'] + [
+            '<option value="%s"%s>%s</option>' % (k, " selected" if s.mechs == [k] else "", label) for k, _, label in MECHS]
         sorts = "".join('<option value="%s"%s>%s</option>' % (v, " selected" if s.sort == v else "", t)
-                        for v, t in (("", "best match"), ("recent", "newest"), ("size", "largest"), ("title", "title")))
+                        for v, t in (("", "Best match"), ("recent", "Newest"), ("size", "Largest"), ("title", "Name")))
         hidden = ""
         for k in ("author", "publisher"):
             v = getattr(s, k)
             if v:
                 hidden += '<input type="hidden" name="%s" value="%s">' % (k, h(v))
+        if s.show_all:
+            hidden += '<input type="hidden" name="show" value="all">'
         return """<form class="filters" action="/search" method="get">
 <input type="hidden" name="q" value="{q}">{hidden}
-<fieldset><legend>Filter</legend>
-{fmt} {lic} {quant}
-<span class="group" role="group" aria-label="Distribution">Distribution: {mechs}</span>
-<label>Sort <select name="sort">{sorts}</select></label>
-<label class="check"><input type="checkbox" name="show" value="all"{all}> include withdrawn and superseded</label>
+{fmt} {quant} {lic} <select name="mech" aria-label="Get">{mechs}</select> <select name="sort" aria-label="Sort">{sorts}</select>
 <button type="submit">Apply</button>
-</fieldset>
 </form>""".format(q=h(s.q), hidden=hidden, fmt=select("format", "Format", s.fmt, "format"),
                   lic=select("license", "License", s.license, "license"),
-                  quant=select("quantization", "Quantization", s.quant, "quantization"), mechs=mechs,
-                  sorts=sorts, all=" checked" if s.show_all else "")
+                  quant=select("quantization", "Quantization", s.quant, "quantization"), mechs="".join(mech_opts),
+                  sorts=sorts)
+
+    def hidden_note(self, hidden, s, path):
+        if not hidden:
+            return ""
+        return ' %d withdrawn or replaced model%s hidden (<a href="%s?%s">show</a>).' % (
+            hidden, "" if hidden == 1 else "s", path, h(s.params(show="all", page="1")))
 
     def search_page(self, db, s, path="/search", heading=None):
         total, hidden, keys = s.run_models(db)
         bits = []
         if s.q:
-            bits.append("matching <q>%s</q>" % h(s.q))
+            bits.append("for <q>%s</q>" % h(s.q))
         if s.author:
-            bits.append('signed by <span class="mono">%s</span>' % h(s.author))
+            bits.append('signed by <span class="mono">%s</span>' % h(short(s.author)))
         if s.publisher:
-            bits.append("publisher <q>%s</q>" % h(s.publisher))
-        head = heading or "Search results"
-        summary = "<p>%d model%s%s." % (total, "" if total == 1 else "s", "".join(" " + b for b in bits))
-        if hidden:
-            summary += ' %d model%s hidden because all %s matching listings are withdrawn or superseded: <a href="%s?%s">show them</a>.' % (
-                hidden, "" if hidden == 1 else "s", "its" if hidden == 1 else "their", path, h(s.params(show="all", page="1")))
-        summary += ' <a href="/api/models?%s">JSON</a></p>' % h(s.params())
-        body = "<h1>%s</h1>%s%s%s%s" % (h(head), self.filter_form(db, s), summary,
-                                         self.results_table(self.groups(db, keys)), self.pager(s, total, path))
+            bits.append("from <q>%s</q>" % h(s.publisher))
+        head = heading or "Search"
+        summary = '<p class="summary">%d model%s%s.%s</p>' % (
+            total, "" if total == 1 else "s", "".join(" " + b for b in bits), self.hidden_note(hidden, s, path))
+        body = '<h1 class="visually-hidden">%s</h1>%s%s%s%s<p class="api"><a href="/api/models?%s">JSON</a></p>' % (
+            h(head), self.filter_form(db, s), summary, self.results_table(self.groups(db, keys)),
+            self.pager(s, total, path), h(s.params()))
         return self.page(head if not s.q else "%s: %s" % (head, s.q), body, s.q)
 
     def home(self, db):
         st = stats(db)
         s = Search(sort="recent", page_size=20)
         _, _, keys = s.run_models(db)
-        body = """<p class="intro">{models} model{ms} ({listings} listing{s}) on this node. Search above, or
-<a href="/browse">browse them all</a>.</p>
-<h1>Recently listed</h1>{table}<p><a href="/browse">More models</a></p>""".format(
-            models=st["models"], ms="" if st["models"] == 1 else "s",
-            listings=st["listings"], s="" if st["listings"] == 1 else "s", table=self.results_table(self.groups(db, keys)))
+        body = """<h1 class="visually-hidden">Search</h1>
+<h2 class="section">Recently added <span class="count">{models} model{ms} on this node</span></h2>{table}
+<p class="more"><a href="/browse">Browse all models</a></p>""".format(
+            models=st["models"], ms="" if st["models"] == 1 else "s", table=self.results_table(self.groups(db, keys)))
         return self.page("Search", body, current="/")
 
     def browse(self, db, s):
         s.sort = s.sort or "recent"
         blocks = []
-        for col, label, param in (("format", "Formats", "format"), ("license", "Licenses", "license"),
-                                  ("quantization", "Quantizations", "quantization"), ("publisher", "Publishers", "publisher")):
-            items = facets(db, col, 30)
+        for col, label, param in (("format", "Format", "format"), ("license", "License", "license"),
+                                  ("quantization", "Quantization", "quantization"), ("publisher", "Publisher", "publisher")):
+            items = facets(db, col, 12)
             if items:
                 blocks.append('<div class="facet"><h2>%s</h2><ul>%s</ul></div>' % (label, "".join(
-                    '<li><a href="/search?%s">%s</a> (%d)</li>' % (h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), r["c"])
-                    for r in items)))
-        mech_links = " ".join('<a href="/search?mech=%s">%s</a>' % (k, label) for k, _, label in MECHS)
+                    '<li><a href="/search?%s">%s</a> <span class="count">%d</span></li>' % (
+                        h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), r["c"]) for r in items)))
+        blocks.append('<div class="facet"><h2>Get</h2><ul>%s</ul></div>' % "".join(
+            '<li><a href="/search?mech=%s">%s</a></li>' % (k, label) for k, _, label in MECHS))
         total, hidden, keys = s.run_models(db)
-        body = ('<h1>Browse</h1><div class="facets">%s<div class="facet"><h2>Distribution</h2><p>%s</p></div></div>'
-                '<h2>All models, newest first</h2><p>%d models.%s <a href="/api/models?%s">JSON</a></p>%s%s') % (
-            "".join(blocks), mech_links, total,
-            (' %d hidden because all their listings are withdrawn or superseded: <a href="/browse?%s">show them</a>.' % (
-                hidden, h(s.params(show="all", page="1")))) if hidden else "",
-            h(s.params()), self.results_table(self.groups(db, keys)), self.pager(s, total, "/browse"))
+        body = ('<h1>Browse</h1><div class="facets">%s</div>'
+                '<h2 class="section">All models <span class="count">%d, newest first.%s</span></h2>%s%s'
+                '<p class="api"><a href="/api/models?%s">JSON</a></p>') % (
+            "".join(blocks), total, self.hidden_note(hidden, s, "/browse"),
+            self.results_table(self.groups(db, keys)), self.pager(s, total, "/browse"), h(s.params()))
         return self.page("Browse", body, current="/browse")
+
+    # warnings
+    def warning_box(self, items, where=""):
+        """Security warnings signed by someone other than the listing's author: shown before any download."""
+        lis = "".join('<li>%s<span class="pre">%s</span> <span class="muted">Signed by <a class="mono" href="/search?author=%s">%s</a>%s, %s.</span></li>' % (
+            ("%s: " % h(label)) if label else "", h(w["explanation"] or "(no explanation given)"), h(w["author"]),
+            h(short(w["author"])), " (trusted by this node's operator)" if w["author"] in self.cfg["trusted"] else "",
+            h(when(w["observed_at"], True))) for label, w in items)
+        return ('<div class="alert" role="alert"><strong>Security warning (%d)%s.</strong> A claim by the signer named, '
+                'not a finding by this node. Read it before downloading.<ul>%s</ul></div>' % (len(items), where, lis))
+
+    def note_lines(self, items):
+        """Security notes the listing's own author signed about it (routine file-format cautions): small and neutral."""
+        return "".join('<p class="note">Note from the signer: <span class="pre">%s</span></p>' % h(w["explanation"] or "(no explanation given)")
+                       for w in items)
 
     def claim_row(self, l, listing_author):
         note = ""
@@ -1649,10 +1686,49 @@ class Pages:
                                           (' sha256 <span class="mono">%s</span>' % h(e[1])) if len(e) > 1 and e[1] else "")
         loc = ('<br>locator tested: <span class="mono">%s</span>' % h(l["locator"])) if l.get("locator") else ""
         return ('<tr><td>%s%s</td><td>%s</td><td><a class="mono" href="/search?author=%s" title="%s">%s</a>%s</td>'
-                '<td>%s</td><td>%s<br><span class="muted">signed %s</span></td><td class="pre">%s%s%s</td></tr>') % (
+                '<td class="date">%s<br><span class="muted">signed %s</span></td><td class="pre">%s%s%s<br><span class="muted">Method: %s</span></td></tr>') % (
             h(l["claim"]), h(note), h(l["result"]), h(l["author"]), h(l["author"]), h(short(l["author"])),
             " (listing author)" if l["author"] == listing_author else "",
-            h(l["method"]), h(when(l["observed_at"])), h(when(l["created_at"])), h(l["explanation"]), loc, ev)
+            h(when(l["observed_at"], True)), h(when(l["created_at"], True)), h(l["explanation"]), loc, ev, h(l["method"]))
+
+    def facts_line(self, bits):
+        return '<p class="factsline">%s</p>' % " · ".join(b for b in bits if b)
+
+    def full_links(self, locs):
+        """Full locators with copy buttons (detail pages only)."""
+        out = []
+        for loc in locs:
+            kind = locator_transport(loc)
+            if kind == "magnet":
+                kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
+                out.append('<li><span class="what">Magnet</span> <span class="muted">(%s)</span><br>'
+                           '<code class="copytext">%s</code>%s</li>' % (h(kinds), h(loc), copy_button(loc)))
+            elif kind == "ipfs":
+                cid = loc[len("ipfs://"):]
+                out.append('<li><span class="what">IPFS CID</span><br><code class="copytext">%s</code>%s</li>' % (h(cid), copy_button(cid)))
+            else:
+                out.append('<li><span class="what">%s</span> <span class="muted">(the file at this address can change)</span><br>%s%s</li>' % (
+                    TRANSPORT_LABELS[kind], ext_link(loc), copy_button(loc)))
+        return '<ul class="fulllinks">%s</ul>' % "".join(out) if out else ""
+
+    def buttons(self, locs):
+        seen = {}
+        out = []
+        for loc in locs:
+            kind = locator_transport(loc)
+            seen[kind] = seen.get(kind, 0) + 1
+        count = {}
+        for loc in locs:
+            kind = locator_transport(loc)
+            count[kind] = count.get(kind, 0) + 1
+            label = TRANSPORT_LABELS[kind] + ((" %d" % count[kind]) if seen[kind] > 1 else "")
+            out.append(self.get_link(loc, label))
+        return " ".join(out) or '<span class="muted">No usable link</span>'
+
+    def download_hint(self, locs):
+        p2p = any(locator_transport(loc) in ("magnet", "ipfs") for loc in locs)
+        return '<p class="hint">Files are not checked by this node.%s</p>' % (
+            " Magnet and IPFS downloads share your IP address with other peers." if p2p else "")
 
     def listing(self, db, eid):
         d = listing_details(db, eid, self.cfg["trusted"])
@@ -1663,72 +1739,55 @@ class Pages:
         out = ['<h1>%s</h1>' % h(display_title(L["title"]))]
         gk = db.execute("SELECT gkey FROM listings WHERE id=?", (eid,)).fetchone()[0]
         gcount = db.execute("SELECT COUNT(*) FROM listings WHERE gkey=?", (gk,)).fetchone()[0]
-        out.append('<p class="muted">One signed listing. Model page: <a href="/model/%s">all packages of this model</a>%s.</p>' % (
-            h(gk), (" (%d listings)" % gcount) if gcount > 1 else ""))
-        # prominent state
+        fmt = tv("format") + ((" " + tv("quantization")) if tv("quantization") else "")
+        out.append(self.facts_line([h(L["publisher"]), h(human_size(L["size"])), h(tv("license")), h(fmt),
+                                    '<a href="/model/%s">%s</a>' % (h(gk), "All %d packages of this model" % gcount if gcount > 1 else "Model page")]))
+        # prominent state, before any download
         for w in d["withdrawals"]:
-            out.append('<div class="alert bad" role="alert"><strong>Withdrawn by its author</strong> on %s. '
-                       'Reason given: <span class="pre">%s</span></div>' % (h(when(w["created_at"])), h(w["explanation"] or "none")))
+            out.append('<div class="alert" role="alert"><strong>Withdrawn by its author</strong> on %s. '
+                       'Reason given: <span class="pre">%s</span></div>' % (h(when(w["created_at"], True)), h(w["explanation"] or "none")))
         if d["superseded_by"]:
-            out.append('<div class="alert old" role="alert"><strong>Superseded by its author.</strong> Newer listing: %s</div>' % ", ".join(
-                '<a href="/listing/%s">%s</a> (%s)' % (h(s["id"]), h(s["title"]), h(when(s["created_at"], True))) for s in d["superseded_by"]))
-        if d["security_warnings"]:
-            items = "".join('<li><span class="pre">%s</span> (signed by <a class="mono" href="/search?author=%s">%s</a>; method: %s; observed %s)</li>' % (
-                h(w["explanation"] or "(no explanation given)"), h(w["author"]), h(short(w["author"])), h(w["method"]),
-                h(when(w["observed_at"]))) for w in d["security_warnings"])
-            out.append('<div class="alert bad" role="alert"><strong>Security warning claimed (%d).</strong> '
-                       'These are claims by the signers listed, not verified findings. Read them before downloading.'
-                       '<ul>%s</ul></div>' % (len(d["security_warnings"]), items))
+            out.append('<div class="alert" role="alert"><strong>Replaced by its author.</strong> Newer listing: %s</div>' % ", ".join(
+                '<a href="/listing/%s">%s</a> (%s)' % (h(s["id"]), h(display_title(s["title"])), h(when(s["created_at"], True)))
+                for s in d["superseded_by"]))
+        others = [w for w in d["security_warnings"] if w["author"] != ev["pubkey"]]
+        own = [w for w in d["security_warnings"] if w["author"] == ev["pubkey"]]
+        if others:
+            out.append(self.warning_box([("", w) for w in others]))
+        # download
+        out.append('<h2 id="downloads">Download</h2>')
+        if d["withdrawals"] or d["superseded_by"]:
+            out.append('<p class="muted">Not offered for download: this listing is %s by its author.</p>' % (
+                "withdrawn" if d["withdrawals"] else "replaced"))
+        else:
+            out.append('<p class="getrow">%s</p>%s%s' % (self.buttons(d["locators"]), self.note_lines(own), self.download_hint(d["locators"])))
         if ev["content"]:
             out.append('<p class="description pre">%s</p>' % h(ev["content"]))
-        # locators
-        out.append('<h2>Get it</h2><p class="muted">Constructed from validated identifiers in the signed listing. '
-                   'Nothing here has been downloaded or checked by this node. Model files can contain executable code or '
-                   'exploit parsers; peer-to-peer downloads reveal your IP address to other peers.</p><ul class="locators">')
-        for loc in d["locators"]:
-            if loc.startswith("magnet:"):
-                kinds = []
-                if "urn:btih:" in loc:
-                    kinds.append("BitTorrent v1")
-                if "urn:btmh:" in loc:
-                    kinds.append("BitTorrent v2")
-                out.append('<li><strong>%s magnet</strong> <a href="%s">open</a><br><code class="copytext">%s</code>%s</li>' % (
-                    " + ".join(kinds), h(loc), h(loc), copy_button(loc)))
-            elif loc.startswith("ipfs://"):
-                cid = loc[len("ipfs://"):]
-                out.append('<li><strong>IPFS</strong> <a href="%s">%s</a><br>CID <code class="copytext">%s</code>%s</li>' % (
-                    h(loc), h(loc), h(cid), copy_button(cid)))
-            else:
-                out.append('<li><strong>HTTPS download</strong> (mutable URL, not content-addressed) %s%s</li>' % (
-                    ext_link(loc), copy_button(loc)))
-        if not d["locators"]:
-            out.append("<li>No usable locator.</li>")
-        out.append("</ul>")
-        # facts table
+        # details
         sup = d["supersedes"]
         sup_html = ""
         if sup:
             if sup["state"] == "same author":
-                sup_html = '<tr><th scope="row">Supersedes</th><td><a href="/listing/%s">%s</a> (same author)</td></tr>' % (h(sup["id"]), h(sup.get("title")))
+                sup_html = '<tr><th scope="row">Replaces</th><td><a href="/listing/%s">%s</a> (same author)</td></tr>' % (h(sup["id"]), h(sup.get("title")))
             elif sup["state"] == "not on this node":
-                sup_html = '<tr><th scope="row">Supersedes</th><td><span class="mono">%s</span> (not on this node)</td></tr>' % h(sup["id"])
+                sup_html = '<tr><th scope="row">Replaces</th><td><span class="mono">%s</span> (not on this node)</td></tr>' % h(short(sup["id"]))
             else:
-                sup_html = ('<tr><th scope="row">Claims to supersede</th><td><a href="/listing/%s">%s</a> by a different author: '
-                            'ignored, only the original author can supersede a listing</td></tr>') % (h(sup["id"]), h(sup.get("title")))
+                sup_html = ('<tr><th scope="row">Claims to replace</th><td><a href="/listing/%s">%s</a> by a different author: '
+                            'ignored, only the original author can replace a listing</td></tr>') % (h(sup["id"]), h(sup.get("title")))
         base_models = [t[1] for t in ev["tags"] if t[0] == "base_model" and len(t) > 1]
         manifest = [t for t in ev["tags"] if t[0] == "manifest" and len(t) >= 3]
         rows = [
-            ("Publisher (claimed)", '<a href="/search?publisher=%s">%s</a>' % (h(urllib.parse.quote(L["publisher"], safe="")), h(L["publisher"]))),
-            ("Source", ext_link(tv("r")) + ' <span class="muted">(upstream page claimed by the signer; not fetched by this node)</span>'),
-            ("Distribution source", self.source_html(provenance(ev))),
+            ("Links", self.full_links(d["locators"]) or "-"),
+            ("Publisher", '<a href="/search?publisher=%s">%s</a> <span class="muted">(as claimed)</span>' % (
+                h(urllib.parse.quote(L["publisher"], safe="")), h(L["publisher"]))),
+            ("Source", ext_link(tv("r"))),
+            ("Mirror", self.source_html(provenance(ev))),
             ("Revision", '<span class="mono">%s</span>' % h(tv("revision"))),
-            ("License (claimed)", h(tv("license"))),
-            ("License evidence", ext_link(tv("license_url"))),
-            ("Format", h(tv("format"))),
-            ("Quantization", h(tv("quantization") or "-")),
-            ("Architecture", h(tv("architecture") or "-")),
-            ("Parameters", h(tv("params") or "-")),
-            ("Base model", h(", ".join(base_models)) if base_models else "-"),
+            ("License", '%s <span class="muted">(as claimed)</span>, evidence %s' % (h(tv("license")), ext_link(tv("license_url")))),
+            ("Format", h(fmt)),
+            ("Architecture", h(tv("architecture"))),
+            ("Parameters", h(tv("params"))),
+            ("Base model", h(", ".join(base_models))),
             ("Size", '%s <span class="muted">(%s bytes)</span>' % (h(human_size(L["size"])), h(L["size"]))),
             ("Signed by", '<a class="mono" href="/search?author=%s">%s</a><br><span class="mono small">%s</span>' % (
                 h(ev["pubkey"]), h(ev["pubkey"]), h(npub(ev["pubkey"])))),
@@ -1736,18 +1795,19 @@ class Pages:
             ("Event", '<span class="mono small">%s</span> (kind %d)' % (h(ev["id"]), ev["kind"])),
         ]
         if display_title(L["title"]) != L["title"]:
-            rows.insert(0, ("Signed title", h(L["title"])))
+            rows.insert(1, ("Signed title", h(L["title"])))
         if manifest:
             m = manifest[0]
             uri = ext_link(m[2]) if m[2].startswith("https://") else "<span>%s</span>" % h(m[2])
             rows.append(("External manifest", '%s<br>sha256 <span class="mono small">%s</span> (not fetched by this node)' % (uri, h(m[1]))))
-        out.append('<table class="facts"><tbody>%s%s</tbody></table>' % (
-            "".join('<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, v) for k, v in rows), sup_html))
+        out.append('<h2>Details</h2><p class="muted small">Every field is a claim signed by the key shown, not checked by this node.</p>'
+                   '<table class="facts"><tbody>%s%s</tbody></table>' % (
+                       "".join('<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, v) for k, v in rows if v), sup_html))
         # files
         out.append("<h2>Files</h2>")
         if d["files"]:
-            out.append('<p class="muted">%s Roles and digests are claims; raw SHA-256 of each file.</p>' % (
-                "The signer declares this list complete." if d["files_complete"] else
+            out.append('<p class="muted small">%s</p>' % (
+                "Complete file list, as declared by the signer." if d["files_complete"] else
                 "Partial or unconfirmed file list: not a complete package identity."))
             out.append('<div class="scroll"><table class="files"><thead><tr><th scope="col">Path</th><th scope="col" class="num">Size</th>'
                        '<th scope="col">SHA-256</th><th scope="col">Role</th></tr></thead><tbody>')
@@ -1757,181 +1817,169 @@ class Pages:
                     h(f["sha256"] or "-"), h(f["role"] or "-")))
             out.append("</tbody></table></div>")
         else:
-            out.append("<p>No file list in this listing.</p>")
+            out.append('<p class="muted">No file list in this listing.</p>')
         # claims
-        out.append('<h2>Claims about this listing</h2><p class="muted">Signed labels by the keys shown. A label is a claim '
-                   'by its signer, not a fact; this node shows them without endorsing them. There is no global safe badge.</p>')
+        out.append('<h2>Labels</h2><p class="muted small">Signed claims about this listing by the keys shown. '
+                   'Signers can disagree; there is no overall safety rating.</p>')
         if d["labels"]:
             out.append('<div class="scroll"><table class="claims"><thead><tr><th scope="col">Claim</th><th scope="col">Result</th>'
-                       '<th scope="col">Signed by</th><th scope="col">Method</th><th scope="col">Observed</th>'
+                       '<th scope="col">Signed by</th><th scope="col">Observed</th>'
                        '<th scope="col">Explanation</th></tr></thead><tbody>')
             out.extend(self.claim_row(l, ev["pubkey"]) for l in d["labels"])
             out.append("</tbody></table></div>")
         else:
-            out.append("<p>No labels about this listing on this node.</p>")
+            out.append('<p class="muted">None on this node.</p>')
         if d["superseded_by_other_authors"]:
-            out.append("<p>Other authors published listings claiming to supersede this one; they are ignored: %s</p>" % ", ".join(
+            out.append("<p>Other authors published listings claiming to replace this one; they are ignored: %s</p>" % ", ".join(
                 '<a href="/listing/%s">%s</a>' % (h(s["id"]), h(s["title"])) for s in d["superseded_by_other_authors"]))
         # interchangeable vs related
-        out.append('<h2>Interchangeable packages (claimed)</h2>')
+        out.append('<h2>Other packages</h2>')
         if d["equivalence"]:
             out.append("<ul>")
             for e in d["equivalence"]:
                 l = e["label"]
                 other = e["other"]
                 name = ('<a href="/listing/%s">%s</a>' % (h(e["other_id"]), h(other["title"]))) if other else \
-                    '<span class="mono">%s</span> (not on this node)' % h(e["other_id"])
+                    '<span class="mono">%s</span> (not on this node)' % h(short(e["other_id"]))
                 verdict = {"confirmed": "are interchangeable (complete package equivalence)",
                            "rejected": "are NOT interchangeable", "unknown": "may or may not be interchangeable"}.get(l["result"], "")
                 trust = ("signer is a verifier trusted by this node's operator" if e["verifier_trusted_by_operator"]
                          else "signer is not on this node's trusted verifier list")
                 out.append('<li>%s: <a class="mono" href="/search?author=%s">%s</a> claims this listing and %s %s. '
-                           'Method: %s. Observed %s. <span class="muted">(%s)</span></li>' % (
+                           '<span class="muted">(%s)</span></li>' % (
                                "Verified by trusted signer" if e["verifier_trusted_by_operator"] and l["result"] == "confirmed" else "Claim",
-                               h(l["author"]), h(short(l["author"])), name, h(verdict), h(l["method"]), h(when(l["observed_at"])), h(trust)))
+                               h(l["author"]), h(short(l["author"])), name, h(verdict), h(trust)))
             out.append("</ul>")
         else:
-            out.append("<p>No package equivalence claims. Different listings are never treated as alternative downloads of "
-                       "each other unless a signed package_equivalence label says so.</p>")
-        out.append('<h2>Related packages</h2><p class="muted">Other listings that declare at least one identical weight-file '
-                   'digest. Related is not interchangeable: they may differ in other files, format or configuration.</p>')
+            out.append('<p class="muted small">No package equivalence claims: other listings are not treated as the same files.</p>')
         if d["related"]:
-            out.append("<ul>")
+            out.append('<p class="muted small">Related packages share at least one weight file. Related is not interchangeable: '
+                       'other files, format or settings may differ.</p><ul>')
             for r in d["related"]:
-                desc = ("matching declared package: both complete file lists are identical (claims, not verified bytes)"
-                        if r["relation"] == "matching declared package" else
-                        "related package: %d shared weight digest%s" % (r["shared_weight_digests"], "" if r["shared_weight_digests"] == 1 else "s"))
-                out.append('<li><a href="/listing/%s">%s</a> by <span class="mono">%s</span>, %s, %s. %s</li>' % (
-                    h(r["id"]), h(r["title"]), h(short(r["pubkey"])), h(r["format"]), h(human_size(r["size"])), h(desc)))
+                desc = ("same declared files" if r["relation"] == "matching declared package" else
+                        "%d shared weight file%s" % (r["shared_weight_digests"], "" if r["shared_weight_digests"] == 1 else "s"))
+                out.append('<li><a href="/listing/%s">%s</a> <span class="muted">%s, %s, %s, signed by %s</span></li>' % (
+                    h(r["id"]), h(display_title(r["title"])), h(r["format"]), h(human_size(r["size"])), h(desc), h(short(r["pubkey"]))))
             out.append("</ul>")
-        else:
-            out.append("<p>None on this node.</p>")
-        out.append('<h2>Signed event</h2><details><summary>Show the original event JSON</summary><pre class="raw">%s</pre></details>'
-                   '<p><a href="/api/listing/%s">JSON for scripts</a></p>' % (
+        out.append('<h2>Signed event</h2><details><summary>Show the original event</summary><pre class="raw">%s</pre></details>'
+                   '<p class="api"><a href="/api/listing/%s">JSON</a></p>' % (
                        h(json.dumps(ev, indent=1, ensure_ascii=True)), h(ev["id"])))
         return self.page(display_title(L["title"]), "".join(out))
 
     # model page (derived group of listings)
-    def locator_items(self, locs):
-        out = []
-        for loc, m in locs:
-            frm = ' <span class="muted small">from listing <a class="mono" href="/listing/%s">%s</a></span>' % (
-                h(m["row"]["id"]), h(short(m["row"]["id"])))
-            if loc.startswith("magnet:"):
-                kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
-                out.append('<li><a href="%s">Magnet link</a> <span class="muted">(%s)</span>%s <details><summary>Copy magnet link</summary><code class="copytext">%s</code>%s</details></li>' % (
-                    h(loc), h(kinds), frm, h(loc), copy_button(loc)))
-            elif loc.startswith("ipfs://"):
-                cid = loc[len("ipfs://"):]
-                out.append('<li><a href="%s">IPFS link</a>%s <details><summary>Copy CID</summary><code class="copytext">%s</code>%s</details></li>' % (
-                    h(loc), frm, h(cid), copy_button(cid)))
-            else:
-                out.append('<li><strong>HTTPS download</strong> (mutable URL, not content-addressed) %s%s%s</li>' % (
-                    ext_link(loc), copy_button(loc), frm))
-        return "".join(out) or "<li>No usable locator.</li>"
-
     def source_html(self, src):
         if not src["label"]:
-            return '<span class="muted">none stated (published directly by the signer)</span>'
-        link = (' <a href="%s" rel="nofollow noopener noreferrer">record at the source</a>' % h(src["url"])) if src["url"] else ""
-        return '%s%s <span class="muted">(mirror or distribution source, not the publisher; not fetched by this node)</span>' % (
-            h(src["label"]), link)
+            return '<span class="muted">none (published directly by the signer)</span>'
+        link = (' <a href="%s" rel="nofollow noopener noreferrer">record</a>' % h(src["url"])) if src["url"] else ""
+        return '%s%s <span class="muted">(a mirror, not the publisher)</span>' % (h(src["label"]), link)
 
     def model(self, db, gid):
         g = model_group(db, gid, self.cfg["trusted"])
         if g is None:
             return None
         out = ['<h1>%s</h1>' % h(g["name"])]
-        intro = ['Publisher: <strong>%s</strong>' % h(g["owner"])]
+        n_pk = len(g["packages"])
+        multi_signer = len(g["signers"]) > 1
+        facts = ['<a href="/search?publisher=%s">%s</a>' % (h(urllib.parse.quote(g["owner"], safe="")), h(g["owner"])) if g["owner"] else "",
+                 "%d packages" % n_pk if n_pk > 1 else "", h(size_range(g["size_min"], g["size_max"])),
+                 h(", ".join(g["licenses"])), h(", ".join(g["formats"]))]
+        out.append(self.facts_line(facts))
+        # context and warnings before any download
+        if multi_signer:
+            out.append('<div class="alert" role="note"><strong>Listed by %d different signers.</strong> Each package below '
+                       'names the key that signed it. This node does not vouch for any of them.</div>' % len(g["signers"]))
+        if not g["packages"]:
+            out.append('<div class="alert" role="alert"><strong>Every listing of this model is withdrawn or replaced by its '
+                       'author.</strong> Nothing is offered for download. The signed records are listed below.</div>')
+        warned = [("Package %d" % p["n"] if n_pk > 1 else "", w) for p in g["packages"] for m in p["members"]
+                  for w in m["warnings"] if w["author"] != m["row"]["pubkey"]]
+        if warned:
+            out.append(self.warning_box(warned))
+        if g["packages"]:
+            out.append('<h2 id="downloads">Download</h2>')
+            if n_pk > 1:
+                out.append('<p class="muted small">%d distinct packages with different files, so they are not interchangeable: '
+                           'pick one.</p>' % n_pk)
+            out.append('<table class="packages"><thead><tr><th scope="col">Package</th><th scope="col" class="num">Size</th>%s'
+                       '<th scope="col">Get</th></tr></thead><tbody>' % ('<th scope="col">Signed by</th>' if multi_signer else ""))
+            for p in g["packages"]:
+                m0 = p["members"][0]
+                r = m0["row"]
+                pkeys = sorted(set(m["row"]["pubkey"] for m in p["members"]))
+                label = (r["format"] or "-") + ((" " + r["quantization"]) if r["quantization"] else "")
+                notes = [w for m in p["members"] for w in m["warnings"] if w["author"] == m["row"]["pubkey"]]
+                nfiles = (' <span class="muted small">%d file%s</span>' % (len(m0["files"]), "" if len(m0["files"]) == 1 else "s")
+                          if m0["files"] else "")
+                out.append('<tr id="package-%d"><td>%s<a href="/listing/%s">%s</a>%s</td><td class="num">%s</td>%s<td class="getrow">%s</td></tr>' % (
+                    p["n"], ("<span class=\"muted\">%d.</span> " % p["n"]) if n_pk > 1 else "", h(r["id"]), h(label), nfiles,
+                    h(human_size(r["size"])),
+                    ('<td>%s</td>' % ", ".join('<a class="mono" href="/search?author=%s">%s</a>' % (h(k), h(short(k))) for k in pkeys)) if multi_signer else "",
+                    self.buttons([loc for loc, _ in p["locators"]])))
+                if notes:
+                    out.append('<tr class="noterow"><td colspan="%d">%s</td></tr>' % (4 if multi_signer else 3, self.note_lines(notes)))
+            out.append("</tbody></table>")
+            out.append(self.download_hint([loc for p in g["packages"] for loc, _ in p["locators"]]))
+        # details
+        out.append("<h2>Details</h2>")
+        about = []
         if g["canonical"]:
-            intro.append('upstream repository <span class="mono">%s</span> (Hugging Face, as named in the listings\' '
-                         'source links)' % h(g["canonical"]))
+            about.append('Upstream repository: <span class="mono">%s</span> (Hugging Face).' % h(g["canonical"]))
         claimed = [p for p in g["publishers_claimed"] if p != g["owner"]]
         if claimed:
-            intro.append("publisher names claimed in the listings: %s" % h(", ".join(claimed)))
-        out.append('<p class="lead">%s.</p>' % "; ".join(intro))
-        n_pk = len(g["packages"])
-        if len(g["signers"]) > 1:
-            out.append('<div class="alert old" role="note"><strong>Listings from %d different signers.</strong> Each '
-                       'signer\'s claims are its own: every package and download option below names the key that signed it. '
-                       'This node groups them by the repository they name and does not vouch for any of them.</div>' % len(g["signers"]))
-        out.append('<p class="muted">This page groups %d signed listing%s that name the same model. The grouping is '
-                   'derived by this node from tags in the listings; it is not a signed statement. Each listing stays '
-                   'available as its own signed record.</p>' % (g["listing_count"], "" if g["listing_count"] == 1 else "s"))
+            about.append("Publisher names claimed in the listings: %s." % h(", ".join(claimed)))
         variants = [l for l in g["lineage"] if l["joined"]]
         if variants:
-            out.append('<p>Includes quantized or converted packages whose listing names this model as its base '
-                       '(<code>base_model</code> tag: %s). They are variants, not alternative downloads of the same files.</p>' %
-                       h(", ".join(sorted(set(l["base"] for l in variants)))))
+            about.append('Includes quantized or converted packages of this model (base model: %s). They are variants, '
+                         'not alternative downloads of the same files.' % h(", ".join(sorted(set(l["base"] for l in variants)))))
         derived = [l for l in g["lineage"] if not l["joined"]]
         if derived:
-            out.append('<p>Derived from (claimed by the listing, not grouped): %s</p>' % ", ".join(
+            about.append('Derived from (claimed by the listing, not grouped): %s.' % ", ".join(
                 ('<a href="/model/%s">%s</a>' % (h(l["base_group"]), h(l["base"]))) if l.get("base_group") else h(l["base"])
                 for l in derived))
-        # warnings before any download
-        if not g["packages"]:
-            out.append('<div class="alert bad" role="alert"><strong>Every listing of this model is withdrawn or '
-                       'superseded by its author.</strong> No download options are shown. The signed records are listed below.</div>')
-        warned = [(m, w) for p in g["packages"] for m in p["members"] for w in m["warnings"]]
-        if warned:
-            items = "".join('<li>Package %d (<a href="/listing/%s">listing %s</a>): <span class="pre">%s</span> (signed by '
-                            '<a class="mono" href="/search?author=%s">%s</a>; method: %s; observed %s)</li>' % (
-                                p["n"], h(m["row"]["id"]), h(short(m["row"]["id"])), h(w["explanation"] or "(no explanation given)"),
-                                h(w["author"]), h(short(w["author"])), h(w["method"]), h(when(w["observed_at"])))
-                            for p in g["packages"] for m in p["members"] for w in m["warnings"])
-            out.append('<div class="alert bad" role="alert"><strong>Security warning claimed (%d).</strong> These are claims '
-                       'by the signers listed, not verified findings. Read them before downloading.<ul>%s</ul></div>' % (
-                           len(warned), items))
-        if g["packages"]:
-            out.append('<h2 id="downloads">Get it</h2><p class="muted">Constructed from validated identifiers in the signed '
-                       'listings. Nothing here has been downloaded or checked by this node. Model files can contain executable '
-                       'code or exploit parsers; peer-to-peer downloads reveal your IP address to other peers.</p>')
-            if n_pk > 1:
-                out.append('<p><strong>%d distinct packages.</strong> Their declared file lists differ, so they are not '
-                           'interchangeable: pick the package you want, then one of its download options.</p>' % n_pk)
+        about.append("This page groups %d signed listing%s naming the same model. The grouping is made by this node; "
+                     "it is not a signed statement." % (g["listing_count"], "" if g["listing_count"] == 1 else "s"))
+        out.append("".join('<p class="muted small">%s</p>' % a for a in about))
         for p in g["packages"]:
             m0 = p["members"][0]
             r = m0["row"]
             ev = m0["event"]
             tv = lambda n: V.tag_value(ev, n) or ""  # noqa: E731
             head = "Package %d: %s" % (p["n"], package_label(m0)) if n_pk > 1 else "Package: %s" % package_label(m0)
-            pkeys = sorted(set(m["row"]["pubkey"] for m in p["members"]))
-            head += ", signed by " + ", ".join(short(k) for k in pkeys)
-            out.append('<section class="package" id="package-%d"><h3>%s</h3>' % (p["n"], h(head)))
+            rows = []
             if len(p["members"]) > 1:
-                out.append('<p>%d listings, interchangeable on the basis of %s (claims by their signers, not verified '
-                           'bytes). Each option below is a way to get the same declared files.</p>' % (len(p["members"]), h(p["basis"])))
-            out.append('<ul class="locators">%s</ul>' % self.locator_items(p["locators"]))
-            rows = [("Revision", '<span class="mono">%s</span>' % h(r["revision"])),
-                    ("Format", h(r["format"])), ("Quantization", h(r["quantization"] or "-")),
-                    ("Size", '%s <span class="muted">(%s bytes)</span>' % (h(human_size(r["size"])), h(r["size"]))),
-                    ("License (claimed)", '%s, evidence %s' % (h(r["license"]), ext_link(tv("license_url")))),
-                    ("Files", ("%d files, complete list declared" % len(m0["files"])) if m0["files"] is not None
-                     else "partial or unconfirmed file list")]
+                rows.append(("Same files", '%d listings, interchangeable on the basis of %s (claims by their signers, not verified '
+                             'bytes).' % (len(p["members"]), h(p["basis"]))))
+            rows += [("Links", self.full_links([loc for loc, _ in p["locators"]]) or "-"),
+                     ("Revision", '<span class="mono">%s</span>' % h(short(r["revision"]) if V.HEX40.match(r["revision"] or "") else r["revision"])),
+                     ("License", '%s <span class="muted">(as claimed)</span>, evidence %s' % (h(r["license"]), ext_link(tv("license_url")))),
+                     ("Files", ("%d files, complete list declared" % len(m0["files"])) if m0["files"] is not None
+                      else "partial or unconfirmed file list")]
             for m in p["members"]:
-                rows.append(("Listing", '<a href="/listing/%s">%s</a> <span class="muted">signed by</span> '
-                             '<a class="mono" href="/search?author=%s">%s</a>, %s<br>Publisher (claimed): %s<br>'
-                             'Upstream (claimed): %s<br>Source: %s' % (
-                                 h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(m["row"]["pubkey"]),
-                                 h(short(m["row"]["pubkey"])), h(when(m["row"]["created_at"], True)), h(m["row"]["publisher"]),
-                                 ext_link(V.tag_value(m["event"], "r")), self.source_html(m["source"]))))
+                rows.append(("Listing", '<a href="/listing/%s">%s</a>, %s<br><span class="muted">signed by</span> '
+                             '<a class="mono" href="/search?author=%s">%s</a><br><span class="muted">Publisher:</span> %s '
+                             '<span class="muted">· Mirror:</span> %s' % (
+                                 h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(when(m["row"]["created_at"], True)),
+                                 h(m["row"]["pubkey"]), h(short(m["row"]["pubkey"])), h(m["row"]["publisher"]),
+                                 self.source_html(m["source"]))))
                 for e in m["equivalence"]:
                     if e["trusted"] and e["result"] == "confirmed":
                         continue
                     rows.append(("Equivalence claim", '<a class="mono" href="/search?author=%s">%s</a> claims %s (%s; not used '
                                  'to group downloads)' % (h(e["author"]), h(short(e["author"])), h(e["result"]),
                                                           "trusted verifier" if e["trusted"] else "not a trusted verifier")))
-            out.append('<table class="facts"><tbody>%s</tbody></table></section>' % "".join(
-                '<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, v) for k, v in rows))
+            out.append('<section class="package"><h3>%s</h3><table class="facts"><tbody>%s</tbody></table></section>' % (
+                h(head + (", signed by " + ", ".join(short(k) for k in sorted(set(m["row"]["pubkey"] for m in p["members"])))
+                          if multi_signer else "")),
+                "".join('<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, v) for k, v in rows)))
         if g["hidden"]:
-            out.append('<h2 id="hidden">Withdrawn or superseded listings</h2><p class="muted">Not offered as downloads. '
+            out.append('<h2 id="hidden">Withdrawn or replaced listings</h2><p class="muted small">Not offered for download. '
                        'Their signed records stay readable.</p><ul>%s</ul>' % "".join(
-                           '<li><a href="/listing/%s">%s</a> %s, %s, signed by <span class="mono">%s</span></li>' % (
-                               h(m["row"]["id"]), h(display_title(m["row"]["title"])), self.badges(m["row"]),
+                           '<li><a href="/listing/%s">%s</a> <span class="mark">%s</span> <span class="muted">%s, signed by %s</span></li>' % (
+                               h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(", ".join(self.state_words(m["row"]))),
                                h(package_label(m)), h(short(m["row"]["pubkey"]))) for m in g["hidden"]))
         if g["truncated"]:
             out.append('<p class="muted">Only the newest %d listings of this model are shown.</p>' % MAX_GROUP_MEMBERS)
-        out.append('<p><a href="/api/model/%s">JSON for scripts</a></p>' % h(g["id"]))
+        out.append('<p class="api"><a href="/api/model/%s">JSON</a></p>' % h(g["id"]))
         return self.page(g["name"], "".join(out))
 
     # snapshot
@@ -1968,35 +2016,33 @@ class Pages:
     def snapshot(self):
         s = self.latest_snapshot()
         if not s:
-            body = ("<h1>Download this index</h1><p>This node has not published a snapshot yet. The operator can "
+            body = ("<h1>Download the index</h1><p>This node has not published a copy of its index yet. The operator can "
                     "create one with <code>omi export --gzip</code>.</p>")
-            return self.page("Download this index", body, current="/snapshot")
+            return self.page("Download the index", body, current="/snapshot")
         gz = s["gzip"]
-        body = """<h1>Download this index</h1>
-<p>A snapshot is every signed event this node holds, one per line, plus a manifest with the event count, size and
-SHA-256. It contains metadata only: no model files, keys or logs. Keep a copy, share it, or start a node from it.</p>
+        body = """<h1>Download the index</h1>
+<p class="lead">Every signed record this node holds, in one file. Metadata only: no model files, keys or logs.
+Keep a copy, share it, or start your own node from it.</p>
 <table class="facts"><tbody>
-<tr><th scope="row">Created</th><td>{created}</td></tr>
-<tr><th scope="row">Events</th><td>{events}</td></tr>
-<tr><th scope="row">Data file</th><td><a href="/snapshot/files/{data}">{data}</a> ({size})</td></tr>
+<tr><th scope="row">File</th><td><a href="/snapshot/files/{data}">{data}</a> ({size})</td></tr>
 <tr><th scope="row">Manifest</th><td><a href="/snapshot/files/{manifest}">{manifest}</a></td></tr>
+<tr><th scope="row">Created</th><td>{created}</td></tr>
+<tr><th scope="row">Records</th><td>{events}</td></tr>
 <tr><th scope="row">SHA-256 (uncompressed)</th><td><code class="copytext">{sha}</code>{copy}</td></tr>
 <tr><th scope="row">Bytes (uncompressed)</th><td>{bytes}</td></tr>
 </tbody></table>
-<h2>Verify</h2>
+<h2>Check the file</h2>
 <pre>{verify}</pre>
-<p>The digest only shows that the file matches the manifest you downloaded with it. It does not prove where the
-events came from or that the set is complete. Each event carries its own signature, which <code>omi import</code>
-checks.</p>
+<p>A matching digest shows the file matches the manifest downloaded with it, not where the records came from.
+Each record carries its own signature, which <code>omi import</code> checks.</p>
 <h2>Import into your own node</h2>
 <pre>omi import {data} --manifest {manifest}</pre>
-<p>Import runs every event through the same checks as any other submission (signature, OMI profile, your local
-policy) and reports anything it rejected. Repeating an import is harmless.</p>
+<p>Every record goes through the same checks as any other submission. Repeating an import is harmless.</p>
 """.format(created=h(when(s["created_at"])), events=h(s["events"]), data=h(s["data"]), size=h(human_size(s["data_size"])),
            manifest=h(s["manifest"]), sha=h(s["sha256"]), copy=copy_button(str(s["sha256"])), bytes=h(s["bytes"]),
            verify=h(("gunzip -c %s | shasum -a 256" if gz else "shasum -a 256 %s") % s["data"] +
                     "\n# compare with \"sha256\" in %s (sha256sum works too)" % s["manifest"]))
-        return self.page("Download this index", body, current="/snapshot")
+        return self.page("Download the index", body, current="/snapshot")
 
     # take part
     def relay_display(self):
@@ -2014,37 +2060,36 @@ policy) and reports anything it rejected. Repeating an import is harmless.</p>
         support = ""
         if c.get("donations"):
             support = ('<h2>Support this node</h2><p>If you cannot run a node, you can help pay for this one: '
-                       '<a href="/support">donation addresses</a> of this node\'s operator.</p>')
+                       '<a href="/support">donate to its operator</a>.</p>')
         body = """<h1>Run a node</h1>
-<p class="lead">{omi} has no central server. The index lasts only as long as independent nodes keep
-copies of it, so running a node of your own is the most useful way to help. A node stores signed metadata only,
-never model files, and you decide what it lists.</p>
+<p class="lead">{omi} has no central server. The index lasts as long as independent nodes keep copies of it, so
+running your own node is the most useful way to help. A node stores signed metadata only, never model files,
+and you decide what it lists.</p>
 <p>{guide}: with a hosting provider, with your AI agent, or by hand.</p>
 {start}
 {support}""".format(omi=self.omi_link(), guide=self.guide_link("How to run a node"), support=support, start=(
             """<h2>Start from this node</h2>
-<p>Your node copies the index from other nodes, called peers. You can use this one: its address is {relay}
-No node has a special role. You can also start from a copy: <a href="/snapshot">download this index</a>.</p>""".format(
+<p>Your node copies the index from other nodes, called peers. You can use this one: {relay}</p>
+<p>Or start from a copy: <a href="/snapshot">download the index</a>.</p>""".format(
                 relay=self.relay_display()) if c["relay_url"] else ""))
         return self.page("Run a node", body, current="/run")
 
     def connect(self):
         r = self.cfg["relay_url"]
-        body = """<h1>Connect to this node</h1>
+        body = """<h1>Connect</h1>
 {relay}
-<h2>From your own OMI node</h2>
+<h2>From your own node</h2>
 <pre>omi peer add {peer}
 omi sync</pre>
-<p>Syncing is two-way and each side checks every event itself. Adding this node as a peer gives it no control
-over your node.</p>
+<p>Syncing works both ways and each side checks every record itself. Adding a peer gives it no control over your node.</p>
 <h2>From other Nostr software</h2>
 <p>The relay is a standard Nostr relay (NIP-01, NIP-11, NIP-77). Listings use kind 2003 (NIP-35 torrents)
 and the provisional kind 7864; labels use kind 1985 (NIP-32).</p>
-<h2>JSON API</h2>
-<p><a href="/api/search?q=">/api/search?q=...</a>, <code>/api/listing/&lt;event id&gt;</code>,
+<h2>JSON</h2>
+<p><a href="/api/search?q=">/api/search?q=...</a>, <code>/api/models</code>, <code>/api/listing/&lt;event id&gt;</code>,
 <code>/api/about</code> and <code>/api/snapshot</code> return plain JSON. The whole index is also a
 <a href="/snapshot">single download</a>.</p>""".format(relay=("<p>Relay address: %s</p>" % self.relay_display()) if r else "", peer=h(r or "wss://this-node.example.org"))
-        return self.page("Connect to this node", body, current="/connect")
+        return self.page("Connect", body, current="/connect")
 
     def support(self):
         """Donation addresses of this node's operator. Only called when donations are enabled and valid."""
@@ -2057,8 +2102,8 @@ and the provisional kind 7864; labels use kind 1985 (NIP-32).</p>
                 qr = ""
             items.append("""<li class="donation">
 <h3>{asset} <span class="network">on {network}</span></h3>
-<p class="network-warning">Network: <strong>{network}</strong>. Send only {asset} on the {network} network to this
-address; anything sent on another network may be lost.</p>
+<p class="network-warning">Send only {asset} on the {network} network to this address; anything sent on another
+network may be lost.</p>
 <p><code class="copytext">{addr}</code>{copy}</p>
 {qr}
 </li>""".format(asset=h(d["asset"]), network=h(d["network"]), addr=h(d["address"]), copy=copy_button(d["address"]),
@@ -2067,9 +2112,8 @@ address; anything sent on another network may be lost.</p>
 <p class="lead">The most useful way to help {omi} is to run a node of your own: {guide}.</p>
 <h2 id="donate">Donate to this node's operator</h2>
 {text}
-<p>These addresses were set by the operator of this node. Money sent here goes to them only, not to Open Model
-Index as a whole (it has no central account) or to other nodes. This page cannot prove who controls an address:
-check it through another channel you trust before sending anything.</p>
+<p>These addresses were set by this node's operator. Money sent here goes to them only, not to Open Model Index
+(it has no central account) or to other nodes. Check an address through another channel you trust before sending.</p>
 <ul class="donations">{items}</ul>""".format(omi=self.omi_link(), guide=self.guide_link("how to run a node"),
                                              text=("<p>%s</p>" % h(c["donate_text"])) if c["donate_text"] else "",
                                              items="".join(items))
@@ -2124,10 +2168,9 @@ check it through another channel you trust before sending anything.</p>
         relay = ('<code class="copytext">%s</code>%s' % (h(d["relay_url"]), copy_button(d["relay_url"]))) if d["relay_url"] else \
             "not published by this operator"
         nips = info.get("supported_nips")
-        nip_rows = ""
         if d["nip11"]:
             nip_rows = "".join('<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, h(v)) for k, v in (
-                ("Relay name", info.get("name")), ("Relay description", info.get("description")),
+                ("Relay name", info.get("name")),
                 ("Supported NIPs", ", ".join(str(n) for n in nips) if isinstance(nips, list) else nips),
                 ("Relay software", "%s %s" % (info.get("software", ""), info.get("version", "")))) if v)
         else:
@@ -2135,31 +2178,34 @@ check it through another channel you trust before sending anything.</p>
         peer_list = ""
         if "peer_urls" in d and d["peer_urls"]:
             peer_list = "<ul>%s</ul>" % "".join("<li><code>%s</code></li>" % h(u) for u in d["peer_urls"])
-        body = """<h1>About this node</h1>
-<p>This is an {omi} node: a Nostr relay that stores signed listings and labels about open-weight AI models
-that may be freely redistributed, plus this search page. It holds metadata only. It never downloads, seeds or hosts model files, and it
-never fetches the links inside listings. Any node can sync with any other; none is privileged.</p>
+        body = """<h1>About</h1>
+<p class="lead">A search engine for open-weight AI models that may be freely redistributed. This is an {omi} node:
+it stores signed listings and labels, and links to where the files are. It never downloads, hosts or checks model
+files.</p>
+<h2>How to read it</h2>
+<ul>
+<li>Every listing and label is signed by a key. A signature shows who said something, not that it is true.</li>
+<li>Only the key that signed a listing can withdraw or replace it.</li>
+<li>Two packages count as the same files only when their complete file lists match, or a verifier this node trusts says so.</li>
+<li>Labels from different signers can disagree. There is no overall safety rating.</li>
+<li>Magnet and IPFS downloads share your IP address with other peers.</li>
+</ul>
+{why}
+<h2>This node</h2>
 <table class="facts"><tbody>
-<tr><th scope="row">Node name</th><td>{name}</td></tr>
-<tr><th scope="row">Public relay URL</th><td>{relay}</td></tr>
-{nip_rows}
-<tr><th scope="row">Listings</th><td>{listings} ({withdrawn} withdrawn, {superseded} superseded)</td></tr>
+<tr><th scope="row">Name</th><td>{name}</td></tr>
+<tr><th scope="row">Relay address</th><td>{relay}</td></tr>
+<tr><th scope="row">Models</th><td>{models}</td></tr>
+<tr><th scope="row">Listings</th><td>{listings} ({withdrawn} withdrawn, {superseded} replaced)</td></tr>
 <tr><th scope="row">Labels</th><td>{labels}</td></tr>
-<tr><th scope="row">Events not shown</th><td>{bad} (do not fit the OMI 0.2 profile or removed by the operator)</td></tr>
+<tr><th scope="row">Records not shown</th><td>{bad} (do not fit the OMI 0.2 profile, or removed by the operator)</td></tr>
 <tr><th scope="row">Peers</th><td>{peers}{peer_list}</td></tr>
+{nip_rows}
 <tr><th scope="row">Index refreshed</th><td>{refreshed}</td></tr>
 <tr><th scope="row">Software</th><td>{software}</td></tr>
-</tbody></table>
-<h2>How to read this site</h2>
-<ul>
-<li>Every listing and label is a statement signed by a key. A signature shows who made the statement, not that it is true.</li>
-<li>Withdrawals and supersessions count only when they come from the key that signed the original listing.</li>
-<li>Related packages share at least one declared weight digest. Only a signed package equivalence label claims two packages are interchangeable, and this page says who signed it.</li>
-<li>Labels from different signers can disagree. Nothing here is a global safety rating.</li>
-</ul>
-{why}""".format(why=('<p><a href="%s" rel="noopener noreferrer">Why open weights matter</a>: expression, autonomy, '
-                     'privacy and infrastructure no single platform controls.</p>'
-                     % h(self.cfg["why_url"])) if self.cfg["why_url"] else "", omi=self.omi_link(), name=h(d["name"]), relay=relay, nip_rows=nip_rows, listings=st["listings"], withdrawn=st["withdrawn"],
+</tbody></table>""".format(why=('<p><a href="%s" rel="noopener noreferrer">Why open weights matter</a></p>'
+                     % h(self.cfg["why_url"])) if self.cfg["why_url"] else "", omi=self.omi_link(), name=h(d["name"]), relay=relay,
+           nip_rows=nip_rows, models=st["models"], listings=st["listings"], withdrawn=st["withdrawn"],
            superseded=st["superseded"], labels=st["labels"], bad=st["not_indexed"], peers=d["peers"], peer_list=peer_list,
            refreshed=h(when(st["last_refresh"])), software=h(d["software"]),
            )
