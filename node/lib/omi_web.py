@@ -1479,84 +1479,63 @@ class Pages:
     def group_badges(self, g):
         out = []
         if g["withdrawn"]:
-            out.append('<span class="badge bad">withdrawn by author</span>')
+            out.append("withdrawn by author")
         if g["superseded"]:
-            out.append('<span class="badge old">superseded by author</span>')
+            out.append("superseded by author")
         if g["warnings"]:
-            out.append('<span class="badge bad">security warning claimed (%d)</span>' % g["warnings"])
-        return " ".join(out)
+            out.append("Security note")
+        if len(g["signers"]) > 1:
+            out.append("%d signers; choose a package" % len(g["signers"]))
+        return " · ".join(out)
 
     def get_via(self, g):
-        """Get via cell: a direct link when a transport has exactly one option across the model's visible
-        packages, otherwise a link to the download section of the model page. Never a hidden listing."""
+        """Short transport labels; raw locators and package provenance belong on the detail page."""
         out = []
         multi = len(g["packages"]) > 1
-        # Direct one-click links only when every visible package of the model comes from one signer: another
-        # signer naming the same repository must not be able to put its locator in this row.
-        one_signer = len(set(loc_m["row"]["pubkey"] for p in g["packages"] for loc_m in p["members"])) <= 1
-        for key, label in (("torrent", "Torrent"), ("ipfs", "IPFS"), ("https", "HTTPS")):
+        one_signer = len(g["signers"]) <= 1
+        for key, label in (("torrent", "Magnet"), ("ipfs", "IPFS"), ("https", "HTTPS")):
             opts = g["get"][key]
             if not opts:
                 continue
-            if not one_signer:
-                out.append('<a href="/model/%s#downloads" title="options signed by different keys: choose on the model '
-                           'page, which shows who signed each">%s</a> <span class="muted small">%d option%s; model has %d signers</span>' % (
-                               h(g["id"]), label, len(opts), "" if len(opts) == 1 else "s",
-                               len(set(m["row"]["pubkey"] for p in g["packages"] for m in p["members"]))))
-                continue
-            if len(opts) > 1:
-                out.append('<a href="/model/%s#downloads" title="%d %s options from different listings: choose on the '
-                           'model page">%s</a> <span class="muted small">%d options</span>' % (
-                               h(g["id"]), len(opts), label, label, len(opts)))
+            if multi or not one_signer or len(opts) > 1 or g["warnings"]:
+                # Start at the top, so security notes and signer context cannot be skipped.
+                url = "/model/" + g["id"]
+                if not g["warnings"] and one_signer:
+                    url += "#downloads"
+                title = "%d option%s; choose the package on the model page" % (len(opts), "" if len(opts) == 1 else "s")
+                out.append('<a href="%s" title="%s">%s</a>' % (h(url), h(title), h(label)))
                 continue
             loc, m, _ = opts[0]
-            note = (' <span class="muted small">%s</span>' % h(package_label(m))) if multi else ""
             if key == "torrent":
                 kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
-                out.append('<a href="%s" title="%s magnet link">Torrent</a>%s' % (h(loc), h(kinds), note))
+                out.append('<a href="%s" title="%s magnet link">Magnet</a>' % (h(loc), h(kinds)))
             elif key == "ipfs":
-                cid = loc[len("ipfs://"):]
-                out.append('<a href="%s" title="ipfs:// link (needs an IPFS client or gateway of your choice)">IPFS</a>%s'
-                           '<span class="cid">CID <code class="copytext small">%s</code>%s</span>' % (
-                               h(loc), note, h(cid), copy_button(cid)))
+                out.append('<a href="%s" title="ipfs:// link (needs an IPFS client or gateway of your choice)">IPFS</a>' % h(loc))
             else:
-                out.append('<a href="%s" rel="nofollow noopener noreferrer" title="direct HTTPS download (mutable URL)">'
-                           'HTTPS</a>%s' % (h(loc), note))
-        return "<br>".join(out) or "-"
+                out.append('<a href="%s" rel="nofollow noopener noreferrer" title="direct HTTPS download (mutable URL)">HTTPS</a>' % h(loc))
+        return " ".join(out) or "-"
 
     def results_table(self, groups):
         if not groups:
             return '<p>No models found.</p>'
-        out = ['<div class="scroll"><table class="results"><thead><tr><th scope="col">Model</th>'
-               '<th scope="col">Publisher</th><th scope="col">Format</th><th scope="col">Quant.</th>'
-               '<th scope="col" class="num">Size</th><th scope="col">License (claimed)</th>'
-               '<th scope="col">Get via</th><th scope="col">Source</th><th scope="col">Listed, signed by</th>'
-               '</tr></thead><tbody>']
+        out = ['<table class="results"><thead><tr><th scope="col">Model</th>'
+               '<th scope="col" class="num">Size</th><th scope="col">Get via</th></tr></thead><tbody>']
         for g in groups:
-            sub = []
-            if g["canonical"]:
-                sub.append('<span class="mono">%s</span>' % h(g["canonical"]))
+            meta = [g["owner"], ", ".join(g["formats"])]
             if len(g["packages"]) > 1:
-                sub.append("%d distinct packages" % len(g["packages"]))
-            sub = ('<br><span class="muted small">%s</span>' % " &middot; ".join(sub)) if sub else ""
-            if human_size(g["size_min"]) == human_size(g["size_max"]):
-                size = '<td class="num" data-label="Size" title="%s bytes">%s</td>' % (h(g["size_max"]), h(human_size(g["size_max"])))
-            else:
-                size = '<td class="num range" data-label="Size">%s to %s</td>' % (h(human_size(g["size_min"])), h(human_size(g["size_max"])))
-            signers = g["signers"]
-            signed = ('<a class="mono" href="/search?author=%s" title="%s">%s</a>' % (
-                h(signers[0]), h(signers[0]), h(short(signers[0])))) if len(signers) == 1 else "%d signers" % len(signers)
-            out.append('<tr><td><a href="/model/%s">%s</a> %s%s</td><td data-label="Publisher">%s</td>'
-                       '<td data-label="Format">%s</td><td data-label="Quant.">%s</td>%s<td data-label="License">%s</td>'
-                       '<td class="getvia" data-label="Get via">%s</td><td data-label="Source">%s</td>'
-                       '<td data-label="Listed">%s<br><span class="small">%s</span></td></tr>' % (
-                           h(g["id"]), h(g["name"]), self.group_badges(g), sub, h(g["owner"]),
-                           h(", ".join(g["formats"]) or "-"), h(", ".join(g["quantizations"]) or "-"), size,
-                           h(", ".join(g["licenses"]) or "-"), self.get_via(g),
-                           h(", ".join(s["label"] for s in g["sources"]) or "-") if len(signers) <= 1 else
-                           '<a href="/model/%s">varies by signer</a>' % h(g["id"]),
-                           h(when(g["created_at"], True)), signed))
-        out.append("</tbody></table></div>")
+                meta.append("%d packages" % len(g["packages"]))
+            note = self.group_badges(g)
+            if note:
+                meta.append(note)
+            size = human_size(g["size_max"])
+            if human_size(g["size_min"]) != size:
+                size = human_size(g["size_min"]) + " – " + size
+            out.append('<tr><td class="modelname"><a href="/model/%s">%s</a>'
+                       '<div class="modelmeta">%s</div></td><td class="num modelsize">%s</td>'
+                       '<td class="getvia">%s</td></tr>' % (
+                           h(g["id"]), h(g["name"]), h(" · ".join(x for x in meta if x)),
+                           h(size), self.get_via(g)))
+        out.append("</tbody></table>")
         return "".join(out)
 
     def groups(self, db, keys):
@@ -1840,12 +1819,12 @@ class Pages:
                 h(m["row"]["id"]), h(short(m["row"]["id"])))
             if loc.startswith("magnet:"):
                 kinds = " + ".join(k for k, p in (("BitTorrent v1", "urn:btih:"), ("BitTorrent v2", "urn:btmh:")) if p in loc)
-                out.append('<li><strong>Torrent</strong> (%s magnet) <a href="%s">open</a>%s<br><code class="copytext">%s</code>%s</li>' % (
-                    h(kinds), h(loc), frm, h(loc), copy_button(loc)))
+                out.append('<li><a href="%s">Magnet link</a> <span class="muted">(%s)</span>%s <details><summary>Copy magnet link</summary><code class="copytext">%s</code>%s</details></li>' % (
+                    h(loc), h(kinds), frm, h(loc), copy_button(loc)))
             elif loc.startswith("ipfs://"):
                 cid = loc[len("ipfs://"):]
-                out.append('<li><strong>IPFS</strong> <a href="%s">%s</a>%s<br>CID <code class="copytext">%s</code>%s</li>' % (
-                    h(loc), h(loc), frm, h(cid), copy_button(cid)))
+                out.append('<li><a href="%s">IPFS link</a>%s <details><summary>Copy CID</summary><code class="copytext">%s</code>%s</details></li>' % (
+                    h(loc), frm, h(cid), copy_button(cid)))
             else:
                 out.append('<li><strong>HTTPS download</strong> (mutable URL, not content-addressed) %s%s%s</li>' % (
                     ext_link(loc), copy_button(loc), frm))
@@ -1918,7 +1897,7 @@ class Pages:
             head = "Package %d: %s" % (p["n"], package_label(m0)) if n_pk > 1 else "Package: %s" % package_label(m0)
             pkeys = sorted(set(m["row"]["pubkey"] for m in p["members"]))
             head += ", signed by " + ", ".join(short(k) for k in pkeys)
-            out.append('<section class="package" id="package-%d"><h3>%s %s</h3>' % (p["n"], h(head), self.badges(r)))
+            out.append('<section class="package" id="package-%d"><h3>%s</h3>' % (p["n"], h(head)))
             if len(p["members"]) > 1:
                 out.append('<p>%d listings, interchangeable on the basis of %s (claims by their signers, not verified '
                            'bytes). Each option below is a way to get the same declared files.</p>' % (len(p["members"]), h(p["basis"])))

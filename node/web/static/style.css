@@ -44,7 +44,19 @@ h2 { font-size: 1.1rem; margin: 1.5rem 0 .4rem; border-bottom: 1px solid var(--l
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: .3rem .45rem; border-bottom: 1px solid var(--line); }
 thead th { background: var(--head); white-space: nowrap; }
-.results td:first-child { min-width: 11rem; overflow-wrap: anywhere; }
+.results { table-layout: fixed; }
+.results th:first-child { width: 60%; }
+.results th:nth-child(2) { width: 17%; }
+.results th:nth-child(3) { width: 23%; }
+.results td { padding: .65rem .45rem; }
+.results .modelname { min-width: 0; overflow-wrap: anywhere; }
+.modelname > a { font-size: 1.05rem; font-weight: 600; }
+.modelmeta { font-size: .85rem; color: var(--muted); margin-top: .15rem; overflow-wrap: anywhere; }
+.results .modelsize { white-space: normal; }
+.results .getvia { text-align: left; }
+.getvia a { display: inline-block; margin-right: .65rem; white-space: nowrap; }
+.locators details { margin: .25rem 0; font-size: .85rem; }
+.locators details summary { font-weight: normal; color: var(--muted); }
 .facts th { width: 13rem; background: var(--head); font-weight: normal; }
 .facts td, .facts td a, .facts td code { overflow-wrap: anywhere; }
 .num { text-align: right; white-space: nowrap; }
@@ -70,10 +82,6 @@ code.copytext { overflow-wrap: anywhere; word-break: break-all; }
 .facets { display: flex; flex-wrap: wrap; gap: 0 2rem; }
 .facet ul { padding-left: 1.1rem; margin: .2rem 0; columns: 2 12rem; }
 .facet h2 { border: 0; }
-.getvia { min-width: 9rem; }
-.results td.range { white-space: normal; min-width: 5.5rem; }
-.getvia .cid { display: block; white-space: normal; max-width: 10rem; margin-bottom: .3rem; font-size: .85em; }
-.getvia .cid code { word-break: break-all; }
 section.package { border: 1px solid var(--line); padding: 0 .75rem .5rem; margin: 1rem 0; }
 section.package h3 { font-size: 1.02rem; margin: .6rem 0 .3rem; overflow-wrap: anywhere; }
 footer { margin-top: 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9em; }
@@ -83,15 +91,13 @@ footer { margin-top: 2rem; border-top: 1px solid var(--line); color: var(--muted
   .facts th { width: auto; }
   .facts th, .facts td { display: block; border: 0; }
   .facts td { border-bottom: 1px solid var(--line); }
-  /* Results stack per model on phones, with Get via right under the name: no sideways scrolling. */
+  /* The model name occupies its own line, with size and download options underneath. */
   .results thead { display: none; }
-  .results tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: .3rem 0; }
-  .results td { order: 2; border: 0; padding: .1rem .45rem; }
-  .results td:first-child { order: 0; flex: 1 1 100%; min-width: 0; }
-  .results td.getvia { order: 1; flex: 1 1 100%; white-space: normal; }
-  .results td.num { text-align: left; }
-  .results td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
-  .getvia .cid { max-width: none; }
+  .results tr { display: flex; flex-wrap: wrap; gap: .2rem .6rem; border-bottom: 1px solid var(--line); padding: .7rem 0; }
+  .results td { border: 0; padding: 0; }
+  .results td.modelname { flex: 1 1 100%; min-width: 0; }
+  .results td.modelsize { flex: 0 1 auto; text-align: left; color: var(--muted); }
+  .results td.getvia { flex: 1 1 auto; min-width: 0; }
 }
 @media (prefers-color-scheme: dark) {
   :root, .theme-archive { --fg: #e8e8e8; --bg: #161616; --muted: #aaa; --line: #444; --link: #9cc3ff;

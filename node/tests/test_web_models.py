@@ -108,13 +108,15 @@ class RealCatalog(Base):
         _, _, body = self.get("/search?q=dinov2")
         self.assertIn("1 model matching", body)
         row = row_for(body, "hf/facebook/dinov2-small")
-        self.assertIn("2 distinct packages", row)
-        self.assertIn("6529 AI, OpenFace", row)
-        # each transport has one option here, so both are direct links, labelled with their package
-        self.assertIn('href="magnet:?xt=urn:btih:a99df88e254243633a55e5a54d6270d09b0d6fe8&amp;xt=urn:btmh:', row)
-        self.assertIn('href="ipfs://bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm"', row)
-        self.assertIn('data-copy="bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm"', row)
-        self.assertIn('<span class="muted small">safetensors, 88.3 MB</span>', row)
+        self.assertIn("2 packages", row)
+        self.assertNotIn("6529 AI, OpenFace", row)
+        # Distinct packages require choosing on the model page, not guessing from a transport.
+        self.assertIn('href="/model/hf/facebook/dinov2-small#downloads"', row)
+        self.assertIn(">Magnet</a>", row)
+        self.assertIn(">IPFS</a>", row)
+        self.assertNotIn('href="magnet:', row)
+        self.assertNotIn('href="ipfs:', row)
+        self.assertNotIn("bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm", row)
 
     def test_qwen3_gguf_without_lineage_tag_stays_separate(self):
         a = self.api("/api/model/hf/qwen/qwen3-0.6b")
@@ -212,7 +214,7 @@ class Synthetic(Base):
         # two torrent options: the row links to the model page instead of picking one
         self.assertIn('href="/model/hf/lab/tiny#downloads"', row)
         self.assertNotIn("magnet:", row)
-        self.assertIn("2 options", row)
+        self.assertIn("2 options;", row)
 
     def test_same_name_different_publishers_stay_separate(self):
         a = hf("alice/tiny", "tiny", publisher="Example Lab")
@@ -319,7 +321,9 @@ class Synthetic(Base):
         _, _, body = self.get("/model/hf/lab/risky")
         self.assertIn("pickle payload", body)
         self.assertLess(body.index("Security warning claimed (1)"), body.index('id="downloads"'))
-        self.assertIn("security warning claimed (1)", self.get("/search")[2])
+        results = self.get("/search")[2]
+        self.assertIn("Security note", results)
+        self.assertNotIn('href="magnet:', results)
 
     def test_equivalence_label_only_from_trusted_verifier_merges(self):
         a = hf("lab/tiny", "a", kind=2003, x="5" * 40)
@@ -356,9 +360,9 @@ class HostileSigner(Base):
         self.assertNotIn("magnet:", row)
         self.assertNotIn("ipfs://", row)
         self.assertNotIn(CID2, row)
-        self.assertIn('href="/model/hf/lab/popular#downloads"', row)
-        self.assertIn("model has 2 signers", row)
-        self.assertIn("varies by signer", row)
+        self.assertIn('href="/model/hf/lab/popular"', row)
+        self.assertIn("2 signers; choose a package", row)
+        self.assertNotIn("varies by signer", row)
         _, _, page = self.get("/model/hf/lab/popular")
         self.assertIn("Listings from 2 different signers", page)
         self.assertIn("signed by " + B[:12], page)
@@ -373,7 +377,7 @@ class HostileSigner(Base):
         row = row_for(self.get("/search")[2], "hf/lab/popular")
         self.assertNotIn("ipfs://", row)
         self.assertNotIn("magnet:", row)
-        self.assertIn("1 option; model has 2 signers", row)
+        self.assertIn("2 signers; choose a package", row)
 
     def test_trusted_label_merges_across_signers(self):
         a = hf("lab/popular", "a", kind=2003, x="5" * 40)
