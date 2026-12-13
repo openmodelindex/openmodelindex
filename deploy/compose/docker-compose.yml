@@ -32,12 +32,12 @@
 #                    templates with {cid} and optional {path}, or `none`; empty uses the defaults (see docs/ipfs-gateways.md)
 #   OMI_HTTP_PORT / OMI_HTTPS_PORT   host ports (default 80 / 443)
 #   OMI_BACKUP_HOURS hours between snapshots (default 24); OMI_BACKUP_KEEP snapshots kept (default 14)
-#   OMI_INGEST       automatic catalog import: off (default), review (check sources and queue new
-#                    packages for you to approve; never publishes) or publish (also publishes items
-#                    that pass every check, only for sources in OMI_INGEST_AUTO_PUBLISH). Start with review.
-#   OMI_INGEST_SOURCES  sources to check (default "6529 openface pirateface")
-#   OMI_INGEST_AUTO_PUBLISH  sources allowed to publish automatically (default none; openface and pirateface are
-#                    always review-only)
+#   OMI_INGEST       automatic catalog import: off (default), publish (publish every record that meets
+#                    the objective admission rules, catalog/ADMISSION.md; recommended once import is on)
+#                    or review (a dry run of the same rules; never publishes)
+#   OMI_INGEST_SOURCES  sources to check (default "6529 openface"; pirateface is off by default)
+#   OMI_INGEST_AUTO_PUBLISH  empty or all: every enabled source whose collection terms are resolved; a
+#                    list limits it; none: approved items only (pirateface never publishes on its own)
 #   OMI_INGEST_HOURS hours between import runs (default 1; 0 disables)
 #   OMI_PIRATEFACE_REPOS / OMI_PIRATEFACE_QUERIES  Hugging Face repo ids / search words to look up on
 #                    Pirate Face (it has no supported way to list its whole catalog; review-only)
@@ -72,7 +72,7 @@ services:
       OMI_BACKUP_HOURS: ${OMI_BACKUP_HOURS:-24}
       OMI_BACKUP_KEEP: ${OMI_BACKUP_KEEP:-14}
       OMI_INGEST: ${OMI_INGEST:-off}
-      OMI_INGEST_SOURCES: ${OMI_INGEST_SOURCES:-6529 openface pirateface}
+      OMI_INGEST_SOURCES: ${OMI_INGEST_SOURCES:-6529 openface}
       OMI_INGEST_AUTO_PUBLISH: ${OMI_INGEST_AUTO_PUBLISH:-}
       OMI_INGEST_HOURS: ${OMI_INGEST_HOURS:-1}
       OMI_PIRATEFACE_REPOS: ${OMI_PIRATEFACE_REPOS:-}

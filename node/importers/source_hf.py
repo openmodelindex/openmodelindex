@@ -107,11 +107,15 @@ def quantized_from(info, repo, package_quantized):
 def small_file_hashes(fetcher, repo, rev, files):
     """Fetch non-LFS files <= SMALL_LIMIT; return {path: sha256} for those whose git blob SHA-1 matches.
 
-    Returns (hashes, problems). Never fetches LFS files.
+    Returns (hashes, problems). Never fetches LFS files, and never a file whose name marks it as model
+    weights (for example a small .bin or .safetensors file kept outside LFS).
     """
+    from importer_common import role_for_path
     hashes, problems = {}, []
     for path, f in sorted(files.items()):
         if f["lfs"] or not isinstance(f["size"], int) or f["size"] > SMALL_LIMIT:
+            continue
+        if role_for_path(path) == "weights":
             continue
         url = "https://huggingface.co/%s/resolve/%s/%s" % (repo, rev, urllib.parse.quote(path, safe="/"))
         try:

@@ -183,6 +183,7 @@ if [ -f "$SRC/lib/omi_qr.py" ]; then cp "$SRC/lib/omi_qr.py" "$PREFIX/lib/omi/";
 # Scheduled catalog import (`omi ingest`): the engine and the archive importers it runs.
 # The importers find omi_validate through ../lib, so share/omi/lib points at lib/omi.
 if [ -f "$SRC/lib/omi_ingest.py" ]; then cp "$SRC/lib/omi_ingest.py" "$PREFIX/lib/omi/"; fi
+if [ -f "$SRC/lib/omi_admission.py" ]; then cp "$SRC/lib/omi_admission.py" "$PREFIX/lib/omi/"; fi
 if [ -d "$SRC/importers" ]; then
   rm -rf "$PREFIX/share/omi/importers"
   mkdir -p "$PREFIX/share/omi/importers"

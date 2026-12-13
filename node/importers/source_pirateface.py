@@ -468,7 +468,8 @@ def convert(cand, fetcher, small_files=False):
     small = {}
     notes = []
     if small_files:
-        small, notes = HF.small_file_hashes(fetcher, repo, rev, up)
+        wanted = {f["path"] for f in declared}
+        small, notes = HF.small_file_hashes(fetcher, repo, rev, {p: u for p, u in up.items() if p in wanted})
 
     key = "hf:%s@%s#btih:%s" % (repo, rev, v1)
     r = C.Record(ARCHIVE, key, url)
@@ -521,9 +522,8 @@ def convert(cand, fetcher, small_files=False):
         raise ImportError_("package size is zero")
     r.format = C.package_format(files)
 
-    lic = HF.license_of(info)
-    if lic is None:
-        raise HoldForReview("no license declared on Hugging Face for %s@%s" % (repo, rev[:12]))
+    # No license declared upstream is shown as such (SPDX NOASSERTION).
+    lic = HF.license_of(info) or ("NOASSERTION", False, None)
     r.license, r.license_known = lic[0], lic[1]
     if r.license not in C.PERMISSIVE:
         r.review("conditional or unknown license: %s is not in the importer's permissive list" % r.license)

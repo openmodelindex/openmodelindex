@@ -199,9 +199,9 @@ published the model, never when it was imported, mirrored, rediscovered or signe
 unknown. No extra request is made; the date comes from the answer the upstream check already fetches.
 A rediscovered package never gets a newer date: `convert --existing` keeps the earliest date already
 on the node, and scheduled ingestion corrections keep the superseded listing's date when it is
-earlier. `omi ingest run` offers a corrected listing for review when this node's own listing has no
-date and the upstream documents one (reason `published-date`, the same flow as a missing base model:
-nothing is published until `omi ingest approve`, then the correction supersedes the old listing once).
+earlier. When this node's own listing has no date and the upstream documents one, `omi ingest run` makes a
+corrected listing (reason `published-date`, the same flow as a missing base model). A correction is
+objective, so a publish run publishes it automatically and it supersedes the old listing once.
 
 ## Classification
 
@@ -210,6 +210,11 @@ MIT, BSD, ISC, Unlicense, CC0-1.0, CC-BY-4.0, Zlib, BSL-1.0), the archive's lice
 Hugging Face, 6529 license class `permissive`, an ungated upstream repository, files not converted
 by the archive, and a complete upstream comparison. Anything else goes to `review` with reasons.
 A permissive license string is never taken as permission to redistribute; it only selects records.
+
+Scheduled ingestion (`omi ingest`) does not use this split. It maps every importer reason to the
+objective admission rules of [catalog/ADMISSION.md](../../catalog/ADMISSION.md) (code in
+node/lib/omi_admission.py): rejected, deferred and retried, admitted with the license shown as
+declared, or, only for a genuine permission question, the review queue.
 
 ## Pirate Face (review-only)
 
@@ -224,7 +229,10 @@ for review. When /api is allowed, files and hashes come from `/api/torrents`, si
 license and base-model relations from Hugging Face at the revision Pirate Face names, and locators
 are the btih/btmh of the public magnet (trackers and web seeds are not copied). Every record is
 `review` (no stated reuse license for the metadata); holds come back as rejects with
-`"hold": True` and a reason starting with "held for review:". `lead_report()` gives the per-lead
+`"hold": True` and a reason starting with "held for review:". Scheduled ingestion maps those holds
+to admission codes: robots.txt and accept-first terms are rejects (`robots-disallowed`,
+`access-restricted`), an upstream that cannot be read is deferred and retried; none reaches the
+review queue. `lead_report()` gives the per-lead
 outcome, `duplicates(tmpl, node)` the node listings sharing a locator. Findings: catalog/LICENSING.md.
 
 ## Functions for scheduled ingestion

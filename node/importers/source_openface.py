@@ -144,7 +144,7 @@ def convert(rec_line, catalog_meta, fetcher, use_hf=True, small_files=False):
             up = HF.files_of(info)
             small = {}
             if small_files:
-                small, probs = HF.small_file_hashes(fetcher, repo, rev, up)
+                small, probs = HF.small_file_hashes(fetcher, repo, rev, {p: u for p, u in up.items() if p in paths})
                 r.notes += probs
             hf_check = HF.compare(files, up, small)
             extra = sorted(p for p in up if p not in paths and not _excluded(p))
@@ -153,19 +153,18 @@ def convert(rec_line, catalog_meta, fetcher, use_hf=True, small_files=False):
                     rev[:12], "; ".join((hf_check["mismatches"] + ["missing upstream: " + p for p in hf_check["missing"]])[:3])))
             if extra:
                 r.review("upstream repository has %d file(s) at this revision that the torrent does not list" % len(extra))
-            hf_lic = HF.license_of(info)
-            if hf_lic is None:
-                raise ImportError_("no license declared on Hugging Face for %s@%s" % (repo, rev[:12]))
+            # No license declared upstream is shown as such (SPDX NOASSERTION), not guessed from the catalog.
+            hf_lic = HF.license_of(info) or ("NOASSERTION", False, None)
             r.license, r.license_known = hf_lic[0], hf_lic[1]
             if of_lic and of_lic[0] != r.license:
                 r.review("OpenFace license %r differs from Hugging Face %r" % (m.get("license"), hf_lic[2]))
             if info.get("gated"):
                 r.review("Hugging Face repository is gated (%s); access terms apply upstream" % info.get("gated"))
             r.publisher = repo.split("/")[0]
+            r.base_models = HF.quantized_from(info, repo, r.format == "gguf")
             # Publication date: the upstream repository's createdAt. OpenFace's created_at is when OpenFace
             # packed the torrent, not when the model was published, so it is never used for this.
             r.published = HF.published_of(info)
-            r.base_models = HF.quantized_from(info, repo, r.format == "gguf")
             r.facts["upstream"] = "Hugging Face API %s" % HF.info_url(repo, rev)
             hf_meta = fetcher.cached_meta(HF.info_url(repo, rev)) or {}
             hf_check["evidence"] = (HF.info_url(repo, rev), hf_meta.get("sha256"))
@@ -175,9 +174,9 @@ def convert(rec_line, catalog_meta, fetcher, use_hf=True, small_files=False):
                 raise
             hf_note = str(e)
     if not r.license:
-        if of_lic is None:
-            raise ImportError_("no license in the catalog record (%r)" % m.get("license"))
-        r.license, r.license_known = of_lic
+        # Upstream not read: the catalog's license, or none stated (NOASSERTION). Either way the record waits
+        # for the upstream check below ("upstream facts not checked") before anything is published.
+        r.license, r.license_known = of_lic or ("NOASSERTION", False)
         r.publisher = repo.split("/")[0]
         r.review("upstream facts not checked against Hugging Face (%s); license and files are from the "
                  "OpenFace catalog, whose metadata reuse terms are not stated" % (hf_note or "not requested"))

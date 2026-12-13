@@ -141,28 +141,31 @@ class Backfill(TI.Base):
         super().setUp()
         self.web = DatedWeb()
 
-    def test_listing_without_date_gets_a_reviewed_correction_once(self):
+    def test_listing_without_date_gets_an_automatic_correction_once(self):
+        """A documented upstream date is an objective correction (catalog/ADMISSION.md, class c): review mode
+        reports it, a publish run supersedes this node's own listing, once, with nobody involved."""
         with importer_reads(None):
             code, sm = self.run_ingest()
             self.assertEqual(code, 0, sm["errors"])
-            [old] = self.relay.listings()
+            [old] = [l for l in self.relay.listings() if "alpha-1b" in G.import_key(l)]
             self.assertIsNone(V.published_at(old))
+            listed = self.relay.listings()
             # Rediscovery without a documented date changes nothing.
             code, sm = self.run_ingest()
             self.assertEqual(code, 0, sm["errors"])
-            self.assertEqual(self.relay.listings(), [old])
+            self.assertEqual(self.relay.listings(), listed)
+        self.state_reset_checked()
+        code, sm = self.run_ingest(mode="review")
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(self.relay.listings(), listed)  # review mode publishes nothing
+        e = self.queue()[G.import_key(old)]
+        self.assertEqual(e["class"], "new-eligible")
+        self.assertIn("published-date", [r["code"] for r in e["reasons"]])
+        self.assertTrue(any("2025-04-27" in r["text"] for r in e["reasons"]))
         self.state_reset_checked()
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
-        self.assertEqual(self.relay.listings(), [old])  # never published on its own
-        e = self.queue()[G.import_key(old)]
-        self.assertEqual([r["code"] for r in e["reasons"]], ["published-date"])
-        self.assertIn("2025-04-27", e["reasons"][0]["text"])
-        code, out = self.cli("approve", e["key"])
-        self.assertEqual(code, 0, out)
-        code, sm = self.run_ingest()
-        self.assertEqual(code, 0, sm["errors"])
-        new = [l for l in self.relay.listings() if l["id"] != old["id"]]
+        new = [l for l in self.relay.listings() if l["id"] != old["id"] and "alpha-1b" in G.import_key(l)]
         self.assertEqual(len(new), 1)
         self.assertEqual(V.published_at(new[0]), 1745725208)
         self.assertEqual(V.published_basis(new[0]), "huggingface:createdAt")

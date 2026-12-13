@@ -231,8 +231,8 @@ class Classification(Base):
         code, sm = self.run_ingest(mode="review")
         self.assertEqual(code, 0, sm["errors"])
         c = sm["counts"]
-        self.assertEqual(c["new-eligible"], 1)   # alpha-1b
-        self.assertEqual(c["review"], 2)         # beta-7b, OpenFace model
+        self.assertEqual(c["new-eligible"], 3)   # alpha-1b, beta-7b (conditional license), OpenFace model
+        self.assertEqual(c["review"], 0)         # nothing needs a human
         self.assertEqual(c["rejected"], 3)       # broken-entry, dataset, malformed line
         self.assertEqual(self.relay.store, {})
         self.assertEqual(self.staged(), [])
@@ -240,7 +240,8 @@ class Classification(Base):
         alpha = q[self.key_of("alpha-1b")]
         self.assertEqual(alpha["class"], "new-eligible")
         self.assertEqual([r["code"] for r in alpha["reasons"]], ["review-mode"])
-        self.assertEqual(sm["reasons"].get("source-review-only"), 1)
+        self.assertIsNone(sm["reasons"].get("source-review-only"))
+        self.assertEqual(sm["queue"]["needs_human"], 0)
 
     def test_malformed_rejected_with_reason_run_succeeds(self):
         code, sm = self.run_ingest(mode="review")
@@ -251,15 +252,19 @@ class Classification(Base):
         self.assertTrue(any("dataset" in v for v in reasons.values()), reasons)
         self.assertTrue(os.path.exists(os.path.join(self.home, "ingest", "runs", sm["run_id"] + ".json")))
 
-    def test_conditional_license_goes_to_review(self):
+    def test_conditional_license_is_admitted_and_shown_as_declared(self):
+        """A restrictive model license is displayed accurately, never a reason to hold (catalog/ADMISSION.md)."""
+        code, sm = self.run_ingest(mode="review")
+        beta = self.queue()[self.key_of("beta-7b")]
+        self.assertEqual(beta["class"], "new-eligible")
+        codes = {r["code"] for r in beta["reasons"]}
+        self.assertIn("license-terms", codes)
+        self.assertNotIn("license-conflict", codes)   # a named license and Hugging Face "other" agree
+        self.assertTrue(any("conditional" in r["text"] for r in beta["reasons"]), beta["reasons"])
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
-        beta = self.queue()[self.key_of("beta-7b")]
-        self.assertEqual(beta["class"], "review")
-        codes = {r["code"] for r in beta["reasons"]}
-        self.assertIn("license", codes)
-        self.assertTrue(any("conditional" in r["text"] for r in beta["reasons"]), beta["reasons"])
-        self.assertNotIn(self.key_of("beta-7b"), self.listing_keys())
+        [lst] = [e for e in self.relay.listings() if "beta-7b" in G.import_key(e)]
+        self.assertEqual(V.tag_value(lst, "license"), "LicenseRef-acme-community")
 
     def test_new_eligible_needs_publish_mode_and_allowed_source(self):
         code, sm = self.run_ingest(mode="publish", auto=())
@@ -267,15 +272,17 @@ class Classification(Base):
         self.assertEqual(self.relay.store, {})
         alpha = self.queue()[self.key_of("alpha-1b")]
         self.assertEqual([r["code"] for r in alpha["reasons"]], ["source-not-auto-publish"])
+        self.assertEqual(alpha["class"], "new-eligible")   # eligible, not a question for a human
         code, sm = self.run_ingest(mode="publish", auto=("6529",))
         self.assertEqual(code, 0, sm["errors"])
-        self.assertEqual(len(self.relay.listings()), 1)
-        self.assertIn("alpha-1b", self.listing_keys()[0])
-        self.assertNotIn(self.listing_keys()[0], self.queue())
+        self.assertEqual(len(self.relay.listings()), 2)
+        self.assertTrue(all("alpha-1b" in k or "beta-7b" in k for k in self.listing_keys()))
+        for k in self.listing_keys():
+            self.assertNotIn(k, self.queue())
 
-    def test_held_lead_is_queued_but_cannot_be_approved(self):
-        """A lead the source could not confirm (issue #3: gated, missing evidence) is shown to the operator
-        in the review queue, is never published, and cannot be approved."""
+    def test_held_lead_is_deferred_never_queued_and_cannot_be_approved(self):
+        """A lead the source could not confirm (issue #3: missing evidence) is deferred with its reason and
+        retried automatically; it never reaches the review queue, is never published and cannot be approved."""
         import types
         from unittest import mock
         fake = types.ModuleType("source_pirateface")
@@ -292,39 +299,65 @@ class Classification(Base):
         with mock.patch.dict(sys.modules, {"source_pirateface": fake}), mock.patch.object(IA, "gather", gather):
             code, sm = self.run_ingest(sources=("pirateface",), auto=("6529", "pirateface"))
         self.assertEqual(code, 0, sm["errors"])
-        e = self.queue()["lab/model-x@0123abcd"]
-        self.assertTrue(e["held"])
-        self.assertEqual([r["code"] for r in e["reasons"]], ["held"])
+        self.assertEqual(self.queue(), {})
+        self.assertEqual(sm["counts"]["deferred"], 1)
+        d = self.state()["deferred"]["lab/model-x@0123abcd"]
+        self.assertEqual(d["code"], "held-other")
+        self.assertGreater(d["next_retry"], d["last_tried"])
         self.assertEqual(self.relay.store, {})
+        code, out = self.cli("approve", "lab/model-x@0123abcd")
+        self.assertNotEqual(code, 0)
+        self.assertIn("not in the review queue", out)
+        # An entry left in an old queue by an earlier version still cannot be approved.
+        q = {"version": 1, "items": {"lab/model-x@0123abcd": {"key": "lab/model-x@0123abcd", "id": "x", "held": True,
+                                                               "source": "pirateface", "reasons": []}}}
+        G.write_json(os.path.join(self.home, "ingest", "queue.json"), q)
         code, out = self.cli("approve", "lab/model-x@0123abcd")
         self.assertNotEqual(code, 0)
         self.assertIn("cannot be approved", out)
 
-    def test_openface_never_auto_publishes(self):
-        code, sm = self.run_ingest(auto=("6529", "openface"))
+    def test_openface_auto_publishes_facts_only(self):
+        """OpenFace's collection question is resolved (catalog/ADMISSION.md): its records go through the same
+        rules as every source. Only identifiers come from OpenFace; its text is never copied (issue #1)."""
+        code, sm = self.run_ingest(auto=G.ALL)
         self.assertEqual(code, 0, sm["errors"])
-        self.assertTrue(any("openface" in w and "refused" in w for w in sm["warnings"]), sm["warnings"])
-        self.assertEqual(sm["auto_publish"], ["6529"])
-        self.assertFalse(any("open-model" in k for k in self.listing_keys()))
-        of = self.queue()[self.key_of("open-model")]
-        self.assertIn("source-review-only", [r["code"] for r in of["reasons"]])
-        # The OpenFace summary text is not used for content (issue #1).
+        self.assertEqual(sm["auto_publish"], ["6529", "openface"])
+        [of] = [e for e in self.relay.listings() if "open-model" in G.import_key(e)]
+        self.assertEqual(V.tag_value(of, "license"), "Apache-2.0")   # from Hugging Face, not the catalog
         tmpl_contents = json.dumps(self.relay.events())
         self.assertNotIn("must not be copied", tmpl_contents)
+
+    def test_review_only_source_never_auto_publishes(self):
+        """A source whose collection terms are unresolved (Pirate Face) never publishes on its own, whatever
+        OMI_INGEST_AUTO_PUBLISH says: records that meet every rule wait for a human."""
+        from unittest import mock
+        with mock.patch.dict(G.NO_AUTO_PUBLISH, {"openface": "test: terms unresolved"}):
+            code, sm = self.run_ingest(auto=("6529", "openface"))
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertTrue(any("openface" in w and "refused" in w for w in sm["warnings"]), sm["warnings"])
+        self.assertFalse(any("open-model" in k for k in self.listing_keys()))
+        of = self.queue()[self.key_of("open-model")]
+        self.assertEqual(of["class"], "review")
+        self.assertEqual([r["code"] for r in of["reasons"]], ["source-review-only"])
+        self.assertEqual(sm["queue"]["needs_human"], 1)
+        self.assertNotIn("pirateface", G.DEFAULT_SOURCES)
+        self.assertIn("pirateface", G.NO_AUTO_PUBLISH)
 
     def test_published_listing_and_labels(self):
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
-        [lst] = self.relay.listings()
-        self.assertEqual(V.validate_event(lst), [])
+        lsts = self.relay.listings()
+        self.assertEqual(len(lsts), 2)
+        for lst in lsts:
+            self.assertEqual(V.validate_event(lst), [])
         labs = self.relay.labels()
         self.assertTrue(labs)
         for lab in labs:
             self.assertEqual(V.validate_event(lab), [])
-            self.assertEqual(V.tag_value(lab, "e"), lst["id"])
+            self.assertIn(V.tag_value(lab, "e"), {l["id"] for l in lsts})
             if V.tag_value(lab, "l") == "locator_availability":
                 self.assertEqual(V.tag_value(lab, "result"), "unknown")
-        self.assertEqual(sm["counts"]["published_listings"], 1)
+        self.assertEqual(sm["counts"]["published_listings"], 2)
         self.assertEqual(sm["counts"]["published_labels"], len(labs))
 
     def test_cross_source_same_package_is_not_listed_twice(self):
@@ -357,9 +390,19 @@ class Classification(Base):
             G.Settings.from_env({"OMI_INGEST": "review", "OMI_INGEST_SOURCES": "6529 nowhere"})
         s = G.Settings.from_env({"OMI_INGEST": "publish", "OMI_INGEST_AUTO_PUBLISH": "openface pirateface 6529"})
         allowed, warnings = s.effective_auto()
-        self.assertEqual(allowed, ["6529"])
-        self.assertEqual(len(warnings), 2)
-        self.assertEqual(G.Settings.from_env({}).mode, "off")
+        self.assertEqual(allowed, ["openface", "6529"])
+        self.assertEqual(len(warnings), 1)                       # pirateface: refused
+        self.assertIn("refused", warnings[0])
+        d = G.Settings.from_env({})
+        self.assertEqual(d.mode, "off")
+        self.assertEqual(d.sources, ["6529", "openface"])        # Pirate Face is off by default
+        self.assertEqual(d.effective_auto(), (["6529", "openface"], []))   # empty: every resolved source
+        s = G.Settings.from_env({"OMI_INGEST_SOURCES": "6529 openface pirateface"})
+        allowed, warnings = s.effective_auto()
+        self.assertEqual(allowed, ["6529", "openface"])
+        self.assertTrue(warnings and "pirateface" in warnings[0])
+        self.assertEqual(G.Settings.from_env({"OMI_INGEST_AUTO_PUBLISH": "none"}).effective_auto(), ([], []))
+        self.assertEqual(G.Settings.from_env({"OMI_INGEST_AUTO_PUBLISH": "all"}).auto_publish, G.ALL)
         code, sm = self.run_ingest(mode="off")
         self.assertEqual(code, 0)
         self.assertEqual(self.web.log, [])
@@ -384,22 +427,22 @@ class Dedup(Base):
         self.assertEqual(len(self.relay.store), n)
         self.assertEqual(self.relay.calls, calls)
         self.assertEqual(sm2["counts"]["published_listings"], 0)
-        self.assertEqual(sm2["counts"]["unchanged"], 1)
+        self.assertEqual(sm2["counts"]["unchanged"], 2)   # alpha-1b and beta-7b
         self.assertFalse(sm2["source_status"]["6529"]["changed"])
         self.assertFalse(sm2["source_status"]["openface"]["changed"])
         self.assertEqual(sm2["fetch"]["not_modified"], 2)   # both pointers answered 304
 
     def test_commit_bump_with_unchanged_content(self):
         self.run_ingest()
-        [alpha] = self.relay.listings()
+        [alpha] = [e for e in self.relay.listings() if "alpha-1b" in G.import_key(e)]
         self.web.commit = COMMIT_B
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
         self.assertTrue(sm["source_status"]["6529"]["changed"])
-        self.assertEqual(sm["counts"]["unchanged"], 1)       # alpha: same identity at the new commit
+        self.assertEqual(sm["counts"]["unchanged"], 2)       # alpha, beta: same identity at the new commit
         self.assertEqual(sm["counts"]["published_listings"], 1)  # gamma-2b is new
         keys = self.listing_keys()
-        self.assertEqual(len(keys), 2)
+        self.assertEqual(len(keys), 3)
         self.assertTrue(any("gamma-2b" in k for k in keys))
         for ev in self.relay.listings():
             self.assertFalse([t for t in ev["tags"] if t[0] == "e"], "no supersession")
@@ -419,7 +462,7 @@ class Dedup(Base):
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
         self.assertEqual(self.staged(), [])
-        self.assertEqual(len(self.relay.listings()), 1)
+        self.assertEqual(len(self.relay.listings()), 2)
         n = len(self.relay.store)
         self.assertEqual(self.relay.calls - calls, n - 2)    # only the missing events were sent
         code, sm = self.run_ingest()
@@ -434,21 +477,17 @@ class Dedup(Base):
         self.assertEqual(code, 2)
         self.assertTrue(any("earlier staged batch" in e for e in sm["errors"]), sm["errors"])
         self.assertIsNone(sm["source_status"]["6529"]["error"])     # sources were still checked
-        self.assertIn(self.key_of("beta-7b"), self.queue())       # and the review queue still updated
+        self.assertIn(self.key_of("open-model"), self.queue())    # and the queue still updated
         self.assertEqual(len(self.staged()), 1)
 
-    def test_lineage_correction_needs_approval_then_supersedes_once(self):
-        """Issue #2: a quantized package this node listed without its base model. When the upstream
-        states the base model, a corrected listing is offered for review, never published on its own;
-        once approved it supersedes the old listing, once."""
+    def test_lineage_correction_is_automatic_and_supersedes_once(self):
+        """Issue #2: a quantized package this node listed without its base model. When the upstream states
+        the base model, the correction is objective: review mode reports it, a publish run publishes a
+        corrected listing that supersedes this node's own listing, once."""
         from unittest import mock
         self.run_ingest()
-        [old] = self.relay.listings()
-        # An earlier approval of the package itself must not count as approving the correction.
-        st = self.state()
-        st.setdefault("decisions", {})[G.import_key(old)] = {
-            "decision": "approved", "identity": G.content_identity(old), "base_model": None}
-        G.write_json(os.path.join(self.home, "ingest", "state.json"), st)
+        [old] = [e for e in self.relay.listings() if "alpha-1b" in G.import_key(e)]
+        n_listings = len(self.relay.listings())
         C = G.imp()["C"]
         orig = C.build_listing
 
@@ -459,16 +498,17 @@ class Dedup(Base):
                 tmpl["tags"].insert(1, ["base_model", "hf:example/alpha-base"])
             return tmpl, info
         with mock.patch.object(C, "build_listing", build):
-            code, sm = self.run_ingest()
+            self.signer.allowed = False
+            code, sm = self.run_ingest(mode="review")
             self.assertEqual(code, 0, sm["errors"])
-            self.assertEqual(self.relay.listings(), [old])                 # nothing published on its own
             e = self.queue()[self.key_of("alpha-1b")]
-            self.assertEqual([r["code"] for r in e["reasons"]], ["lineage"])
-            code, out = self.cli("approve", e["key"])
-            self.assertEqual(code, 0, out)
+            self.assertEqual(e["class"], "new-eligible")                    # not a question for a human
+            self.assertIn("lineage", [r["code"] for r in e["reasons"]])
+            self.assertEqual(len(self.relay.listings()), n_listings)        # review mode publishes nothing
+            self.signer.allowed = True
             code, sm = self.run_ingest()
             self.assertEqual(code, 0, sm["errors"])
-            new = [l for l in self.relay.listings() if l["id"] != old["id"]]
+            new = [l for l in self.relay.listings() if "alpha-1b" in G.import_key(l) and l["id"] != old["id"]]
             self.assertEqual(len(new), 1)
             self.assertEqual(V.tag_value(new[0], "base_model"), "hf:example/alpha-base")
             self.assertIn(["e", old["id"], "", "supersedes"], new[0]["tags"])
@@ -479,7 +519,7 @@ class Dedup(Base):
 
     def test_withdrawn_id_never_republished(self):
         self.run_ingest()
-        [alpha] = self.relay.listings()
+        [alpha] = [e for e in self.relay.listings() if "alpha-1b" in G.import_key(e)]
         w = {"kind": 1985, "content": "withdrawn", "created_at": alpha["created_at"] + 5, "tags": [
             ["t", "omi-v0.2"], ["L", "org.openmodelindex"], ["l", "withdrawn", "org.openmodelindex"],
             ["e", alpha["id"]], ["result", "confirmed"], ["observed_at", "1797000000"], ["method", "author decision"]]}
@@ -493,19 +533,22 @@ class Dedup(Base):
 
     def test_removed_id_never_republished(self):
         self.run_ingest()
-        [alpha] = self.relay.listings()
+        removed = self.relay.listings()
         for i in [i for i, e in self.relay.store.items()]:
             del self.relay.store[i]          # `omi remove` deletes and adds the id to deny-ids.txt
         with open(os.path.join(self.home, "deny-ids.txt"), "a") as fh:
-            fh.write(alpha["id"] + "  # test\n")
+            for ev in removed:
+                fh.write(ev["id"] + "  # test\n")
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
-        self.assertEqual(sm["counts"]["denied"], 1)
+        self.assertEqual(sm["counts"]["denied"], len(removed))
         self.assertEqual(self.relay.listings(), [])
 
-    def test_change_to_existing_listing_goes_to_review(self):
+    def test_change_to_own_listing_is_superseded_automatically(self):
+        """The source's record changed (same import key, different package identity) and the new record
+        meets every rule: a publish run supersedes this node's own listing; no human is needed."""
         self.run_ingest()
-        [alpha] = self.relay.listings()
+        [alpha] = [e for e in self.relay.listings() if "alpha-1b" in G.import_key(e)]
         # Our earlier listing for the same import key with a different file list: a change.
         tmpl = {k: copy.deepcopy(alpha[k]) for k in ("kind", "content", "tags", "created_at")}
         for t in tmpl["tags"]:
@@ -517,9 +560,11 @@ class Dedup(Base):
         self.relay.store[ev["id"]] = ev
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
-        e = self.queue()[self.key_of("alpha-1b")]
-        self.assertIn("changes-existing", [r["code"] for r in e["reasons"]])
-        self.assertEqual(len(self.relay.listings()), 1)
+        self.assertNotIn(self.listing_keys()[0], self.queue())
+        new = [l for l in self.relay.listings() if "alpha-1b" in G.import_key(l) and l["id"] != ev["id"]]
+        self.assertEqual(len(new), 1)
+        self.assertIn(["e", ev["id"], "", "supersedes"], new[0]["tags"])
+        self.assertEqual(sm["reasons"].get("correction"), 1)
 
 
 class Operator(Base):
@@ -535,16 +580,20 @@ class Operator(Base):
         self.assertEqual(sm["reasons"].get("operator-rejected"), 1)
 
     def test_approve_publishes_on_next_publish_run(self):
-        self.run_ingest(mode="review")
-        key = self.key_of("beta-7b")
-        code, out = self.cli("approve", key)
-        self.assertEqual(code, 0, out)
-        self.run_ingest(mode="review")
-        self.assertEqual(self.relay.store, {})
-        self.assertEqual(self.queue()[key]["decision"], "approved")
-        code, sm = self.run_ingest(mode="publish", auto=())
-        self.assertEqual(code, 0, sm["errors"])
-        self.assertEqual(self.listing_keys(), [key])
+        """Approval is the exceptional path, for a review question (here: a source whose terms are unresolved)."""
+        from unittest import mock
+        with mock.patch.dict(G.NO_AUTO_PUBLISH, {"openface": "test: terms unresolved"}):
+            self.run_ingest(mode="review")
+            key = self.key_of("open-model")
+            self.assertEqual(self.queue()[key]["class"], "review")
+            code, out = self.cli("approve", key)
+            self.assertEqual(code, 0, out)
+            self.run_ingest(mode="review")
+            self.assertEqual(self.relay.store, {})
+            self.assertEqual(self.queue()[key]["decision"], "approved")
+            code, sm = self.run_ingest(mode="publish", auto=())
+            self.assertEqual(code, 0, sm["errors"])
+            self.assertEqual(self.listing_keys(), [key])
         code, out = self.cli("approve", "nonexistent")
         self.assertEqual(code, 2)
 
@@ -581,7 +630,7 @@ class Operator(Base):
         code, sm = self.run_ingest()
         self.assertEqual(code, 0, sm["errors"])
         self.assertEqual(self.staged(), [])
-        self.assertEqual(len(self.relay.listings()), 1)
+        self.assertEqual(len(self.relay.listings()), 2)
 
 
 class Failures(Base):
@@ -905,7 +954,7 @@ class RealRelay(unittest.TestCase):
         self.assertEqual(code, 0, sm["errors"])
         after = self.ids("A")
         self.assertGreater(len(after), 1)
-        self.assertEqual(sm["counts"]["published_listings"], 0)  # the listing was already accepted
+        self.assertEqual(sm["counts"]["published_listings"], 1)  # beta-7b; alpha-1b was already accepted
         code, sm = self.engine_run(web)
         self.assertEqual(code, 0, sm["errors"])
         self.assertEqual(self.ids("A"), after)                   # two runs, no duplicates
