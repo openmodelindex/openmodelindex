@@ -201,6 +201,20 @@ class Semantics(Base):
         _, _, body = self.get("/search")
         self.assertIn("1 withdrawn or replaced model hidden", body)
 
+    def test_withdrawn_listing_offers_no_working_links(self):
+        a = listing("Gone", kind=7864, extra=[["i", "ipfs:bafybeic742i3t7thpgfpr2aej7ln2ga64dapc62tbhl665rg66npdjzjty"],
+                                              ["download", "https://dl.example.invalid/gone.tar"]])
+        old = listing("Old", x="8" * 40)
+        new = listing("New", x="9" * 40, created_at=T0 + 10, extra=[["e", old["id"], "", "supersedes"]])
+        w = label("withdrawn", [a["id"]], pubkey=A, content="bad files")
+        self.start([a, old, new, w])
+        for eid, loc in ((a["id"], "ipfs://"), (a["id"], "https://dl.example.invalid/gone.tar"), (old["id"], "magnet:?")):
+            _, _, body = self.get("/listing/" + eid)
+            self.assertNotIn('href="' + loc, body)
+            self.assertNotIn('class="copy"', body)
+            self.assertIn("<summary>Show the old links (not offered)</summary>", body)
+        self.assertIn('href="magnet:?xt=urn:btih:' + "9" * 40, self.get("/listing/" + new["id"])[2])
+
     def test_supersession_same_author_only(self):
         old = listing("Model v1", created_at=T0)
         new = listing("Model v2", created_at=T0 + 10, x="2" * 40, extra=[["e", old["id"], "", "supersedes"]])

@@ -94,11 +94,11 @@ class RealCatalog(Base):
                 self.assertFalse(p["interchangeable_listings"], gid)
             self.assertEqual(sorted(s["label"] for s in m["sources"]), ["6529 AI", "OpenFace"], gid)
             _, _, body = self.get("/model/" + gid)
-            self.assertIn("2 distinct packages", body)
-            self.assertIn("not interchangeable", body)
+            self.assertIn("Different files. Pick one.", body)
             self.assertNotIn("interchangeable on the basis", body)
             self.assertIn('id="downloads"', body)
-            self.assertLess(body.index('id="downloads"'), body.index('<table class="facts">'))
+            self.assertLess(body.index('id="downloads"'), body.index("<summary>Package details</summary>"))
+            self.assertNotIn('class="copy"', body)  # full links and copy buttons live on the listing pages
             for ev_id in (l["id"] for p in m["packages"] for l in p["listings"]):
                 self.assertIn('href="/listing/%s"' % ev_id, body)
         # one result per model in search, recent and browse
@@ -110,9 +110,9 @@ class RealCatalog(Base):
         row = row_for(body, "hf/facebook/dinov2-small")
         self.assertNotIn("6529 AI, OpenFace", row)
         # Distinct packages require choosing on the model page, not guessing from a transport.
-        self.assertIn('href="/model/hf/facebook/dinov2-small#downloads"', row)
-        self.assertIn(">Magnet</a>", row)
-        self.assertIn(">IPFS</a>", row)
+        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#downloads" title="2 options (Magnet, IPFS): choose on the model page">2 options</a>', row)
+        self.assertNotIn(">Magnet</a>", row)  # not a real download, so not labelled like one
+        self.assertNotIn(">IPFS</a>", row)
         self.assertNotIn('href="magnet:', row)
         self.assertNotIn('href="ipfs:', row)
         self.assertNotIn("bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm", row)
@@ -136,13 +136,12 @@ class RealCatalog(Base):
         self.assertIn("<h1>Qwen3-0.6B GGUF Q8_0</h1>", body)
         self.assertIn("Signed title</th><td>Qwen3-0.6B GGUF Q8_0 (6529 AI entry qwen3-0.6b)", body)  # signed record untouched
         self.assertIn("Mirror</th><td>6529 AI", body)
-        self.assertIn("not the publisher", body)
         self.assertIn('href="/model/hf/qwen/qwen3-0.6b-gguf"', body)
         _, _, body = self.get("/model/hf/facebook/dinov2-small")
         self.assertIn('<a href="https://raw.githubusercontent.com/6529-Collections/6529-ai/', body)
         self.assertIn('<a href="https://openface.co/api/v1/snapshot/catalog.jsonl"', body)
         self.assertIn('<p class="factsline"><a href="/search?publisher=facebook">facebook</a> · 2 packages', body)
-        self.assertIn("Publisher names claimed in the listings: Meta", body)
+        self.assertIn("Also listed as: Meta.", body)
 
     def test_search_matches_identifiers(self):
         dino = [e for e in self.evs if "dinov2-small" in json.dumps(e)]
@@ -213,7 +212,8 @@ class Synthetic(Base):
         # two torrent options: the row links to the model page instead of picking one
         self.assertIn('href="/model/hf/lab/tiny#downloads"', row)
         self.assertNotIn("magnet:", row)
-        self.assertIn("2 options: choose on the model page", row)
+        self.assertIn('class="choose"', row)
+        self.assertIn(">2 options</a>", row)
 
     def test_same_name_different_publishers_stay_separate(self):
         a = hf("alice/tiny", "tiny", publisher="Example Lab")
@@ -239,7 +239,7 @@ class Synthetic(Base):
         self.assertEqual(len(m["packages"]), 2)
         self.assertFalse(any(p["interchangeable_listings"] for p in m["packages"]))
         _, _, body = self.get("/model/hf/qwen/qwen3-0.6b")
-        self.assertIn("They are variants, not alternative downloads of the same files", body)
+        self.assertIn("Includes converted or quantized versions", body)
         self.assertIn("hf:Qwen/Qwen3-0.6B", body)
         self.assertEqual(self.get("/model/hf/qwen/qwen3-0.6b-gguf")[0], 404)
 
@@ -301,7 +301,7 @@ class Synthetic(Base):
         self.assertIn("1 withdrawn or replaced model hidden", search)
         _, _, body = self.get("/model/hf/lab/tiny")
         self.assertNotIn("ipfs://" + CID1, body)
-        self.assertIn("Withdrawn or replaced listings", body)
+        self.assertIn('<h2 id="hidden">Withdrawn or replaced</h2>', body)
         self.assertIn('href="/listing/%s"' % gone["id"], body)
         m = self.api("/api/model/hf/lab/tiny")
         self.assertNotIn(CID1, json.dumps(m["packages"]))
@@ -365,8 +365,9 @@ class HostileSigner(Base):
         self.assertNotIn("varies by signer", row)
         _, _, page = self.get("/model/hf/lab/popular")
         self.assertIn("Listed by 2 different signers", page)
-        self.assertIn("signed by " + B[:12], page)
-        self.assertIn("signed by " + A[:12], page)
+        for key in (A, B):  # every package in the download table names its signer
+            self.assertIn('<td><a class="mono" href="/search?author=%s">%s</a></td>' % (key, key[:12]),
+                          page[page.index('id="downloads"'):page.index("<summary>Package details</summary>")])
         self.assertLess(page.index("Listed by 2 different signers"), page.index('id="downloads"'))
 
     def test_only_one_option_from_other_signer_still_not_one_click(self):

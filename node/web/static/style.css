@@ -23,7 +23,10 @@ header { border-bottom: 1px solid var(--line); padding: .9rem 0 .8rem; }
 .searchbar { display: flex; gap: .4rem; flex: 1 1 26rem; min-width: 0; }
 .searchbar input { flex: 1 1 auto; min-width: 0; padding: .4rem .5rem; font: inherit; border: 1px solid #767676; }
 nav { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
-nav a[aria-current="page"] { font-weight: bold; text-decoration: none; color: var(--fg); }
+/* Every nav link has the same box, so marking the current page changes only colours, never the layout. */
+header nav { margin: 0 -.3rem; }
+header nav a { padding: 0 .3rem; }
+nav a[aria-current="page"] { text-decoration: none; color: var(--bg); background: var(--fg); }
 button.copy { font-size: .8rem; padding: .05rem .5rem; margin-left: .4rem; font-weight: normal; vertical-align: baseline; }
 button { font: inherit; padding: .35rem .9rem; border: 1px solid #767676; background: var(--head); color: var(--fg); cursor: pointer; }
 select, input { font: inherit; }
@@ -56,8 +59,17 @@ details summary { cursor: pointer; }
 .note { font-size: .85rem; color: var(--muted); margin: .15rem 0; }
 .description { max-width: 52rem; }
 
-/* compact filter row */
-.filters { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 1rem 0 0; }
+/* compact filter row; on small screens it folds into "Filters" */
+.filterbox { margin: 1rem 0 0; }
+.filterbox > summary { font-size: .9rem; color: var(--muted); }
+/* Wide screens show the filters open. Browsers without ::details-content keep the "Filters" toggle. */
+@supports selector(::details-content) {
+  @media (min-width: 37.5rem) {
+    .filterbox > summary { display: none; }
+    .filterbox::details-content { content-visibility: visible; display: block; }
+  }
+}
+.filters { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0 0; }
 .filters select { max-width: 13rem; padding: .2rem; font-size: .9rem; }
 .filters button { padding: .2rem .8rem; font-size: .9rem; }
 
@@ -68,6 +80,14 @@ thead th { background: var(--head); white-space: nowrap; font-size: .85rem; }
 .num, td.date { white-space: nowrap; }
 .num { text-align: right; }
 .scroll { overflow-x: auto; }
+.files td { white-space: nowrap; }
+.inert { overflow-wrap: anywhere; word-break: break-all; color: var(--muted); }
+.modelnotes { margin-top: 1.2rem; }
+.modelnotes p { margin: .2rem 0; }
+.pkgdetails { margin-top: 1rem; }
+.pkgdetails ul { padding-left: 1.1rem; font-size: .9rem; }
+.pkgdetails li { margin: .5rem 0; overflow-wrap: anywhere; }
+ul.plain { padding-left: 1.1rem; }
 
 /* search results: one line per model */
 .results { table-layout: fixed; }
@@ -78,7 +98,10 @@ thead th { background: var(--head); white-space: nowrap; font-size: .85rem; }
 .results .getvia { width: 12.5rem; }
 .results td { padding: .42rem .5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: baseline; }
 .results tbody tr:hover { background: var(--head); }
-.results .modelname a { font-weight: 600; }
+.results .modelname a { font-weight: 600; text-decoration: none; }
+.results .modelname a:hover { text-decoration: underline; }
+/* Not a download: a muted link to the model page where the user picks a package. */
+a.choose, a.choose:visited { color: var(--muted); text-decoration: underline dotted; text-underline-offset: .15em; }
 .results td.pub, .results td.fmt, .results td.modelsize { color: var(--muted); }
 .mark { font-size: .78rem; color: var(--muted); border: 1px solid var(--line); padding: 0 .3rem; margin-left: .25rem; white-space: nowrap; }
 .getvia a, .getrow a { margin-right: .7rem; white-space: nowrap; }
@@ -164,7 +187,8 @@ footer a { color: inherit; }
 .theme-pirate .brand { letter-spacing: .02em; }
 .theme-pirate .results .modelname a { text-decoration: none; }
 .theme-pirate .results .modelname a:hover { text-decoration: underline; }
-.theme-pirate nav a[aria-current="page"] { background: #fff; color: #000; padding: 0 .3rem; }
+.theme-pirate a.choose { color: #c8c8c8; text-decoration: underline dotted; }
+.theme-pirate nav a[aria-current="page"] { background: #fff; color: #000; }
 .theme-pirate a:focus, .theme-pirate button:focus, .theme-pirate input:focus, .theme-pirate select:focus,
 .theme-pirate summary:focus { outline: 2px solid #fff; outline-offset: 2px; }
 .theme-pirate input, .theme-pirate select { background: #000; color: #fff; border: 1px solid #fff; }

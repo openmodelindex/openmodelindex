@@ -1274,13 +1274,63 @@ def model_group(db, gkey, trusted=frozenset()):
             "listing_count": total_members, "truncated": total_members > len(rows)}
 
 
+def format_name(fmt):
+    """Display name of a declared format: "mixed" means the package holds several formats."""
+    return "several formats" if (fmt or "").lower() == "mixed" else (fmt or "-")
+
+
+def format_list(formats):
+    """Formats for a result row; "mixed" is dropped when a real format is also present."""
+    real = [f for f in formats if f.lower() != "mixed"]
+    return ", ".join(real) or ("several formats" if formats else "-")
+
+
 def package_label(m):
     r = m["row"]
-    bits = [r["format"] or "-"]
+    bits = [format_name(r["format"])]
     if r["quantization"]:
         bits[0] += " " + r["quantization"]
     bits.append(human_size(r["size"]))
     return ", ".join(bits)
+
+
+def main_file(ev):
+    """Name of the largest declared weights file (or largest file), from the signed file list."""
+    best = None
+    for t in ev.get("tags", []):
+        if t[0] == "file" and len(t) >= 3:
+            n = V.canonical_int(t[2]) or 0
+            key = (len(t) > 4 and t[4] == "weights", n)
+            if best is None or key > best[0]:
+                best = (key, t[1].rsplit("/", 1)[-1])
+    return best[1] if best else ""
+
+
+def package_labels(packages):
+    """Short label per package number. Packages sharing a label are told apart by a difference taken from their own
+    signed data (main file name, size, file count or title); if none differs, the labels stay the same."""
+    base = {}
+    for p in packages:
+        r = p["members"][0]["row"]
+        base[p["n"]] = format_name(r["format"]) + ((" " + r["quantization"]) if r["quantization"] else "")
+    out = dict(base)
+    groups = {}
+    for p in packages:
+        groups.setdefault(base[p["n"]], []).append(p)
+    for ps in groups.values():
+        if len(ps) < 2:
+            continue
+        cands = [lambda p: main_file(p["members"][0]["event"]),
+                 lambda p: human_size(p["members"][0]["row"]["size"]),
+                 lambda p: "%d files" % len(p["members"][0]["files"]) if p["members"][0]["files"] else "",
+                 lambda p: display_title(p["members"][0]["row"]["title"])]
+        for f in cands:
+            vals = [f(p) for p in ps]
+            if all(vals) and len(set(vals)) == len(vals):
+                for p, v in zip(ps, vals):
+                    out[p["n"]] = "%s · %s" % (base[p["n"]], v)
+                break
+    return out
 
 
 def model_json(g):
@@ -1514,26 +1564,21 @@ class Pages:
             h(loc), "Download a .torrent file" if kind == "torrent" else "Direct HTTPS download", h(extra_title), h(label))
 
     def get_via(self, g):
-        """Short transport labels for a result row. Direct links only when the choice is unambiguous: one package,
-        one signer, one option for that transport and no security warning. Otherwise the label opens the model page."""
-        out = []
-        multi = len(g["packages"]) > 1
-        one_signer = len(g["signers"]) <= 1
-        for key in TRANSPORT_ORDER:
-            opts = g["get"][key]
-            if not opts:
-                continue
-            label = TRANSPORT_LABELS[key]
-            if multi or not one_signer or len(opts) > 1 or g["warnings"]:
-                # Start at the top, so security notes and signer context cannot be skipped.
-                url = "/model/" + g["id"]
-                if not g["warnings"] and one_signer:
-                    url += "#downloads"
-                title = "%d options: choose on the model page" % len(opts) if len(opts) > 1 else "Choose on the model page"
-                out.append('<a href="%s" title="%s">%s</a>' % (h(url), h(title), h(label)))
-                continue
-            out.append(self.get_link(opts[0][0]))
-        return " ".join(out) or '<span class="muted">none</span>'
+        """Download links for a result row. Direct links only when the choice is unambiguous: one package, one signer,
+        one option per transport and no security warning. Otherwise one muted link to the model page, which never
+        looks like a download."""
+        opts = [(key, g["get"][key]) for key in TRANSPORT_ORDER if g["get"][key]]
+        if not opts:
+            return '<span class="muted">none</span>'
+        n = sum(len(o) for _, o in opts)
+        if len(g["packages"]) > 1 or len(g["signers"]) > 1 or g["warnings"] or any(len(o) > 1 for _, o in opts):
+            url = "/model/" + g["id"]
+            if not g["warnings"] and len(g["signers"]) <= 1:
+                url += "#downloads"
+            kinds = ", ".join(TRANSPORT_LABELS[k] for k, _ in opts)
+            title = "%d options (%s): choose on the model page" % (n, kinds) if n > 1 else "%s: choose on the model page" % kinds
+            return '<a class="choose" href="%s" title="%s">%s</a>' % (h(url), h(title), "%d options" % n if n > 1 else "Choose")
+        return " ".join(self.get_link(o[0][0]) for _, o in opts)
 
     def results_table(self, groups):
         if not groups:
@@ -1552,11 +1597,12 @@ class Pages:
             if len(g["signers"]) > 1:
                 marks.append("%d signers" % len(g["signers"]))
             mark = "".join(' <span class="mark">%s</span>' % h(m) for m in marks)
+            fmt = format_list(g["formats"])
             out.append('<tr><td class="modelname"><a href="/model/%s" title="%s">%s</a>%s</td>'
-                       '<td class="pub">%s</td><td class="fmt">%s</td><td class="num modelsize">%s</td>'
+                       '<td class="pub" title="%s">%s</td><td class="fmt" title="%s">%s</td><td class="num modelsize">%s</td>'
                        '<td class="getvia">%s</td></tr>' % (
-                           h(g["id"]), h(g["name"]), h(g["name"]), mark, h(g["owner"]),
-                           h(", ".join(g["formats"]) or "-"), h(size_range(g["size_min"], g["size_max"])), self.get_via(g)))
+                           h(g["id"]), h(g["name"]), h(g["name"]), mark, h(g["owner"]), h(g["owner"]), h(fmt), h(fmt),
+                           h(size_range(g["size_min"], g["size_max"])), self.get_via(g)))
         out.append("</tbody></table>")
         return "".join(out)
 
@@ -1598,11 +1644,12 @@ class Pages:
                 hidden += '<input type="hidden" name="%s" value="%s">' % (k, h(v))
         if s.show_all:
             hidden += '<input type="hidden" name="show" value="all">'
-        return """<form class="filters" action="/search" method="get">
+        active = any([s.fmt, s.license, s.quant, s.mechs, s.sort])
+        return """<details class="filterbox"{open}><summary>Filters</summary><form class="filters" action="/search" method="get">
 <input type="hidden" name="q" value="{q}">{hidden}
 {fmt} {quant} {lic} <select name="mech" aria-label="Get">{mechs}</select> <select name="sort" aria-label="Sort">{sorts}</select>
 <button type="submit">Apply</button>
-</form>""".format(q=h(s.q), hidden=hidden, fmt=select("format", "Format", s.fmt, "format"),
+</form></details>""".format(open=" open" if active else "", q=h(s.q), hidden=hidden, fmt=select("format", "Format", s.fmt, "format"),
                   lic=select("license", "License", s.license, "license"),
                   quant=select("quantization", "Quantization", s.quant, "quantization"), mechs="".join(mech_opts),
                   sorts=sorts)
@@ -1711,6 +1758,14 @@ class Pages:
                     TRANSPORT_LABELS[kind], ext_link(loc), copy_button(loc)))
         return '<ul class="fulllinks">%s</ul>' % "".join(out) if out else ""
 
+    def inert_links(self, locs):
+        """Locators of a withdrawn or replaced listing: plain text, no link and no copy button."""
+        if not locs:
+            return ""
+        return ('<details><summary>Show the old links (not offered)</summary><ul class="fulllinks">%s</ul></details>' %
+                "".join('<li><span class="what">%s</span><br><span class="mono inert">%s</span></li>' % (
+                    TRANSPORT_LABELS[locator_transport(loc)], h(loc)) for loc in locs))
+
     def buttons(self, locs):
         seen = {}
         out = []
@@ -1726,9 +1781,10 @@ class Pages:
         return " ".join(out) or '<span class="muted">No usable link</span>'
 
     def download_hint(self, locs):
-        p2p = any(locator_transport(loc) in ("magnet", "ipfs") for loc in locs)
+        kinds = set(locator_transport(loc) for loc in locs)
+        p2p = [TRANSPORT_LABELS[k] for k in ("magnet", "ipfs") if k in kinds]
         return '<p class="hint">Files are not checked by this node.%s</p>' % (
-            " Magnet and IPFS downloads share your IP address with other peers." if p2p else "")
+            " %s downloads share your IP address with other peers." % " and ".join(p2p) if p2p else "")
 
     def listing(self, db, eid):
         d = listing_details(db, eid, self.cfg["trusted"])
@@ -1739,7 +1795,7 @@ class Pages:
         out = ['<h1>%s</h1>' % h(display_title(L["title"]))]
         gk = db.execute("SELECT gkey FROM listings WHERE id=?", (eid,)).fetchone()[0]
         gcount = db.execute("SELECT COUNT(*) FROM listings WHERE gkey=?", (gk,)).fetchone()[0]
-        fmt = tv("format") + ((" " + tv("quantization")) if tv("quantization") else "")
+        fmt = format_name(tv("format")) + ((" " + tv("quantization")) if tv("quantization") else "")
         out.append(self.facts_line([h(L["publisher"]), h(human_size(L["size"])), h(tv("license")), h(fmt),
                                     '<a href="/model/%s">%s</a>' % (h(gk), "All %d packages of this model" % gcount if gcount > 1 else "Model page")]))
         # prominent state, before any download
@@ -1777,7 +1833,8 @@ class Pages:
         base_models = [t[1] for t in ev["tags"] if t[0] == "base_model" and len(t) > 1]
         manifest = [t for t in ev["tags"] if t[0] == "manifest" and len(t) >= 3]
         rows = [
-            ("Links", self.full_links(d["locators"]) or "-"),
+            ("Links", (self.inert_links(d["locators"]) if (d["withdrawals"] or d["superseded_by"])
+                       else self.full_links(d["locators"])) or "-"),
             ("Publisher", '<a href="/search?publisher=%s">%s</a> <span class="muted">(as claimed)</span>' % (
                 h(urllib.parse.quote(L["publisher"], safe="")), h(L["publisher"]))),
             ("Source", ext_link(tv("r"))),
@@ -1871,7 +1928,7 @@ class Pages:
         if not src["label"]:
             return '<span class="muted">none (published directly by the signer)</span>'
         link = (' <a href="%s" rel="nofollow noopener noreferrer">record</a>' % h(src["url"])) if src["url"] else ""
-        return '%s%s <span class="muted">(a mirror, not the publisher)</span>' % (h(src["label"]), link)
+        return '%s%s' % (h(src["label"]), link)
 
     def model(self, db, gid):
         g = model_group(db, gid, self.cfg["trusted"])
@@ -1882,7 +1939,7 @@ class Pages:
         multi_signer = len(g["signers"]) > 1
         facts = ['<a href="/search?publisher=%s">%s</a>' % (h(urllib.parse.quote(g["owner"], safe="")), h(g["owner"])) if g["owner"] else "",
                  "%d packages" % n_pk if n_pk > 1 else "", h(size_range(g["size_min"], g["size_max"])),
-                 h(", ".join(g["licenses"])), h(", ".join(g["formats"]))]
+                 h(", ".join(g["licenses"])), h(format_list(g["formats"]))]
         out.append(self.facts_line(facts))
         # context and warnings before any download
         if multi_signer:
@@ -1896,84 +1953,69 @@ class Pages:
         if warned:
             out.append(self.warning_box(warned))
         if g["packages"]:
+            labels = package_labels(g["packages"])
             out.append('<h2 id="downloads">Download</h2>')
             if n_pk > 1:
-                out.append('<p class="muted small">%d distinct packages with different files, so they are not interchangeable: '
-                           'pick one.</p>' % n_pk)
+                out.append('<p class="muted small">Different files. Pick one.</p>')
             out.append('<table class="packages"><thead><tr><th scope="col">Package</th><th scope="col" class="num">Size</th>%s'
                        '<th scope="col">Get</th></tr></thead><tbody>' % ('<th scope="col">Signed by</th>' if multi_signer else ""))
             for p in g["packages"]:
                 m0 = p["members"][0]
                 r = m0["row"]
                 pkeys = sorted(set(m["row"]["pubkey"] for m in p["members"]))
-                label = (r["format"] or "-") + ((" " + r["quantization"]) if r["quantization"] else "")
                 notes = [w for m in p["members"] for w in m["warnings"] if w["author"] == m["row"]["pubkey"]]
-                nfiles = (' <span class="muted small">%d file%s</span>' % (len(m0["files"]), "" if len(m0["files"]) == 1 else "s")
-                          if m0["files"] else "")
-                out.append('<tr id="package-%d"><td>%s<a href="/listing/%s">%s</a>%s</td><td class="num">%s</td>%s<td class="getrow">%s</td></tr>' % (
-                    p["n"], ("<span class=\"muted\">%d.</span> " % p["n"]) if n_pk > 1 else "", h(r["id"]), h(label), nfiles,
-                    h(human_size(r["size"])),
-                    ('<td>%s</td>' % ", ".join('<a class="mono" href="/search?author=%s">%s</a>' % (h(k), h(short(k))) for k in pkeys)) if multi_signer else "",
-                    self.buttons([loc for loc, _ in p["locators"]])))
+                out.append('<tr id="package-%d"><td class="pkg">%s<a href="/listing/%s">%s</a></td><td class="num">%s</td>%s'
+                           '<td class="getrow">%s</td></tr>' % (
+                               p["n"], ("<span class=\"muted\">%d.</span> " % p["n"]) if n_pk > 1 else "", h(r["id"]),
+                               h(labels[p["n"]]), h(human_size(r["size"])),
+                               ('<td>%s</td>' % ", ".join('<a class="mono" href="/search?author=%s">%s</a>' % (h(k), h(short(k)))
+                                                          for k in pkeys)) if multi_signer else "",
+                               self.buttons([loc for loc, _ in p["locators"]])))
                 if notes:
                     out.append('<tr class="noterow"><td colspan="%d">%s</td></tr>' % (4 if multi_signer else 3, self.note_lines(notes)))
             out.append("</tbody></table>")
             out.append(self.download_hint([loc for p in g["packages"] for loc, _ in p["locators"]]))
-        # details
-        out.append("<h2>Details</h2>")
+        # short facts about the model, then the per-package records collapsed
         about = []
         if g["canonical"]:
-            about.append('Upstream repository: <span class="mono">%s</span> (Hugging Face).' % h(g["canonical"]))
+            about.append('Upstream: <span class="mono">%s</span> on Hugging Face.' % h(g["canonical"]))
         claimed = [p for p in g["publishers_claimed"] if p != g["owner"]]
         if claimed:
-            about.append("Publisher names claimed in the listings: %s." % h(", ".join(claimed)))
+            about.append("Also listed as: %s." % h(", ".join(claimed)))
         variants = [l for l in g["lineage"] if l["joined"]]
         if variants:
-            about.append('Includes quantized or converted packages of this model (base model: %s). They are variants, '
-                         'not alternative downloads of the same files.' % h(", ".join(sorted(set(l["base"] for l in variants)))))
+            about.append('Includes converted or quantized versions (base model %s).' % h(", ".join(sorted(set(l["base"] for l in variants)))))
         derived = [l for l in g["lineage"] if not l["joined"]]
         if derived:
             about.append('Derived from (claimed by the listing, not grouped): %s.' % ", ".join(
                 ('<a href="/model/%s">%s</a>' % (h(l["base_group"]), h(l["base"]))) if l.get("base_group") else h(l["base"])
                 for l in derived))
-        about.append("This page groups %d signed listing%s naming the same model. The grouping is made by this node; "
-                     "it is not a signed statement." % (g["listing_count"], "" if g["listing_count"] == 1 else "s"))
-        out.append("".join('<p class="muted small">%s</p>' % a for a in about))
-        for p in g["packages"]:
-            m0 = p["members"][0]
-            r = m0["row"]
-            ev = m0["event"]
-            tv = lambda n: V.tag_value(ev, n) or ""  # noqa: E731
-            head = "Package %d: %s" % (p["n"], package_label(m0)) if n_pk > 1 else "Package: %s" % package_label(m0)
-            rows = []
-            if len(p["members"]) > 1:
-                rows.append(("Same files", '%d listings, interchangeable on the basis of %s (claims by their signers, not verified '
-                             'bytes).' % (len(p["members"]), h(p["basis"]))))
-            rows += [("Links", self.full_links([loc for loc, _ in p["locators"]]) or "-"),
-                     ("Revision", '<span class="mono">%s</span>' % h(short(r["revision"]) if V.HEX40.match(r["revision"] or "") else r["revision"])),
-                     ("License", '%s <span class="muted">(as claimed)</span>, evidence %s' % (h(r["license"]), ext_link(tv("license_url")))),
-                     ("Files", ("%d files, complete list declared" % len(m0["files"])) if m0["files"] is not None
-                      else "partial or unconfirmed file list")]
-            for m in p["members"]:
-                rows.append(("Listing", '<a href="/listing/%s">%s</a>, %s<br><span class="muted">signed by</span> '
-                             '<a class="mono" href="/search?author=%s">%s</a><br><span class="muted">Publisher:</span> %s '
-                             '<span class="muted">· Mirror:</span> %s' % (
-                                 h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(when(m["row"]["created_at"], True)),
-                                 h(m["row"]["pubkey"]), h(short(m["row"]["pubkey"])), h(m["row"]["publisher"]),
-                                 self.source_html(m["source"]))))
-                for e in m["equivalence"]:
-                    if e["trusted"] and e["result"] == "confirmed":
-                        continue
-                    rows.append(("Equivalence claim", '<a class="mono" href="/search?author=%s">%s</a> claims %s (%s; not used '
-                                 'to group downloads)' % (h(e["author"]), h(short(e["author"])), h(e["result"]),
-                                                          "trusted verifier" if e["trusted"] else "not a trusted verifier")))
-            out.append('<section class="package"><h3>%s</h3><table class="facts"><tbody>%s</tbody></table></section>' % (
-                h(head + (", signed by " + ", ".join(short(k) for k in sorted(set(m["row"]["pubkey"] for m in p["members"])))
-                          if multi_signer else "")),
-                "".join('<tr><th scope="row">%s</th><td>%s</td></tr>' % (k, v) for k, v in rows)))
+        if about:
+            out.append('<div class="modelnotes">%s</div>' % "".join('<p class="muted small">%s</p>' % a for a in about))
+        if g["packages"]:
+            items = []
+            for p in g["packages"]:
+                bits = []
+                if len(p["members"]) > 1:
+                    bits.append('%d listings, interchangeable on the basis of %s (claims by their signers, not verified bytes).' % (
+                        len(p["members"]), h(p["basis"])))
+                for m in p["members"]:
+                    bits.append('<a href="/listing/%s">%s</a>, signed by <a class="mono" href="/search?author=%s">%s</a>, %s. '
+                                'Mirror: %s' % (h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(m["row"]["pubkey"]),
+                                                h(short(m["row"]["pubkey"])), h(when(m["row"]["created_at"], True)),
+                                                self.source_html(m["source"])))
+                    for e in m["equivalence"]:
+                        if e["trusted"] and e["result"] == "confirmed":
+                            continue
+                        bits.append('Equivalence claim by <a class="mono" href="/search?author=%s">%s</a>: %s (%s; not used '
+                                    'to group downloads).' % (h(e["author"]), h(short(e["author"])), h(e["result"]),
+                                                              "trusted verifier" if e["trusted"] else "not a trusted verifier"))
+                items.append('<li><strong>%s</strong><br>%s</li>' % (
+                    h(("%d. " % p["n"] if n_pk > 1 else "") + labels[p["n"]]), "<br>".join(bits)))
+            out.append('<details class="pkgdetails"><summary>Package details</summary><ul>%s</ul></details>' % "".join(items))
         if g["hidden"]:
-            out.append('<h2 id="hidden">Withdrawn or replaced listings</h2><p class="muted small">Not offered for download. '
-                       'Their signed records stay readable.</p><ul>%s</ul>' % "".join(
+            out.append('<h2 id="hidden">Withdrawn or replaced</h2><p class="muted small">Not offered for download.</p>'
+                       '<ul class="plain">%s</ul>' % "".join(
                            '<li><a href="/listing/%s">%s</a> <span class="mark">%s</span> <span class="muted">%s, signed by %s</span></li>' % (
                                h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(", ".join(self.state_words(m["row"]))),
                                h(package_label(m)), h(short(m["row"]["pubkey"]))) for m in g["hidden"]))
@@ -2198,12 +2240,14 @@ files.</p>
 <tr><th scope="row">Models</th><td>{models}</td></tr>
 <tr><th scope="row">Listings</th><td>{listings} ({withdrawn} withdrawn, {superseded} replaced)</td></tr>
 <tr><th scope="row">Labels</th><td>{labels}</td></tr>
-<tr><th scope="row">Records not shown</th><td>{bad} (do not fit the OMI 0.2 profile, or removed by the operator)</td></tr>
 <tr><th scope="row">Peers</th><td>{peers}{peer_list}</td></tr>
-{nip_rows}
 <tr><th scope="row">Index refreshed</th><td>{refreshed}</td></tr>
 <tr><th scope="row">Software</th><td>{software}</td></tr>
-</tbody></table>""".format(why=('<p><a href="%s" rel="noopener noreferrer">Why open weights matter</a></p>'
+</tbody></table>
+<details><summary>Relay details</summary><table class="facts"><tbody>
+{nip_rows}
+<tr><th scope="row">Records not shown</th><td>{bad} (do not fit the OMI 0.2 profile, or removed by the operator)</td></tr>
+</tbody></table></details>""".format(why=('<p><a href="%s" rel="noopener noreferrer">Why open weights matter</a></p>'
                      % h(self.cfg["why_url"])) if self.cfg["why_url"] else "", omi=self.omi_link(), name=h(d["name"]), relay=relay,
            nip_rows=nip_rows, models=st["models"], listings=st["listings"], withdrawn=st["withdrawn"],
            superseded=st["superseded"], labels=st["labels"], bad=st["not_indexed"], peers=d["peers"], peer_list=peer_list,
