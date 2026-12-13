@@ -37,6 +37,13 @@ A listing is shown publicly when all of these hold:
 "Open weights" alone is not permission. The license string in a record is a claim, not
 proof; the node does not infer permission from it.
 
+**Automatic catalog import (decided 2026-12-13).** For records the node's own scheduled import
+publishes, admission depends on whether the metadata is verifiable, accurate and safe, not on
+the weights' license: a listing indexes public facts and does not redistribute the files, and a
+restrictive or unknown license is shown as declared. The rules and their reasons are in
+[catalog/ADMISSION.md](../catalog/ADMISSION.md). The criteria above remain the proposal for
+records from other authors.
+
 **Decision needed:** (a) a list of licenses accepted without review, (b) how to treat
 licenses with use restrictions but free redistribution (for example some RAIL and Llama-style
 community licenses with attribution or size thresholds), (c) whether to require a

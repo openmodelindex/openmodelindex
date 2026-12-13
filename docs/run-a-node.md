@@ -139,10 +139,10 @@ Put any of these in `.env`. None is required.
 | `OMI_HTTP_PORT`, `OMI_HTTPS_PORT` | `80`, `443` | Host ports, if those are taken. |
 | `OMI_BACKUP_HOURS` | `24` | Hours between snapshots; `0` turns them off. |
 | `OMI_BACKUP_KEEP` | `14` | Snapshots kept. |
-| `OMI_INGEST` | `off` | Automatic catalog import: `off`, `review` (queue new packages for you to approve; never publishes) or `publish`. See [Automatic catalog import](operator-guide.md#automatic-catalog-import-optional). |
-| `OMI_INGEST_SOURCES` | `6529 openface pirateface` | Catalogs to check. |
+| `OMI_INGEST` | `off` | Automatic catalog import: `off`, `publish` (list every package that meets the objective rules; recommended once you turn import on) or `review` (a dry run that publishes nothing). See [Automatic catalog import](operator-guide.md#automatic-catalog-import-optional). |
+| `OMI_INGEST_SOURCES` | `6529 openface` | Catalogs to check. `pirateface` can be added, but its records are not published (its robots.txt disallows the API with the file lists, and its metadata terms are unresolved). |
 | `OMI_PIRATEFACE_REPOS`, `OMI_PIRATEFACE_QUERIES` | empty | Hugging Face repo ids and search words to look up on Pirate Face, which has no supported way to list its whole catalog. |
-| `OMI_INGEST_AUTO_PUBLISH` | empty | Sources allowed to publish without your approval in `publish` mode. Only `6529` can; `openface` and `pirateface` always stay review-only. |
+| `OMI_INGEST_AUTO_PUBLISH` | empty | Empty means every enabled source whose terms are resolved (`6529`, `openface`) publishes in `publish` mode. A list limits it; `none` publishes only items you approve. `pirateface` never publishes on its own. |
 | `OMI_INGEST_HOURS` | `1` | Hours between import runs; `0` turns them off. |
 | `OMI_WEB_DONATE_ENABLED` | `false` | Show your donation addresses (see [Donations](#donations)). |
 | `OMI_IMAGE` | `ghcr.io/openmodelindex/omi-node:0.2` | Node image. |

@@ -420,60 +420,106 @@ standard input, never on a command line.
 
 ### Automatic catalog import (optional)
 
-A node can check two public catalogs on a schedule and find new open-weight packages for
-you: the 6529 AI registry (`6529`) and the OpenFace catalog (`openface`). It is **off by
-default**. It never downloads model files, never seeds torrents and never runs anything it
-finds; it reads only the catalogs' metadata and the matching Hugging Face pages.
+A node can check public catalogs on a schedule and list new open-weight packages without
+anyone curating them: the 6529 AI registry (`6529`) and the OpenFace catalog (`openface`).
+Pirate Face (`pirateface`) is supported but off by default (see below). Import is **off by
+default**. It never downloads model weights, never seeds torrents and never runs anything it
+finds; it reads only the catalogs' metadata and the matching Hugging Face pages. A listing
+indexes public facts (name, publisher, the license as the upstream declares it, sizes,
+hashes, locators). It does not host or redistribute the weights.
+
+Every record from every source goes through the same objective rules
+([../catalog/ADMISSION.md](../catalog/ADMISSION.md) lists each rule and why):
+
+- **admitted**: the metadata is valid, safe to show and confirmed against the upstream
+  publisher. A restrictive, conditional or unrecognized license is shown as declared (or as
+  `NOASSERTION` when the upstream declares none); it is not a reason to hold a record.
+- **deferred**: evidence is missing, for example a file not yet compared by SHA-256, an
+  upstream answer that cannot be read now, or the request budget ran out. The reason and the
+  next retry time are stored and later runs retry by themselves (50 minutes, then doubling up
+  to 7 days; budget deferrals are retried on the next run). Nothing for you to do.
+- **rejected**: invalid or unsafe data, a license the source and the upstream state
+  differently, an upstream that gates access, two records that contradict each other,
+  duplicates, or anything a source's robots.txt or terms forbid. Rejected records are not
+  stored; every run checks them again, so one that becomes valid is admitted then.
+- **review**: only a genuine permission question for a human: records of a source whose
+  terms for collecting its metadata are unresolved (Pirate Face, if you turn it on). The
+  queue is meant to stay empty.
 
 There are two modes:
 
-- **review**: find and check new packages and put them in a local review queue with the
-  reasons. Nothing is signed or published. Start here.
-- **publish**: as review, and also publish packages that pass every automatic check, but
-  only for the sources you list in `OMI_INGEST_AUTO_PUBLISH`. Anything uncertain (an unclear
-  or conditional license, a conversion, missing file hashes, a shared IPFS folder, a change
-  to an existing listing) still goes to the review queue.
-
-One run by hand, in review mode:
+- **publish**: publish every admitted record. This is the recommended setting once import
+  is on.
+- **review**: a dry run. The same rules run and the results are listed, but nothing is
+  signed or published.
 
 ```sh
-OMI_INGEST=review omi ingest run
-omi ingest status            # last runs, counts, queue size by reason
-omi ingest review            # queued items with their reasons
-omi ingest approve KEY --publish-now   # check this item again and publish it now
-omi ingest reject KEY --note "why"     # never queue this item again
+OMI_INGEST=publish omi ingest run
+omi ingest status            # last runs, counts, queue and deferred records by reason
+omi ingest deferred          # records waiting for evidence, with their next retry time
+omi ingest review            # the queue (items that need a human are class "review")
+omi ingest reconcile         # dry run: what the rules make of the queue and your listings
+omi ingest reconcile --apply # the same, for real (publishes admitted records in publish mode)
 ```
 
-Without `--publish-now`, an approved item is published by the next run in publish mode.
+`omi ingest approve KEY [--publish-now]` and `omi ingest reject KEY --note "why"` remain for
+the exceptional review item. An approval only answers a review question: it never overrides
+a rejection or a deferral.
 
-`status` and `review` take `--json`. The queue, the run summaries and the fetch cache live in
-`ingest/` inside the node directory. They are not shown on the search page.
+#### After upgrading from 0.2.5 or earlier
 
-With Docker Compose, set `OMI_INGEST=review` in `.env` and the container runs an import
-every `OMI_INGEST_HOURS` (default 1, with a little random spread), first about 15 minutes
-after it starts. Run the same commands with `docker compose exec omi omi ingest status`.
-Without Docker, run `omi ingest run` from cron or a systemd timer; it reads the same
-settings from the environment, and a second run started while one is still going exits
-with status 3 and does nothing.
+Earlier versions queued most records for approval. Run `omi ingest reconcile` once: it
+re-checks every queued, held or deferred record and every listing this node published, under
+the current rules, and prints how many would be admitted, deferred, rejected or left for a
+human, with reasons. It writes and publishes nothing. `omi ingest reconcile --apply` then does
+it for real; it is the same as a normal run, so nothing is approved in bulk.
 
-Each run makes at most 600 requests per source (`OMI_INGEST_MAX_REQUESTS`), at least one
-second apart per site. A first run over a large catalog therefore stops early and defers the
-rest; later runs continue from the local cache, so after a few hours every package has been checked.
+For your own published listings, reconcile reports those that are objectively invalid (they
+fail validation, carry an unsafe URL, or duplicate another of your listings) and those that
+contradict another of your listings about the same locator. It does not withdraw anything
+unless you ask: `omi ingest reconcile --apply --withdraw-invalid` (publish mode) publishes a
+withdrawal for the invalid ones only. A withdrawal cannot be undone; a withdrawn package is
+never published again by this node. Listings whose source record changed are superseded
+automatically by the next publish run.
 
-To let 6529 packages publish automatically once you have looked at a few review runs:
+#### Settings
 
-```sh
-OMI_INGEST=publish
-OMI_INGEST_AUTO_PUBLISH=6529
-```
+| Setting | Default | Meaning |
+|---|---|---|
+| `OMI_INGEST` | `off` | `off`, `review` (dry run) or `publish` |
+| `OMI_INGEST_SOURCES` | `6529 openface` | sources to check |
+| `OMI_INGEST_AUTO_PUBLISH` | empty | empty or `all`: every enabled source whose collection terms are resolved; a list limits it; `none` publishes approved items only |
+| `OMI_INGEST_MAX_REQUESTS` | `600` | requests per source and run |
+| `OMI_INGEST_HOURS` | `1` | hours between runs in the container |
 
-OpenFace always stays review-only, whatever `OMI_INGEST_AUTO_PUBLISH` says: its catalog has
-no explicit reuse license (see [../catalog/LICENSING.md](../catalog/LICENSING.md)), so its
-items are published only when you approve them one by one. Pirate Face is review-only for the
-same reason. It also has no supported way to list its whole catalog, so it is checked only for
-the repositories and search words in `OMI_PIRATEFACE_REPOS` and `OMI_PIRATEFACE_QUERIES` (by
-default, the models named in the original list of magnets). A Pirate Face item it cannot
-confirm, for example one that needs an account, is listed for you but cannot be approved.
+Each run makes at most 600 requests per source, at least one second apart per site, and obeys
+robots.txt. A first run over a large catalog stops early and defers the rest; later runs
+continue from the local cache, so after some hours every package has been checked. Small
+upstream files (configs, tokenizers, model cards; at most 10 MiB, never LFS files and never
+files named as weights) are fetched once so their SHA-256 can be compared; this is what lets
+OpenFace records be verified.
+
+With Docker Compose, set the values in `.env`; the container runs an import every
+`OMI_INGEST_HOURS` (with a little random spread), first about 15 minutes after it starts.
+Run the commands with `docker compose exec omi omi ingest status`. Without Docker, run
+`omi ingest run` from cron or a systemd timer; a second run started while one is still
+going exits with status 3 and does nothing.
+
+#### Sources
+
+- `6529`: the registry files in the 6529-ai repository are Apache-2.0
+  ([../catalog/LICENSING.md](../catalog/LICENSING.md)).
+- `openface`: OpenFace publishes a full catalog snapshot and invites anyone to mirror it.
+  OMI takes only its identifiers (infohashes, file paths) and confirms every other fact with
+  Hugging Face; OpenFace's own text is never copied.
+- `pirateface`: off by default and never published automatically. Its terms state no reuse
+  terms for its metadata, and its robots.txt disallows `/api`, the only place its torrents'
+  file lists are published. OMI always obeys robots.txt, so with Pirate Face turned on its
+  records are rejected with the reason `robots-disallowed` and checked again every run. If
+  Pirate Face ever allows `/api`, records that meet every other rule still go to the review
+  queue until its terms are clarified. It has no supported way to list its whole catalog, so
+  it is checked only for the repositories and search words in `OMI_PIRATEFACE_REPOS` and
+  `OMI_PIRATEFACE_QUERIES` (by default, the models named in the original list of magnets).
 
 Published records are signed with this node's own key (`keys/author.key`), exactly like
 `omi publish`. If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),

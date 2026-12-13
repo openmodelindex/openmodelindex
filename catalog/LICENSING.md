@@ -1,4 +1,4 @@
-# Catalog data licensing (findings 2026-12-11, rechecked 2026-12-12)
+# Catalog data licensing (findings 2026-12-11, rechecked 2026-12-12 and 2026-12-13)
 
 Status: findings behind catalog/initial and catalog/review (see catalog/README.md), the importer in
 node/importers and the optional scheduled ingestion (`omi ingest`).
@@ -45,6 +45,13 @@ node/importers and the optional scheduled ingestion (`omi ingest`).
 - The catalog URL sends a weak ETag and `Cache-Control: public, max-age=60`, so the scheduled check uses a conditional GET and an unchanged catalog costs one small request.
 - Conclusion unchanged: OpenFace stays review-only. Scheduled ingestion refuses to auto-publish OpenFace records whatever the settings say. Nobody at OpenFace was contacted for this recheck.
 
+### Resolved on 2026-12-13 (superseding the review-only conclusion above)
+- Terms page unchanged (same SHA-256 93d14163...). robots.txt (https://openface.co/robots.txt) still `Allow: /` for every user agent.
+- The home page (https://openface.co/) says the archive is "MIT-licensed, non-commercial, zero central storage, anyone can mirror it" and offers "Run an Independent Mirror: Sync the complete catalog JSONL and .torrent index on any small VPS", with the `openface-api --upstream-mirror https://openface.co` command. Reading catalog.jsonl is the use OpenFace documents and invites.
+- What OMI takes from OpenFace is facts, not its compilation or text: the repository id and revision that name a package, and the BitTorrent infohashes, which are identifiers anyone can recompute under OpenFace's published packing spec. License, file list, sizes and hashes are confirmed with the Hugging Face API at the pinned revision; a record that cannot be confirmed is deferred, not published. OpenFace's summaries and descriptions are still never copied. Facts are not protected by copyright, and OMI reproduces neither the selection nor the arrangement of the catalog as such.
+- Decision: OpenFace records go through the same admission rules as every other source (catalog/ADMISSION.md) and publish automatically in publish mode. Its entry in `NO_AUTO_PUBLISH` is retired. Requests stay within the request budget and at least one second apart, honouring "not to abuse or flood API endpoints".
+- Not needed for this, but still welcome: an explicit data license (for example CC0 or ODC-By) on catalog.jsonl.
+
 ## Pirate Face (checked 2026-12-12)
 - Site: https://pirateface.co/ . A distribution source (an index of torrents of Hugging Face repositories, with Hugging Face as web seed), not a publisher. Separate from OpenFace.
 - Terms of Use (https://pirateface.co/terms, last updated 2026-09-18): "an index of publicly available, open-weight AI models" that "provides source metadata, checksums, and torrent or magnet links". No license or permission for reuse of the metadata or its compilation is stated, and none is refused. Users must check each model license; "License information displayed by the Service does not replace the original license terms".
@@ -54,6 +61,8 @@ node/importers and the optional scheduled ingestion (`omi ingest`).
 - Fields of `/api/torrents?repo=<repo>[&quant=<id>]` (repo id is case-sensitive): repoId, revision (40-hex), source ("community"), status ("approved"), files (path and SHA-256 only, no sizes; non-LFS files are SHA-256 too, so they compare with Hugging Face only after fetching them), hf, quant and quants (each quant: id, revision, files; no infohash, which needs one more request with `&quant=`), infohash (v1), magnet (btih v1 and btmh v2, Pirate Face trackers and a Pirate Face web seed URL that names the revision), torrent. No license field; licenses come from Hugging Face. `/api/licenses` lists 78 licenses with `acceptFirst` (25 are accept-first: Llama, Gemma, Qwen research/community, GLM-5.3, Kimi, OpenRAIL family and others).
 - Gating signal: for an accept-first license the answer has `"magnet": null`, no infohash, a `terms` object (id, name, version, termsUrl) and an error telling the client to add `accept_terms=<license>` with an account key. Example checked: moonshotai/Kimi-K3.1-Pro. The importer never accepts terms, never signs in and never uses infohashes reposted elsewhere for such packages; they are held for review.
 - Decision: Pirate Face is review-only. `source_pirateface.AUTO_PUBLISH_PERMITTED = False`, every record carries a review reason, and `omi ingest` refuses auto-publication for it. While robots.txt disallows /api the importer does not call /api; it checks leads against the public search page and holds them for review, because without the torrent's file list the package cannot be identified. Locators taken: btih and btmh only (no trackers, no web seed). Upstream facts: Hugging Face API at the pinned revision. Nobody at Pirate Face was contacted.
+- Recheck on 2026-12-13: robots.txt unchanged. The sitemap index (https://pirateface.co/sitemap-index.xml, 38 sitemaps; robots.txt allows them) lists model pages, about 10,000 per sitemap, so the catalog can now be enumerated without /api. It does not give a compliant path to the data OMI needs: each model page is a script shell that loads its torrents, file lists and infohashes from /api, which stays disallowed. Enumerating names alone would only add records that are then rejected (`robots-disallowed`), so the importer does not use the sitemap. The terms still state no reuse terms for the metadata.
+- Decision on 2026-12-13: Pirate Face is off by default (`OMI_INGEST_SOURCES` defaults to `6529 openface`) and stays in `NO_AUTO_PUBLISH`. If an operator turns it on, the importer still never calls /api; leads it cannot confirm are rejected with the reason `robots-disallowed` (not queued for a human) and checked again on every run, so they are admitted by the same rules as soon as Pirate Face allows /api and clarifies its terms. Until the terms are clarified, records that meet every other rule wait in the review queue.
 - To widen coverage: ask Pirate Face (@ThePirateFace on X, the contact its terms name) for permission for automated reads of /api/torrents (or a robots.txt Allow for it), a bulk catalog feed, and a reuse license for the metadata (for example CC0 or ODC-By).
 
 ### Audit of the 11 magnets from the X post (issue #3), 2026-12-12
@@ -79,8 +88,8 @@ The derivative packages declare Apache-2.0 on Hugging Face while their MiniMax b
 - Facts used: file paths, sizes, LFS SHA-256, git blob SHA-1 and declared license at a pinned revision, from the public API without a token. These are factual identifiers; model cards themselves are not copied.
 
 ## Recommendation
-Ask Pirate Face for permission for automated /api reads and a metadata reuse license (see above).
-Ask OpenFace for an explicit license (for example CC0 or ODC-By) on catalog.jsonl before importing its compilation at scale or allowing automatic publication of OpenFace records.
+Ask Pirate Face for permission for automated /api reads and a metadata reuse license (see above). This is the only open source-level permission question; see catalog/ADMISSION.md.
+OpenFace: resolved on 2026-12-13 (see above). An explicit license on catalog.jsonl would still be welcome.
 
 ## Other sources checked
 - Ollama registry manifests (registry.ollama.ai): layer digests are SHA-256 of the files; reuse terms for bulk metadata not checked.
