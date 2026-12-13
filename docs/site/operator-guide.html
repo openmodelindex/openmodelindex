@@ -14,7 +14,7 @@
 <main>
 <h1 id="omi-node-operator-guide">OMI node operator guide</h1>
 <p>This is the complete guide to installing and running an Open Model Index node without Docker (profile draft 0.2). With Docker, follow <a href="run-a-node.html">run-a-node.md</a> instead. To try it quickly, start with <a href="quickstart.html">../QUICKSTART.md</a>. If you do not yet know what OMI is, read <a href="what-is-omi.html">what-is-omi.md</a> first.</p>
-<p>Every command shown here was run against the reference node (<code>omi 0.2.3</code>) on macOS (arm64) while writing this guide. Output is abbreviated where marked.</p>
+<p>Every command shown here was run against the reference node (<code>omi 0.2.4</code>) on macOS (arm64) while writing this guide. Output is abbreviated where marked.</p>
 <p>Contents:</p>
 <ol><li><a href="#1-what-you-are-installing">What you are installing</a></li><li><a href="#2-requirements">Requirements</a></li><li><a href="#3-install">Install</a></li><li><a href="#4-create-and-start-a-node">Create and start a node</a></li><li><a href="#5-the-node-directory">The node directory</a></li><li><a href="#6-configuration-reference">Configuration reference</a></li><li><a href="#7-peers-and-synchronization">Peers and synchronization</a></li><li><a href="#8-running-continuously">Running continuously</a></li><li><a href="#9-accepting-connections-from-other-hosts">Accepting connections from other hosts</a></li><li><a href="#10-publishing-records">Publishing records</a></li><li><a href="#11-searching-and-inspecting">Searching and inspecting</a></li><li><a href="#12-local-policy-and-removing-records">Local policy and removing records</a></li><li><a href="#13-backups-snapshots-and-recovery">Backups, snapshots and recovery</a></li><li><a href="#14-upgrading-and-uninstalling">Upgrading and uninstalling</a></li><li><a href="#15-command-reference">Command reference</a></li><li><a href="#16-testing-your-installation">Testing your installation</a></li><li><a href="#17-known-limits-of-the-pilot">Known limits of the pilot</a></li></ol>
 <hr>
@@ -45,8 +45,8 @@ sudo sh node/scripts/deps-debian.sh --install</code></pre>
 cd openmodelindex
 sh node/install.sh --link-dir ~/.local/bin</code></pre>
 <p>From a tarball:</p>
-<pre><code>tar xzf omi-node-0.2.3.tar.gz
-cd omi-node-0.2.3
+<pre><code>tar xzf omi-node-0.2.4.tar.gz
+cd omi-node-0.2.4
 ./install.sh --link-dir ~/.local/bin</code></pre>
 <p>What the installer does:</p>
 <ul><li>installs everything into one directory, <code>~/.local/omi</code> by default (<code>--prefix DIR</code> to change it). It refuses <code>/</code>, <code>/usr</code>, <code>/usr/local</code>, <code>/etc</code>, <code>/bin</code>, <code>/sbin</code> and your home directory itself;</li><li>clones strfry into <code>&lt;prefix&gt;/src/strfry</code>, checks out the pinned commit and builds it (log in <code>&lt;prefix&gt;/src/strfry-build.log</code>), then refuses the binary unless its version string matches the pinned commit. It needs <code>git</code>, <code>make</code> and <code>perl</code>;</li><li>downloads the pinned nak release from GitHub and refuses it unless its SHA-256 matches <code>node/VERSIONS</code>;</li><li>copies the <code>omi</code> command, the validator and the policy plugin, plus <code>README.md</code>, <code>VERSIONS</code>, <code>systemd/</code>, <code>fixtures/</code> and license notices into <code>&lt;prefix&gt;/share/omi</code>;</li><li>with <code>--link-dir DIR</code>, puts an <code>omi</code> symlink in <code>DIR</code>. Make sure <code>DIR</code> is on your <code>PATH</code>;</li><li>never uses <code>sudo</code>.</li></ul>
@@ -61,7 +61,7 @@ cd omi-node-0.2.3
 </table>
 <p>Measured on an Apple M-series laptop (build dependencies already installed): about 2 seconds with both <code>--strfry-binary</code> and <code>--nak-binary</code>, and 50 seconds for a full install that clones and builds strfry and downloads nak. Expect several minutes on a small server or a Raspberry Pi, plus the time to install the build dependencies.</p>
 <p>Check the result:</p>
-<pre><code>omi --version          # prints: omi 0.2.3</code></pre>
+<pre><code>omi --version          # prints: omi 0.2.4</code></pre>
 <p><code>omi doctor</code> checks the installation and a node together, so run it after <code>omi init</code> (next section). Run before a node exists, it reports <code>no node at ~/.omi; run omi init (or pass --home)</code>.</p>
 <h2 id="4-create-and-start-a-node">4. Create and start a node</h2>
 <pre><code>omi init --name my-node

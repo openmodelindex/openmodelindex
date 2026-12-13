@@ -3,7 +3,7 @@
 # Idempotent: run it again with the same arguments to repair or complete a setup; it never
 # overwrites node data, keys or an existing omi.conf.
 #
-#   sudo sh deploy/bootstrap.sh --domain omi1.example.org --ref v0.2.3 \
+#   sudo sh deploy/bootstrap.sh --domain omi1.example.org --ref v0.2.4 \
 #        [--name omi1] [--peer wss://omi2.example.org] [--peer wss://omi3.example.org]
 #
 # Required:

@@ -22,6 +22,6 @@ hosting provider, with your AI agent, or by hand.
 
 ## Status
 
-The protocol and record format are draft 0.2. Release v0.2.3 of the node software is public. The
+The protocol and record format are draft 0.2. Release v0.2.4 of the node software is public. The
 listing kind 7864 is provisional and not yet registered, and the [listing policy](listing-policy.md)
 is a proposal. See the [roadmap](../ROADMAP.md).
