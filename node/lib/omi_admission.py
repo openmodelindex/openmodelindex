@@ -34,7 +34,7 @@ STRENGTH = {ADMIT: 0, REVIEW: 1, DEFER: 2, REJECT: 3}
 # the request budget or a network failure are retried on the next run without backoff.
 BACKOFF_BASE = 3000
 BACKOFF_CAP = 7 * 86400
-NO_BACKOFF = {"budget"}
+NO_BACKOFF = {"budget", "source-permission"}
 MAX_DEFERRED = 50000
 
 RULES = {
@@ -62,6 +62,10 @@ RULES = {
     "duplicate-in-run": ("a", REJECT, "another record in this run has the same package identity"),
     "duplicate-key": ("a", REJECT, "the source lists the same import key twice"),
     "superseded-identity": ("a", REJECT, "this exact package was already replaced by a newer listing on this node"),
+    "relayed-restricted": ("a", REJECT, "the record relays another source whose terms OMI has not resolved; a relay "
+                                        "is never used to work around a source's restrictions"),
+    "source-withdrawn": ("a", REJECT, "the source's own author withdrew the statement (NIP-09 deletion); a listing "
+                                      "this node derived earlier stays as history and is checked like any other"),
     # (b) incomplete but fixable: deferred with a stored reason, retried automatically
     "origin-unverified": ("b", DEFER, "the comparison with the upstream publisher has not confirmed every file yet"),
     "hash-incomplete": ("b", DEFER, "some files are not compared by SHA-256 yet"),
@@ -73,6 +77,9 @@ RULES = {
     "source-pending": ("b", DEFER, "the source has not approved this entry yet"),
     "held-other": ("b", DEFER, "the source could not confirm this lead now"),
     "budget": ("b", DEFER, "the request budget or a network failure stopped the check; tried again next run"),
+    "source-permission": ("b", DEFER, "the source has not granted permission to reuse its catalog; held "
+                                      "automatically for the whole source and checked again every run, until the "
+                                      "operator records the grant (catalog/ADMISSION.md)"),
     # (c) cautions without an objective basis: recorded as notes, never block admission
     "license-restrictive": ("c", ADMIT, "the license is shown as declared; its terms are not a reason to hold"),
     "license-terms": ("c", ADMIT, "the archive's license conditions are shown through the declared license"),
@@ -177,6 +184,8 @@ def code_for_review(text, rec=None, C=None):
 
 # Rejections and holds from the importers (the "reject" items of gather()).
 REJECT_TEXT = [
+    (r"relays .+, whose terms", "relayed-restricted"),
+    (r"\(NIP-09 deletion", "source-withdrawn"),
     (r"robots\.txt\b.*disallow|disallows it", "robots-disallowed"),
     (r"accept-first license|accepts the terms|accept_terms", "access-restricted"),
     (r"listing status is", "source-pending"),

@@ -23,10 +23,11 @@ import source_6529 as K  # noqa: E402
 import source_hf as HF  # noqa: E402
 import source_openface as OF  # noqa: E402
 import source_pirateface as PF  # noqa: E402
+import source_nostrface as NF  # noqa: E402
 from importer_common import ImportError_, V  # noqa: E402
 
 DEFAULT_CACHE = os.environ.get("OMI_IMPORT_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "omi-import")
-SOURCES = ("openface", "6529", "pirateface")
+SOURCES = ("openface", "6529", "pirateface", "nostrface")
 
 
 def die(msg, code=1):
@@ -179,6 +180,13 @@ def gather(a, fetcher, sel):
             # --no-hf does not apply; those answers are immutable and cached.
             only = sel.get("pirateface") if sel is not None else None
             for item in PF.gather(fetcher, small_files=getattr(a, "hf_small_files", False), selection=only):
+                yield item
+        elif src == "nostrface":
+            # Off by default and read-only: records come from the evidence store that `omi ingest` fills from
+            # the relay (source_nostrface.fetch_fresh); every record is checked upstream like the others.
+            only = sel.get("nostrface") if sel is not None else None
+            for item in NF.gather(fetcher, use_hf=not a.no_hf, small_files=getattr(a, "hf_small_files", False),
+                                  selection=only):
                 yield item
 
 

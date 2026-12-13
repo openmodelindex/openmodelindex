@@ -561,7 +561,8 @@ def build_listing(rec, manifest_dir=None, manifest_base_url=None):
         loc.append(["i", "ipfs:" + cid])
     for u in rec.downloads:
         loc.append(["download", u])
-    tail = [["imported_from", rec.archive, rec.key, rec.source_url]]
+    # attribution: extra provenance tags a source sets, e.g. ["source", "nostrface", <event id>, <author>].
+    tail = [["imported_from", rec.archive, rec.key, rec.source_url]] + [list(t) for t in getattr(rec, "attribution", ())]
 
     files = sorted(rec.files, key=lambda f: f["path"].encode("utf-8"))
     all_digest = all(HEX64.match(f.get("sha256") or "") for f in files)

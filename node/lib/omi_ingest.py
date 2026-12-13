@@ -98,10 +98,31 @@ SOURCE_SPECS = {
                           "metadata, and its robots.txt disallows the API that holds the file lists "
                           "(catalog/ADMISSION.md)",
                    "terms": "unresolved: no metadata reuse terms; robots.txt disallows /api"},
+    # NostrFace: read-only relay connector, off by default. "permission" holds every record automatically
+    # (admission code source-permission, never the review queue) until the operator records a written grant.
+    "nostrface": {"module": "source_nostrface", "pointer": "document", "auto_publish": True, "default": False,
+                  "why": None,
+                  "permission": {"env": "OMI_NOSTRFACE_PERMISSION", "granted": "granted",
+                                 "why": "NostrFace has not granted permission to reuse or republish its catalog "
+                                        "(catalog/ADMISSION.md, NostrFace); every NostrFace record is held "
+                                        "automatically until the operator records a written grant with "
+                                        "OMI_NOSTRFACE_PERMISSION=granted"},
+                  "terms": "unresolved: no reuse terms for its signed catalog; permission asked, not granted"},
 }
 SOURCES = tuple(SOURCE_SPECS)
 DEFAULT_SOURCES = tuple(k for k, v in SOURCE_SPECS.items() if v["default"])
 NO_AUTO_PUBLISH = {k: v["why"] for k, v in SOURCE_SPECS.items() if not v["auto_publish"]}
+
+
+def source_hold(src, env=None):
+    """The source-level reason every record of src is held automatically (its permission is not granted), or None."""
+    p = SOURCE_SPECS.get(src, {}).get("permission")
+    if not p:
+        return None
+    env = os.environ if env is None else env
+    return None if (env.get(p["env"]) or "").strip().lower() == p["granted"] else p["why"]
+
+
 RETRY_CODES = (429, 500, 502, 503, 504)
 # Reasons an operator approval cannot override (it only answers review questions): every reject and
 # defer code (omi_admission). Kept for readers of earlier versions.
@@ -428,6 +449,8 @@ class Settings:
                                     "other rule go to the review queue: %s" % (s, NO_AUTO_PUBLISH[s]))
                 else:
                     allowed.append(s)
+                if source_hold(s):
+                    warnings.append("%s is enabled; its records are held automatically: %s" % (s, source_hold(s)))
             return allowed, warnings
         for s in self.auto_publish:
             if s in NO_AUTO_PUBLISH:
@@ -1158,7 +1181,11 @@ class Ingest:
             return Item(src, rec.key, "rejected", [_r("invalid-data", why[:300])], rejected_reason=why)
         ident = content_identity(tmpl)
         quick = self._quick(src, rec.key, ident, tmpl)
-        if quick is not None and quick.cls == "unchanged" and self.pubkey:
+        # Labels and corrections only for this source's own listing of the package (same content identity),
+        # never for one another source contributed ("already-indexed"), and nothing while the source is held.
+        own = quick is not None and quick.cls == "unchanged" and self.pubkey and not quick.reasons and \
+            not source_hold(src)
+        if own:
             # Labels for a package this node already lists under its own key: the record's claims,
             # computed as for a new listing, minus the statements the node already holds.
             mine = sorted((t for t in quick.targets if t["pubkey"] == self.pubkey),
@@ -1169,7 +1196,7 @@ class Ingest:
                 quick.target, quick.rec = mine[0], rec
                 quick.labels = labels_for(mine[0]["id"], int(mine[0]["created_at"]), applicable_claims(rec.claims),
                                           self.index.labels | self._staged_labels, self.pubkey)
-        if quick is not None and quick.cls == "unchanged" and self.pubkey and not self.labels_only:
+        if own and not self.labels_only:
             lin = self._lineage(src, rec, tmpl, info, ident, quick, full)
             if lin is not False:
                 return lin if lin is None else self._classify(src, rec, tmpl, info, ident, correcting=lin)
@@ -1334,6 +1361,8 @@ class Ingest:
         self._run_identities[key] = ident
         if src in NO_AUTO_PUBLISH:
             reasons.append(_r("source-review-only", NO_AUTO_PUBLISH[src]))
+        if source_hold(src):
+            reasons.append(_r("source-permission", source_hold(src)))
         act = A.decide(r["code"] for r in reasons)
         dec = self.state["decisions"].get(key)
         if act == A.REJECT:
