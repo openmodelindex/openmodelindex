@@ -15,7 +15,7 @@ OMI? Start with [QUICKSTART.md](../QUICKSTART.md).
 |---|---|---|---|
 | [strfry](https://github.com/hoytech/strfry) | relay, storage (LMDB), NIP-77 sync | pinned commit in `VERSIONS` | GPL-3.0, unmodified |
 | [nak](https://github.com/fiatjaf/nak) | keys, signing, signature checks | pinned release, SHA-256 checked | Unlicense |
-| `omi` (this directory) | validation, policy, sync scheduling, snapshots, CLI | 0.2.5 | MIT (repository `LICENSE`) |
+| `omi` (this directory) | validation, policy, sync scheduling, snapshots, CLI | 0.2.6 | MIT (repository `LICENSE`) |
 
 `omi` needs Python 3.8 or newer and its standard library only.
 
@@ -31,14 +31,14 @@ brew install pkg-config libtool openssl zlib lmdb flatbuffers secp256k1 zstd lib
 ```
 
 From a checkout: `sh node/install.sh --link-dir ~/.local/bin`.
-From a release tarball: `tar xzf omi-node-0.2.5.tar.gz && cd omi-node-0.2.5 && ./install.sh --link-dir ~/.local/bin`.
+From a release tarball: `tar xzf omi-node-0.2.6.tar.gz && cd omi-node-0.2.6 && ./install.sh --link-dir ~/.local/bin`.
 
 Installs into `~/.local/omi` (`--prefix DIR` to change), builds strfry (`--jobs N` to
 limit parallel compile jobs on small machines) at the pinned commit
 (50 seconds on a fast laptop, several minutes elsewhere), downloads nak and checks its
 SHA-256, never uses `sudo`. Reuse existing pinned binaries with `--strfry-binary PATH` and
 `--nak-binary PATH` (install then takes about 2 seconds). `omi --version` should print
-`omi 0.2.5`.
+`omi 0.2.6`.
 
 ## Use
 

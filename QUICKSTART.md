@@ -81,7 +81,7 @@ export PATH="$HOME/.local/bin:$PATH"   # if ~/.local/bin is not already on your 
 omi --version
 ```
 
-Expected: `omi 0.2.5`.
+Expected: `omi 0.2.6`.
 
 ## 2. Create and start your first node
 
