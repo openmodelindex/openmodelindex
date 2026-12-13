@@ -187,7 +187,9 @@ if [ "$PROXY" = caddy ]; then
     echo "deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" \
       > /etc/apt/sources.list.d/caddy-stable.list
     apt-get update -q
-    apt-get install -y -q caddy >/dev/null
+    # The package starts Caddy with its default config; if that start fails (port 80 busy for a
+    # moment), the install still succeeded and Caddy is started below with the OMI config.
+    apt-get install -y -q caddy >/dev/null || command -v caddy >/dev/null || fail "could not install Caddy"
   fi
   new="$(mktemp)"
   {
@@ -206,6 +208,12 @@ if [ "$PROXY" = caddy ]; then
     say "Caddy configured for https://$DOMAIN"
   fi
   rm -f "$new"
+  # Idempotent repair: a rerun starts Caddy even when its config did not change.
+  if ! systemctl is-active --quiet caddy; then
+    systemctl enable caddy >/dev/null 2>&1 || true
+    systemctl restart caddy || fail "Caddy did not start; see: journalctl -u caddy"
+    say "Caddy started"
+  fi
 else
   say "proxy: none; configure your own (example: $OMI_ROOT/current/deploy/nginx/omi.conf)"
 fi
