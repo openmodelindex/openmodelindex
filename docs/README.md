@@ -33,5 +33,6 @@ New to the project? Start with [What is Open Model Index?](what-is-omi.md) and
 ## For maintainers
 
 - [Testing](../node/TESTING.md): test suites, CI and platform notes.
+- [Release notes](releases/): changes and upgrade steps per release, from 0.2.7 on.
 - [Publishing this website](cloudflare-pages.md). The site is built from these Markdown files by
   `python3 docs/build-site.py`.

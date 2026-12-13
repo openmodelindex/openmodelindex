@@ -59,7 +59,7 @@ This is debated and unsettled, and laws differ from country to country.
 ## Safety
 
 Openly released models can also be misused, and there are serious debates about where limits should
-be. OMI does not settle them. It lists only releases whose licenses permit redistribution, shows who
+be. OMI does not settle them. It shows each model's license as its publisher declares it, shows who
 claimed what, and leaves each node operator to decide what their node lists.
 
 ## Further reading

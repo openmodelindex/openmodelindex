@@ -23,9 +23,12 @@ published, so anyone can download and run it. A **fully open-source** model goes
 training code and training data are published too, all under an open license. Many models are
 open-weight without being fully open-source.
 
-OMI lists open-weight models, whether or not they are fully open-source, but only releases whose
-license allows them to be redistributed. Published weights alone do not mean that anyone may share
-copies.
+OMI lists open-weight models, whether or not they are fully open-source. Every listing shows the
+license exactly as the publisher declares it, and anyone who uses the weights must follow that
+license. Published weights alone do not mean that anyone may share copies. Each node operator
+decides what their node lists: a node that imports public catalogs automatically lists a package
+when its facts can be checked against the publisher, whatever its license
+([admission rules](../catalog/ADMISSION.md)).
 
 ## Why it exists
 
@@ -109,6 +112,8 @@ public node. The listing kind 7864 is provisional and not yet registered, and th
 
 - Why this matters: [Why open weights matter](why-open-weights.md)
 - Search the index: [piraitebay.com](https://piraitebay.com/), the first public node
+- Download a model: [How to download a model](https://piraitebay.com/help/download) (every node
+  has this page)
 - Run a node: [run-a-node.md](run-a-node.md)
 - Try it on your own computer: [../QUICKSTART.md](../QUICKSTART.md)
 - Understand the privacy implications: [privacy-and-security.md](privacy-and-security.md)

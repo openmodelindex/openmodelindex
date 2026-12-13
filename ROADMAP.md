@@ -27,8 +27,10 @@ Test the actual packaged node. Use isolated temporary paths and safe cleanup. Wo
 **Status 2026-12-12: passing locally and in Linux CI; multi-host part open.** The conformance suite
 (70 checks), the end-to-end integration test (30) and the three-host TLS topology test (43) pass on
 macOS. GitHub Actions runs install, conformance, 10k/100k scale, systemd and constrained-memory tests on
-Linux amd64 and arm64 (see node/TESTING.md for runs). Open: separately administered internet hosts,
-a real Raspberry Pi, interoperability with a second relay implementation (khatru still truncates;
+Linux amd64 and arm64 (see node/TESTING.md for runs). Since 2026-12-13 CI also copies the whole
+index from piraitebay.com to a separate host and restores it offline (public relay replication
+workflow). Open: records flowing back from a separately administered internet host, a real
+Raspberry Pi, interoperability with a second relay implementation (khatru still truncates;
 see standards/STATUS.md).
 
 Use separate data/config/key directories for A/B/C with topology A–B–C. Verify exact ID-set convergence, partition/reconnect, old and same-second events, out-of-order corrections/labels, malformed IDs/signatures and locators, expiration and NIP-09 rejection, size limits, independent policies and idempotence. Destroy A; B/C continue. D joins knowing only C, recovers the index and contributes back. E restores a validated snapshot offline and reconciles later events. Test import policy bypass, corrupted snapshots, unsafe URLs, complete-set-or-error reconciliation, scheduler recovery, IPFS-only/v2-only listings, shared weights versus complete package equality and conflicting labels.
@@ -37,11 +39,13 @@ Run locally first, then on separately administered Linux hosts over TLS. Measure
 
 ## 3. Interoperability and metadata imports
 
-**Status 2026-12-12: research and prototypes done; upstream coordination open.** standards/ holds
+**Status 2026-12-13: scheduled import done; upstream coordination open.** standards/ holds
 the findings and unsubmitted drafts (kind 7864 registration, NIP-35 and NIP-73 amendments, khatru
 issue). Kind 7864 is unclaimed; registering it blocks public interoperability. node/importers
 converts OpenFace and 6529 AI metadata; catalog/initial has 27 permissive listings, catalog/review 6
-conditional ones. OpenFace catalog data has no stated license; confirm terms before bulk import.
+conditional ones. `omi ingest` imports 6529 and OpenFace on a schedule under objective admission
+rules with no routine human step (catalog/ADMISSION.md); the OpenFace terms were resolved on
+2026-12-13. Pirate Face and NostrFace stay off until their terms or permission are settled.
 
 Resolve provisional kind 7864 and identifier conventions with upstream maintainers before public interoperability. Test NIP-35 client compatibility and pure-v2 behavior. Do not publish provisional events to unrelated relays. Confirm OpenFace/6529 data terms before bulk import. Prototype a small permitted metadata import with pinned provenance, license evidence and complete versus partial manifests. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.
 

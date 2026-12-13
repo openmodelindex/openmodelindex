@@ -46,8 +46,9 @@ strfry nor a specific programming language, and a second compatible implementati
 The protocol and record format are draft 0.2. The reference node software (release v0.2.6) is
 public and tested in CI on Linux amd64 and arm64 ([node/TESTING.md](node/TESTING.md)).
 piraitebay.com is the first public node. Still open: registration of the provisional listing kind
-7864, a decision on the [listing policy](docs/listing-policy.md) (a proposal), testing between
-separately administered hosts, and a real Raspberry Pi test. See [ROADMAP.md](ROADMAP.md).
+7864, a decision on the [listing policy](docs/listing-policy.md) (a proposal), testing records
+flowing back from a separately administered host (copying the index from piraitebay.com to a
+separate host is tested in CI), and a real Raspberry Pi test. See [ROADMAP.md](ROADMAP.md).
 
 ## Repository
 

@@ -129,5 +129,7 @@ records.
   [docs/metadata-format.md](../docs/metadata-format.md)
 - Privacy and logs: [docs/privacy-and-security.md](../docs/privacy-and-security.md)
 - Specification issues found while building the node: [PILOT-NOTES.md](PILOT-NOTES.md)
-- Known limits: tested on macOS arm64 so far; no public relay or discovery service; peers are
-  configured by hand; strfry's relay log records client IP addresses.
+- Known limits: tested on macOS arm64 and in CI on Linux amd64 and arm64; no peer discovery
+  (peers are configured by hand; the Docker setup starts from `wss://piraitebay.com`); strfry's
+  relay log records client IP addresses (kept 7 days by default, `[logs]` in `omi.conf`).
+- Automatic catalog import (`omi ingest`): [docs/operator-guide.md](../docs/operator-guide.md#automatic-catalog-import-optional).

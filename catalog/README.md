@@ -3,7 +3,9 @@
 Unsigned OMI 0.2 templates produced by `node/importers/omi_import_archive.py` from the records
 named in `selection.json`. Sign and publish with `omi publish catalog/initial/listings.jsonl`;
 then make the archive labels with the importer's `labels` subcommand (see node/importers/README.md).
-Nothing here has been published to any public relay.
+The 27 initial listings were published on piraitebay.com, the first public node, when it was set
+up. This folder is the original pilot selection; a node's scheduled import (`omi ingest`) does not
+read it and decides with the rules in [ADMISSION.md](ADMISSION.md).
 
 | Path | Contents |
 |---|---|
@@ -60,6 +62,9 @@ Qwen3-0.6B and SmolLM2-360M are GGUF files published upstream by their publisher
 repositories, not conversions.
 
 ## Review dataset
+
+These were held because of their licenses under the pilot's rules. Under the current admission
+rules a license is shown as declared and is never a reason to hold a record.
 
 | Record | Reason |
 |---|---|

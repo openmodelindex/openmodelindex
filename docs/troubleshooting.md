@@ -85,6 +85,19 @@ throughout this page.
 | `relay not running; omi start first` | Import goes through the running relay so that every record is checked. |
 | `no manifest supplied` | A warning. Every record is still checked, but a truncated file cannot be detected. Use `--manifest`. |
 
+## Automatic catalog import
+
+Start with `omi ingest status` (with Docker: `docker compose exec omi omi ingest status`).
+
+| Symptom | Cause and fix |
+|---|---|
+| `publish mode needs an author key` (in Docker logs: `catalog import failed (exit 2)`) | The node has no signing key. Run `omi key new` once and back up `keys/author.key`. |
+| `this node's key is not in allow_authors` | `policy.conf` (or `OMI_ALLOW_AUTHORS`) limits authors and leaves out the node's own key. Add `omi key show`'s key. The staged batch is published by the next run. |
+| `another ingest run is in progress` (exit 3; Docker: `catalog import skipped`) | Only one run works at a time. Wait, add `--wait`, or stop it with `omi ingest stop`. |
+| Ctrl+C in `docker compose exec -T` does not stop the run | Docker did not forward the signal. Run `docker compose exec omi omi ingest stop`. |
+| Many records `deferred` with reason `budget` | Normal on a large first import: each run checks up to 600 requests per source and later runs continue (`omi ingest deferred`). |
+| Nothing from `pirateface` or `nostrface` is published | Intended: see [Automatic catalog import](operator-guide.md#sources). |
+
 ## Events missing between nodes
 
 1. On the node that lacks it: `grep <id> logs/rejected.log` and check `deny-ids.txt` and
@@ -100,8 +113,9 @@ throughout this page.
 - Keep the system clock correct (NTP). A fast clock makes your new records look like they
   come from the future and peers refuse them.
 - strfry reserves a large virtual address space for its database (64 GiB). That is not
-  disk usage. Actual usage is about 3 KB per record. Watch free disk space yourself: the
-  pilot has no disk monitoring.
+  disk usage. Actual usage is about 3 KB per record. `omi doctor` fails, and imports and
+  exports stop, when free space falls below `[limits] min_free_bytes` (1 GiB); nothing else
+  watches the disk.
 - Laptops that sleep stop syncing. Timings measured during sleep are meaningless.
 
 ## Still stuck

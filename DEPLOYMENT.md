@@ -55,7 +55,7 @@ Building on the server (the default) keeps every node independently verifiable. 
 build, copy a `strfry` built at the pinned commit for the same OS and architecture and pass
 `--strfry-binary`.
 
-## Decisions and credentials needed from Sean
+## Decisions and credentials needed from the project owner
 
 1. Three operators (people) and a contact address for each (goes in your records, and
    optionally `--email` for certificate expiry notices).
@@ -154,8 +154,10 @@ OPERATOR-PROFILE.md asks operators to minimize logs. What a deployed node keeps:
 | Caddy | journal (`journalctl -u caddy`): errors and certificate events only | no access log is configured | 14 days |
 | SSH | journal / auth log | yes (unavoidable for SSH) | 14 days |
 
-When running the relay without systemd (`omi start`), strfry writes `logs/relay.log`, which
-rotates only at start. A logrotate rule for that case, `/etc/logrotate.d/omi`:
+When running the relay without systemd (`omi start`), strfry writes `logs/relay.log`. `omi`
+keeps it at most `[logs] retention_days` (default 7) as long as the sync loop runs
+([privacy-and-security.md](docs/privacy-and-security.md#ip-addresses-and-logs)). For a stricter
+schedule, or for `sync.log`, a logrotate rule, `/etc/logrotate.d/omi`:
 
 ```
 /var/lib/omi/node/logs/relay.log /var/lib/omi/node/logs/sync.log {
@@ -197,8 +199,17 @@ relay, moving `db/` aside, and restoring the pre-upgrade snapshot.
 
 ## Optional: container
 
-`node/Dockerfile` (untested; see the header for `docker build` and `docker run`). Publish ports
-only on loopback and keep Caddy on the host.
+The container image (`node/Dockerfile`) with Docker Compose is the simpler, tested way to run one
+node: [docs/run-a-node.md](docs/run-a-node.md). If you run the image with plain `docker run`
+instead, publish its ports only on loopback and keep Caddy on the host.
+
+## Automatic catalog import
+
+The systemd install has no import timer, so a node set up with bootstrap.sh does not import
+catalogs on its own. To turn it on, create a signing key once
+(`sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node key new`) and run
+`omi ingest run` with `OMI_INGEST=publish` from a timer or cron as the `omi` user. See
+[Automatic catalog import](docs/operator-guide.md#automatic-catalog-import-optional).
 
 ## Local rehearsal
 
@@ -239,7 +250,7 @@ The rest of this page is the systemd install without Docker.
 ## Checklist
 
 - [x] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)
-- [ ] release tag created on a commit with green CI
+- [x] release tag created on a commit with green CI (v0.2.6)
 - [ ] three operators, providers, DNS names, SSH keys decided
 - [ ] DNS A/AAAA records point at each server
 - [ ] bootstrap.sh run on each node with the other two as peers

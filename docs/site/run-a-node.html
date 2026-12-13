@@ -53,11 +53,24 @@ OMI_NAME=my-omi-node</code></pre>
 <tr><th>What</th><th>Command</th></tr>
 <tr><td>Status</td><td><code>docker compose exec omi omi status</code></td></tr>
 <tr><td>Logs</td><td><code>docker compose logs -f</code></td></tr>
-<tr><td>Upgrade</td><td><code>docker compose pull &amp;&amp; docker compose up -d</code></td></tr>
+<tr><td>Upgrade</td><td>see <a href="#upgrading">Upgrading</a></td></tr>
 <tr><td>Stop</td><td><code>docker compose down</code> (your data stays)</td></tr>
 <tr><td>Snapshot now</td><td><code>docker compose exec omi omi export --gzip</code></td></tr>
 </table>
-<p>The node also takes a snapshot every 24 hours and keeps the newest 14. Visitors can download the newest one from your search page.</p>
+<p>Nothing here needs doing routinely. The node syncs with its peers every 5 minutes, retries peers that fail, takes a snapshot every 24 hours (keeping the newest 14, which visitors can download from your search page) and restarts by itself after a crash or a reboot.</p>
+<h3 id="upgrading">Upgrading</h3>
+<p>Software upgrades are never automatic. The release copy of <code>docker-compose.yml</code> pins the image by digest, so <code>docker compose pull</code> alone does not change it. To upgrade, download the newer file and restart; <code>.env</code> and your data stay:</p>
+<pre><code>curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
+curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/SHA256SUMS
+grep &#x27; docker-compose.yml$&#x27; SHA256SUMS | sha256sum -c -
+docker compose pull &amp;&amp; docker compose up -d
+docker compose exec omi omi --version</code></pre>
+<p>If you started from the copy on the <code>main</code> branch (the Hostinger link does), the image follows the 0.2 line, and <code>docker compose pull &amp;&amp; docker compose up -d</code> is enough. Each release's notes say whether anything else is needed.</p>
+<h3 id="automatic-catalog-import">Automatic catalog import</h3>
+<p>Import is off by default, and most nodes can leave it off: they receive every record from their peers. Turn it on if you want your node to find new packages in public catalogs and publish listings signed with its own key. It then runs every hour with nobody involved. Once:</p>
+<pre><code>docker compose exec omi omi key new     # the node&#x27;s signing key
+docker compose cp omi:/data/node/keys/author.key ./author.key.backup   # keep this copy private</code></pre>
+<p>Then put <code>OMI_INGEST=publish</code> in <code>.env</code> and run <code>docker compose up -d</code>. Without a key, every run fails with <code>publish mode needs an author key</code>. If you set <code>OMI_ALLOW_AUTHORS</code>, include this key (<code>docker compose exec omi omi key show</code>). Check on it with <code>docker compose exec omi omi ingest status</code>. Details, the rules a record must meet and how to stop a run: <a href="operator-guide.html#automatic-catalog-import-optional">Automatic catalog import</a>.</p>
 <h3 id="all-settings">All settings</h3>
 <p>Put any of these in <code>.env</code>. None is required.</p>
 <table>
@@ -73,14 +86,18 @@ OMI_NAME=my-omi-node</code></pre>
 <tr><td><code>OMI_BACKUP_HOURS</code></td><td><code>24</code></td><td>Hours between snapshots; <code>0</code> turns them off.</td></tr>
 <tr><td><code>OMI_BACKUP_KEEP</code></td><td><code>14</code></td><td>Snapshots kept.</td></tr>
 <tr><td><code>OMI_INGEST</code></td><td><code>off</code></td><td>Automatic catalog import: <code>off</code>, <code>publish</code> (list every package that meets the objective rules; recommended once you turn import on) or <code>review</code> (a dry run that publishes nothing). See <a href="operator-guide.html#automatic-catalog-import-optional">Automatic catalog import</a>.</td></tr>
-<tr><td><code>OMI_INGEST_SOURCES</code></td><td><code>6529 openface</code></td><td>Catalogs to check. <code>pirateface</code> can be added, but its records are not published (its robots.txt disallows the API with the file lists, and its metadata terms are unresolved).</td></tr>
+<tr><td><code>OMI_INGEST_SOURCES</code></td><td><code>6529 openface</code></td><td>Catalogs to check. <code>pirateface</code> and <code>nostrface</code> can be added, but their records are not published: Pirate Face's robots.txt disallows the API with the file lists and its metadata terms are unresolved, and NostrFace has not granted permission to reuse its catalog.</td></tr>
 <tr><td><code>OMI_PIRATEFACE_REPOS</code>, <code>OMI_PIRATEFACE_QUERIES</code></td><td>empty</td><td>Hugging Face repo ids and search words to look up on Pirate Face, which has no supported way to list its whole catalog.</td></tr>
 <tr><td><code>OMI_INGEST_AUTO_PUBLISH</code></td><td>empty</td><td>Empty means every enabled source whose terms are resolved (<code>6529</code>, <code>openface</code>) publishes in <code>publish</code> mode. A list limits it; <code>none</code> publishes only items you approve. <code>pirateface</code> never publishes on its own.</td></tr>
 <tr><td><code>OMI_INGEST_HOURS</code></td><td><code>1</code></td><td>Hours between import runs; <code>0</code> turns them off.</td></tr>
 <tr><td><code>OMI_WEB_DONATE_ENABLED</code></td><td><code>false</code></td><td>Show your donation addresses (see <a href="#donations">Donations</a>).</td></tr>
 <tr><td><code>OMI_IMAGE</code></td><td><code>ghcr.io/openmodelindex/omi-node:0.2</code></td><td>Node image.</td></tr>
 </table>
-<p>More search page settings: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">node/web/README.md</a>.</p>
+<p>More search page settings: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">node/web/README.md</a>. The Compose file passes only the settings it names (those above, the donation settings and <code>OMI_TLS</code>) to the node. Others, such as <code>OMI_INGEST_MAX_REQUESTS</code>, need a <code>docker-compose.override.yml</code> next to <code>docker-compose.yml</code>:</p>
+<pre><code>services:
+  omi:
+    environment:
+      OMI_INGEST_MAX_REQUESTS: &quot;1200&quot;</code></pre>
 <h3 id="which-compose-file">Which Compose file</h3>
 <p>The copy attached to each <a href="https://github.com/openmodelindex/openmodelindex/releases">GitHub release</a> pins the node image by digest, so it always runs exactly the published image; the release also lists a <code>SHA256SUMS</code> file. The copy on the <code>main</code> branch, which the Hostinger link uses, follows the newest image of the 0.2 line instead.</p>
 <h3 id="without-docker">Without Docker</h3>

@@ -36,7 +36,7 @@
 <h2 id="server-requirements">Server requirements</h2>
 <ul><li>64-bit Linux: Debian 13 (recommended), Debian 12, Ubuntu 24.04 or 26.04. amd64 or arm64.</li><li>2 vCPU, 2 GB RAM, 40 GB disk is enough for the pilot. bootstrap.sh adds 2 GB swap on servers with less than 3 GB RAM, because compiling strfry needs about 1 GB per compiler process (measured: peak 995 MB for one process, 162 s single-threaded on an Apple M-series machine; expect 5 to 15 minutes on a small VPS). 4 GB RAM avoids swapping during the build.</li><li>Disk growth (measured with synthetic listings): about 2.7 KB of database per event (272 MB per 100,000 events; 60 MB per 20,000). A gzip snapshot is about 0.26 KB per event (5.1 MB per 20,000). With 14 days of daily snapshots, 100,000 events need well under 1 GB.</li><li>Ports 80 and 443 reachable from the internet; a DNS name per node.</li></ul>
 <p>Building on the server (the default) keeps every node independently verifiable. To skip the build, copy a <code>strfry</code> built at the pinned commit for the same OS and architecture and pass <code>--strfry-binary</code>.</p>
-<h2 id="decisions-and-credentials-needed-from-sean">Decisions and credentials needed from Sean</h2>
+<h2 id="decisions-and-credentials-needed-from-the-project-owner">Decisions and credentials needed from the project owner</h2>
 <ol><li>Three operators (people) and a contact address for each (goes in your records, and optionally <code>--email</code> for certificate expiry notices).</li><li>Three providers (one per node) and an account at each, owned by its operator.</li><li>Three DNS names, for example <code>omi1.example.org</code>, <code>omi2.example.org</code>, <code>omi3.example.org</code> (different domains per operator is fine and more independent). Each needs an A record (and AAAA if the server has IPv6) pointing at its server.</li><li>SSH keys: each operator's public key installed when creating the server.</li><li>The release to deploy: a git tag (create it on the commit that passed CI) or a full commit hash.</li></ol>
 <p>No other secrets are needed. Node author keys are optional and only for publishing.</p>
 <h2 id="commands-per-node">Commands, per node</h2>
@@ -86,7 +86,7 @@ sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node peer remove wss://
 <tr><td>Caddy</td><td>journal (<code>journalctl -u caddy</code>): errors and certificate events only</td><td>no access log is configured</td><td>14 days</td></tr>
 <tr><td>SSH</td><td>journal / auth log</td><td>yes (unavoidable for SSH)</td><td>14 days</td></tr>
 </table>
-<p>When running the relay without systemd (<code>omi start</code>), strfry writes <code>logs/relay.log</code>, which rotates only at start. A logrotate rule for that case, <code>/etc/logrotate.d/omi</code>:</p>
+<p>When running the relay without systemd (<code>omi start</code>), strfry writes <code>logs/relay.log</code>. <code>omi</code> keeps it at most <code>[logs] retention_days</code> (default 7) as long as the sync loop runs (<a href="privacy-and-security.html#ip-addresses-and-logs">privacy-and-security.md</a>). For a stricter schedule, or for <code>sync.log</code>, a logrotate rule, <code>/etc/logrotate.d/omi</code>:</p>
 <pre><code>/var/lib/omi/node/logs/relay.log /var/lib/omi/node/logs/sync.log {
     daily
     rotate 7
@@ -111,7 +111,9 @@ sudo sh deploy/upgrade.sh --rollback          # back to the previous release
 sudo sh deploy/upgrade.sh --list</code></pre>
 <p>If the relay does not answer within 30 s after an upgrade, the previous release is restored automatically. strfry is rebuilt only when <code>node/VERSIONS</code> changes. If the strfry commit changes, an older strfry may not open the newer database; then roll back by stopping the relay, moving <code>db/</code> aside, and restoring the pre-upgrade snapshot.</p>
 <h2 id="optional-container">Optional: container</h2>
-<p><code>node/Dockerfile</code> (untested; see the header for <code>docker build</code> and <code>docker run</code>). Publish ports only on loopback and keep Caddy on the host.</p>
+<p>The container image (<code>node/Dockerfile</code>) with Docker Compose is the simpler, tested way to run one node: <a href="run-a-node.html">docs/run-a-node.md</a>. If you run the image with plain <code>docker run</code> instead, publish its ports only on loopback and keep Caddy on the host.</p>
+<h2 id="automatic-catalog-import">Automatic catalog import</h2>
+<p>The systemd install has no import timer, so a node set up with bootstrap.sh does not import catalogs on its own. To turn it on, create a signing key once (<code>sudo -u omi /opt/omi/current/bin/omi --home /var/lib/omi/node key new</code>) and run <code>omi ingest run</code> with <code>OMI_INGEST=publish</code> from a timer or cron as the <code>omi</code> user. See <a href="operator-guide.html#automatic-catalog-import-optional">Automatic catalog import</a>.</p>
 <h2 id="local-rehearsal">Local rehearsal</h2>
 <pre><code>brew install caddy nginx      # or apt
 STRFRY_BINARY=... NAK_BINARY=... sh deploy/test-local-topology.sh</code></pre>
@@ -134,7 +136,7 @@ STRFRY_BINARY=... NAK_BINARY=... sh deploy/test-local-topology.sh</code></pre>
 <h2 id="simplest-option-docker-compose">Simplest option: Docker Compose</h2>
 <p>One node on any Docker host, including the first public node: <a href="run-a-node.html">docs/run-a-node.md</a>. The rest of this page is the systemd install without Docker.</p>
 <h2 id="checklist">Checklist</h2>
-<ul><li>[x] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)</li><li>[ ] release tag created on a commit with green CI</li><li>[ ] three operators, providers, DNS names, SSH keys decided</li><li>[ ] DNS A/AAAA records point at each server</li><li>[ ] bootstrap.sh run on each node with the other two as peers</li><li>[ ] healthcheck.sh exits 0 on all three (after the first sync round)</li><li>[ ] each operator copies a snapshot off-host</li><li>[ ] provider firewall (if any) allows 22, 80, 443 only</li></ul>
+<ul><li>[x] CI deploy workflow green (bootstrap.sh, systemd hardening, Dockerfile)</li><li>[x] release tag created on a commit with green CI (v0.2.6)</li><li>[ ] three operators, providers, DNS names, SSH keys decided</li><li>[ ] DNS A/AAAA records point at each server</li><li>[ ] bootstrap.sh run on each node with the other two as peers</li><li>[ ] healthcheck.sh exits 0 on all three (after the first sync round)</li><li>[ ] each operator copies a snapshot off-host</li><li>[ ] provider firewall (if any) allows 22, 80, 443 only</li></ul>
 </main>
 <footer>
 <p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.

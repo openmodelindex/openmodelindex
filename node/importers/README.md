@@ -194,6 +194,7 @@ published the model, never when it was imported, mirrored, rediscovered or signe
 | OpenFace | Hugging Face `createdAt` of the upstream repository, from the API answer at the pinned revision | `huggingface:createdAt` |
 | 6529 | the same, for the repository the weight files come from (the registry documents no publication date; its commit time is when 6529 pinned the files) | `huggingface:createdAt` |
 | Pirate Face | the same (its pages give no publication date) | `huggingface:createdAt` |
+| NostrFace | the same; the NostrFace event's `created_at` is never used | `huggingface:createdAt` |
 
 `lastModified` is the last commit and is never used. The Hub began storing creation dates on
 2022-03-02 and older repositories carry a date from that day, so any `createdAt` before

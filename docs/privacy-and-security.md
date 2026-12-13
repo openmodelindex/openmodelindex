@@ -67,10 +67,12 @@ What this means:
   sets `realIpHeader = ""`, so strfry does not read forwarded addresses. Your **proxy's own
   access log** will then hold the real client addresses: configure its logging
   deliberately (Caddy logs nothing per request unless you enable `log`).
-- `omi start` rotates `relay.log` when it exceeds 10 MB, keeping one old copy
-  (`relay.log.1`), but only at start time. There is no time-based deletion. If you run a
-  public node, rotate and delete logs on a short schedule (for example with `logrotate`
-  or a cron job) and say in your policy how long you keep them.
+- `omi` keeps no line of `relay.log` longer than `[logs] retention_days` in `omi.conf`
+  (default 7 days; `0` keeps no relay log at all). It rotates the log into one old copy
+  (`relay.log.1`) every half of that period, or when it exceeds `[logs] max_bytes` (10 MiB),
+  and deletes the old copy at the next rotation. This runs on every sync round of
+  `omi sync --loop`, on `omi start` and on `omi doctor`, so it depends on the sync loop
+  running. Say in your policy how long you keep logs.
 - When run under systemd (`omi start --foreground`), strfry's output goes to the systemd
   journal instead of `relay.log`, with the journal's retention.
 
@@ -126,7 +128,8 @@ anything from a record automatically. Whatever happens after a person opens a ma
   listings. If it leaks, publish nothing more with it, tell your peers' operators so they
   can block it (`block_authors`), and create a new key. There is no revocation mechanism
   in the pilot.
-- A node that only relays and searches does not need a key at all.
+- A node that only relays and searches does not need a key at all. Automatic catalog import
+  in publish mode does: it signs listings with the node's key.
 - Test keys used by `node/fixtures/generate.py` are public. Never use them for real
   records.
 

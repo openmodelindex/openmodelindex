@@ -116,12 +116,48 @@ records. A peer can only offer records; your node decides what to keep.
 |---|---|
 | Status | `docker compose exec omi omi status` |
 | Logs | `docker compose logs -f` |
-| Upgrade | `docker compose pull && docker compose up -d` |
+| Upgrade | see [Upgrading](#upgrading) |
 | Stop | `docker compose down` (your data stays) |
 | Snapshot now | `docker compose exec omi omi export --gzip` |
 
-The node also takes a snapshot every 24 hours and keeps the newest 14. Visitors can download the
-newest one from your search page.
+Nothing here needs doing routinely. The node syncs with its peers every 5 minutes, retries peers
+that fail, takes a snapshot every 24 hours (keeping the newest 14, which visitors can download from
+your search page) and restarts by itself after a crash or a reboot.
+
+### Upgrading
+
+Software upgrades are never automatic. The release copy of `docker-compose.yml` pins the image by
+digest, so `docker compose pull` alone does not change it. To upgrade, download the newer file and
+restart; `.env` and your data stay:
+
+```sh
+curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/docker-compose.yml
+curl -fsSLO https://github.com/openmodelindex/openmodelindex/releases/latest/download/SHA256SUMS
+grep ' docker-compose.yml$' SHA256SUMS | sha256sum -c -
+docker compose pull && docker compose up -d
+docker compose exec omi omi --version
+```
+
+If you started from the copy on the `main` branch (the Hostinger link does), the image follows
+the 0.2 line, and `docker compose pull && docker compose up -d` is enough. Each release's notes
+say whether anything else is needed.
+
+### Automatic catalog import
+
+Import is off by default, and most nodes can leave it off: they receive every record from their
+peers. Turn it on if you want your node to find new packages in public catalogs and publish
+listings signed with its own key. It then runs every hour with nobody involved. Once:
+
+```sh
+docker compose exec omi omi key new     # the node's signing key
+docker compose cp omi:/data/node/keys/author.key ./author.key.backup   # keep this copy private
+```
+
+Then put `OMI_INGEST=publish` in `.env` and run `docker compose up -d`. Without a key, every run
+fails with `publish mode needs an author key`. If you set `OMI_ALLOW_AUTHORS`, include this
+key (`docker compose exec omi omi key show`). Check on it with
+`docker compose exec omi omi ingest status`. Details, the rules a record must meet and how to
+stop a run: [Automatic catalog import](operator-guide.md#automatic-catalog-import-optional).
 
 ### All settings
 
@@ -140,14 +176,24 @@ Put any of these in `.env`. None is required.
 | `OMI_BACKUP_HOURS` | `24` | Hours between snapshots; `0` turns them off. |
 | `OMI_BACKUP_KEEP` | `14` | Snapshots kept. |
 | `OMI_INGEST` | `off` | Automatic catalog import: `off`, `publish` (list every package that meets the objective rules; recommended once you turn import on) or `review` (a dry run that publishes nothing). See [Automatic catalog import](operator-guide.md#automatic-catalog-import-optional). |
-| `OMI_INGEST_SOURCES` | `6529 openface` | Catalogs to check. `pirateface` can be added, but its records are not published (its robots.txt disallows the API with the file lists, and its metadata terms are unresolved). |
+| `OMI_INGEST_SOURCES` | `6529 openface` | Catalogs to check. `pirateface` and `nostrface` can be added, but their records are not published: Pirate Face's robots.txt disallows the API with the file lists and its metadata terms are unresolved, and NostrFace has not granted permission to reuse its catalog. |
 | `OMI_PIRATEFACE_REPOS`, `OMI_PIRATEFACE_QUERIES` | empty | Hugging Face repo ids and search words to look up on Pirate Face, which has no supported way to list its whole catalog. |
 | `OMI_INGEST_AUTO_PUBLISH` | empty | Empty means every enabled source whose terms are resolved (`6529`, `openface`) publishes in `publish` mode. A list limits it; `none` publishes only items you approve. `pirateface` never publishes on its own. |
 | `OMI_INGEST_HOURS` | `1` | Hours between import runs; `0` turns them off. |
 | `OMI_WEB_DONATE_ENABLED` | `false` | Show your donation addresses (see [Donations](#donations)). |
 | `OMI_IMAGE` | `ghcr.io/openmodelindex/omi-node:0.2` | Node image. |
 
-More search page settings: [node/web/README.md](../node/web/README.md).
+More search page settings: [node/web/README.md](../node/web/README.md). The Compose file passes
+only the settings it names (those above, the donation settings and `OMI_TLS`) to the node. Others,
+such as `OMI_INGEST_MAX_REQUESTS`, need a
+`docker-compose.override.yml` next to `docker-compose.yml`:
+
+```yaml
+services:
+  omi:
+    environment:
+      OMI_INGEST_MAX_REQUESTS: "1200"
+```
 
 ### Which Compose file
 

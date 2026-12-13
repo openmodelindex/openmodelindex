@@ -243,6 +243,11 @@ rewritten by `omi config` and on every `omi start`, so edits to them are lost.
 | `[sync] max_passes` | `3` | transfer passes per peer before unexplained differences count as `partial` |
 | `[limits] max_import_bytes` | `4294967296` | largest snapshot `omi import` accepts (uncompressed bytes) |
 | `[limits] max_import_events` | `5000000` | most records `omi import` accepts |
+| `[limits] max_gzip_ratio` | `50` | largest uncompressed to compressed size ratio of a gzip snapshot |
+| `[limits] min_free_bytes` | `1073741824` | imports and exports stop, and `omi doctor` fails, below this much free disk |
+| `[sync] ca_file` | empty | extra CA certificates (PEM) to trust for `wss://` peers, for example a private test CA |
+| `[logs] retention_days` | `7` | days the relay log (which holds client IP addresses) is kept; `0` keeps none |
+| `[logs] max_bytes` | `10485760` | the relay log is also rotated above this size |
 
 After editing `[node]`, run `omi config` and restart (`omi stop && omi start`). `[sync]`
 changes are read at the start of every round, including in `--loop` mode. `[limits]`
@@ -414,7 +419,7 @@ The full guide, including how to write templates, labels, corrections and withdr
 [metadata-format.md](metadata-format.md).
 
 Keys: `omi key new` creates a key with nak, `omi key import < keyfile` imports an existing
-64-hex secret key, `omi key show` prints your public key. Neither `new` nor `import`
+secret key (64 hex characters or `nsec1...`), `omi key show` prints your public key. Neither `new` nor `import`
 overwrites an existing key. The secret key goes to nak through its environment and
 standard input, never on a command line.
 
@@ -499,11 +504,15 @@ upstream files (configs, tokenizers, model cards; at most 10 MiB, never LFS file
 files named as weights) are fetched once so their SHA-256 can be compared; this is what lets
 OpenFace records be verified.
 
-With Docker Compose, set the values in `.env`; the container runs an import every
-`OMI_INGEST_HOURS` (with a little random spread), first about 15 minutes after it starts.
-Run the commands with `docker compose exec omi omi ingest status`. Without Docker, run
-`omi ingest run` from cron or a systemd timer; a second run started while one is still
-going exits with status 3 and does nothing.
+With Docker Compose, set `OMI_INGEST`, `OMI_INGEST_SOURCES`, `OMI_INGEST_AUTO_PUBLISH`,
+`OMI_INGEST_HOURS` and the Pirate Face settings in `.env`; the container runs an import every
+`OMI_INGEST_HOURS` (with a little random spread), first about 15 minutes after it starts. The
+Compose file does not pass the other `OMI_INGEST_*`, `OMI_NOSTRFACE_*` and `OMI_PROGRESS*`
+variables; set those in a `docker-compose.override.yml` ([run-a-node.md](run-a-node.md#all-settings)).
+Run the commands with `docker compose exec omi omi ingest status`. Without Docker (including the
+systemd install of [DEPLOYMENT.md](../DEPLOYMENT.md), which has no import timer), run
+`omi ingest run` with `OMI_INGEST=publish` set from cron or a systemd timer; a second run started
+while one is still going exits with status 3 and does nothing.
 
 #### Sources
 
@@ -533,7 +542,9 @@ going exits with status 3 and does nothing.
   Details: [../catalog/ADMISSION.md](../catalog/ADMISSION.md).
 
 Published records are signed with this node's own key (`keys/author.key`), exactly like
-`omi publish`. If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),
+`omi publish`, so publish mode needs one: run `omi key new` once (with Docker:
+`docker compose exec omi omi key new`) and back the key up. Without it every publish run fails
+with `publish mode needs an author key`. If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),
 it must include this node's public key (`omi key show`); otherwise nothing is published, the
 batch stays staged and `omi ingest status` says so.
 
@@ -780,13 +791,13 @@ Global options come before the command: `omi [--home DIR] [--version] COMMAND ..
 
 | Command | Purpose |
 |---|---|
-| `init [--name N] [--bind ADDR] [--port P]` | create a node directory |
+| `init [--name N] [--bind ADDR] [--port P] [--peer URL]` | create a node directory, optionally with first peers |
 | `config` | regenerate `strfry.conf` from `omi.conf` |
-| `key new` / `key import` / `key show` | create, import (hex on stdin) or show the author key |
+| `key new` / `key import` / `key show` | create, import (hex or `nsec1` on stdin) or show the author key |
 | `start [--foreground]` / `stop` | start or stop the relay |
 | `status [--json]` | relay, record count, author and last sync result per peer |
 | `peer add URL [--insecure]` / `peer remove URL` / `peer list` | manage peers |
-| `sync [--peer URL] [--force] [--loop] [--quiet] [--json]` | two-way sync |
+| `sync [--peer URL] [--insecure] [--force] [--loop] [--quiet] [--json]` | two-way sync |
 | `publish FILE [--dry-run]` | sign templates and store them (`-` reads stdin) |
 | `validate FILE [--template] [-v]` | check records or templates; needs no node |
 | `search [TERMS...] [--sha256 H] [--author PK] [--limit N] [--json]` | search local listings |
@@ -795,9 +806,13 @@ Global options come before the command: `omi [--home DIR] [--version] COMMAND ..
 | `import FILE [--manifest M]` | verify and import a snapshot through normal admission |
 | `remove ID [--reason TEXT]` | remove a record locally and never re-admit it |
 | `doctor` | check installation and configuration |
+| `ingest ACTION` (run, status, review, deferred, reconcile, approve, reject, labels, stop) | automatic catalog import ([section 10](#automatic-catalog-import-optional); `omi ingest --help`) |
+| `serve [omi-web options]` | run the read-only search page (`omi serve --help-web`) |
+| `publish-snapshot [--torrent] [--ipfs] [--ots] ...` | write a reproducible snapshot release (`omi publish-snapshot --help`) |
 
 Exit status: 0 success, 1 error (message on stderr starting with `omi:`), 2 partial
-outcome (some records invalid or refused, or a peer not complete).
+outcome (some records invalid or refused, or a peer not complete). `omi ingest` uses its own:
+0 success, 2 failure, 3 another run holds the lock, 130 or 143 stopped by Ctrl+C or SIGTERM.
 
 Environment: `OMI_HOME` (node directory), `OMI_STRFRY` and `OMI_NAK` (use these tool paths
 instead of the installed ones).
@@ -821,9 +836,11 @@ Details: [../node/TESTING.md](../node/TESTING.md) and
 
 ## 17. Known limits of the pilot
 
-- Tested on macOS (arm64). Linux is being tested in CI; independent hosts over the
-  internet with TLS have not been tested yet.
-- No public relay, website or discovery service. Peers are configured by hand.
+- Tested on macOS (arm64) and in CI on Linux amd64 and arm64. Copying the whole index from
+  the public node piraitebay.com to a separate host, and restoring it offline, is tested in CI;
+  records flowing back from a separately administered node has not been tested yet.
+- No peer discovery. A new node starts from the peers it is given (the Docker setup starts from
+  `wss://piraitebay.com`); further peers are added by hand.
 - strfry's relay log records client IP addresses. See
   [privacy-and-security.md](privacy-and-security.md).
 - Kind 7864 and the `btmh:`, `ipfs:` and `sha256:` identifier prefixes are provisional. Do
