@@ -1879,7 +1879,7 @@ class Pages:
 </body>
 </html>
 """.format(title=h(title), site=h(c["title"]), theme=h(c["theme"]), tagline=self.tagline(), maxq=MAX_QUERY,
-           brand=('<img class="wordmark" src="/static/piraitebay-wordmark.svg" alt="%s" width="1041" height="252">' % h(c["title"]))
+           brand=('<img class="wordmark" src="/static/piraitebay-wordmark.svg" alt="%s" width="925" height="223">' % h(c["title"]))
            if c.get("wordmark") == "piraitebay" and c["theme"] == "pirate" else h(c["title"]),
            q=h(q), notice=notice, body=body, below=below, footer=self.with_omi(c["footer"]), nav=self.nav(current),
            links=" · ".join(links))
