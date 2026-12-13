@@ -129,6 +129,11 @@ section.method > p { margin: 0 0 .3rem; }
 .gwline .mono { overflow-wrap: anywhere; }
 .gwline.small a.get { font-weight: normal; }
 .gwfiles { margin: .2rem 0; font-size: .9rem; }
+.gwnote { margin: 0 0 .3rem; color: var(--muted); }
+.bignote { display: inline-block; margin-left: .2rem; font-size: .85rem; font-weight: 600; }
+.moreways { margin: .3rem 0 .2rem; font-size: .9rem; }
+.moreways > summary { color: var(--muted); }
+.moreways[open] { border-left: 1px solid var(--line); padding-left: .5rem; }
 .gwfiles li { margin: .2rem 0; overflow-wrap: anywhere; }
 .pkgwarn { border-left: 3px solid var(--strong-line); padding: .1rem 0 .1rem .5rem; margin: .2rem 0 .35rem; max-width: 46rem; }
 .ipfsopt { margin: .8rem 0; }
@@ -189,6 +194,8 @@ footer a { color: inherit; }
   .packages tr { display: flex; flex-wrap: wrap; gap: 0 .6rem; border-bottom: 1px solid var(--line); padding: .4rem 0; }
   .packages td { border: 0; padding: 0; }
   .packages td.getcell { flex: 1 1 100%; }
+  /* gateway buttons on their own line, never inside a sentence */
+  .gwline .gwwhat, .gwline .gwbtns, .gwline .bignote { display: block; margin-left: 0; }
   .packages tr.noterow { border-bottom: 1px solid var(--line); padding-top: 0; }
   .packages tr:has(+ tr.noterow) { border-bottom: 0; }
 }

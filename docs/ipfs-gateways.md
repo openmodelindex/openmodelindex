@@ -57,6 +57,16 @@ The last three re-checked the exact links a browser test clicked on a local node
 | `cloudflare-ipfs.com`, `cf-ipfs.com` | | | | No DNS records: shut down in 2024. |
 | `flk-ipfs.xyz` | | | | No DNS records. |
 
+Follow-up checks the same day:
+
+- Orbitor answered a range request for the 28.6 GB Wan-2.2 main file with 501 (132 bytes) in 0.6 s, and Filebase
+  gave no answer within 30 s. The IPFS gateway software both run (Rainbow, Boxo) serves range requests only for
+  files up to 5 GiB; the IPFS docs state the same 5 GiB limit for ipfs.io. Larger files may still download from
+  the start, but cannot resume and often time out.
+- Both gateways serve a whole folder as one tar file with `?format=tar` (`Content-Type: application/x-tar`,
+  `Content-Disposition: attachment`). Tar responses ignore range requests, so they were checked only with a GET
+  aborted after 5 s (both answered 200); a `HEAD` request got no answer within 15 s from either.
+
 Range requests matter for large files: browsers and download managers use them to resume a broken download.
 
 ## Why these defaults
@@ -74,6 +84,8 @@ Range requests matter for large files: browsers and download managers use them t
 
 ## Limits to tell visitors about
 
+- Single links over 5 GiB (a file or a whole-folder tar) are marked on the model page: "Very large: may fail in a
+  browser", with the IPFS app link kept visible and a pointer to the help page.
 - Public gateways are best effort: no availability promise, and rate limits can change without notice.
   Filebase documents 100 to 200 requests per minute for its public gateway; ChainSafe publishes no limits.
 - The first request for a file that is not cached can be slow or time out, especially for files of

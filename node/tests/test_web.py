@@ -115,6 +115,11 @@ class Base(unittest.TestCase):
         return json.loads(body)
 
 
+def section_of(body, anchor):
+    i = body.index('id="%s"' % anchor)
+    return body[i:body.index("</section>", i)]
+
+
 class Escaping(Base):
     port = 18581
 
@@ -305,14 +310,21 @@ class Semantics(Base):
         self.start([a])
         _, _, body = self.get("/listing/" + a["id"])
         self.assertIn("1.5 GB", body)
-        self.assertIn('href="magnet:?xt=urn:btih:' + "1" * 40 + "&amp;xt=urn:btmh:1220" + "2" * 64 + '"', body)
+        # the signed magnet link unchanged, plus a display name (dn) added for the BitTorrent app
+        self.assertIn('href="magnet:?xt=urn:btih:' + "1" * 40 + "&amp;xt=urn:btmh:1220" + "2" * 64 + '&amp;dn=Hybrid"', body)
         self.assertIn("BitTorrent v1 + BitTorrent v2 magnet", body)
         self.assertLess(body.index('<h2 id="downloads">'), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=Hybrid")
-        self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link: opens your BitTorrent app">Magnet<span class="visually-hidden">'
-                      ' for Hybrid</span></a> <a class="get" href="https://dl.example.invalid/m.gguf"', search)
-        self.assertIn('title="Direct HTTPS download from the website named in the listing">Direct<span class="visually-hidden"> for Hybrid</span></a>', search)
+        # every row link opens that method's section of the model page, never a download directly
+        self.assertIn('href="/model/id/%s#get-magnet"' % a["id"], search)
+        self.assertIn('href="/model/id/%s#get-direct"' % a["id"], search)
+        self.assertNotIn('href="magnet:', search)
+        self.assertNotIn('href="https://dl.example.invalid', search)
         self.assertNotIn(">Torrent", search)  # a magnet link is never called a torrent file
+        model = self.get("/model/id/" + a["id"])[2]
+        self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link: opens your BitTorrent app">Magnet<span class="visually-hidden">'
+                      ' for Hybrid</span></a>', model)
+        self.assertIn('title="Direct HTTPS download from the website named in the listing">Direct<span class="visually-hidden"> for Hybrid</span></a>', model)
         self.assertIn('<a href="https://example.invalid/src" rel="nofollow noopener noreferrer">https://example.invalid/src</a>', body)
         self.assertIn('rel="nofollow noopener noreferrer">https://dl.example.invalid/m.gguf</a>', body)
         self.assertIn("Partial or unconfirmed file list", body)
@@ -339,12 +351,16 @@ class Semantics(Base):
         b = listing("Magnet only", x="7" * 40)
         self.start([a, b])
         _, _, search = self.get("/search")
-        self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file, '
-                      'then open it in your BitTorrent app">Torrent file<span class="visually-hidden"> for Two links</span></a>', search)
-        self.assertIn('href="https://dl.example.invalid/pkg.tar" rel="nofollow noopener noreferrer" title="Direct HTTPS download from '
-                      'the website named in the listing">Direct<span class="visually-hidden"> for Two links</span></a>', search)
+        self.assertIn('href="/model/id/%s#get-torrent" title="Torrent file and what you need for it, on the model page">Torrent file<' % a["id"], search)
+        self.assertIn('href="/model/id/%s#get-direct" title="Direct download, on the model page">Direct<' % a["id"], search)
         self.assertEqual(search.count(">Torrent file<"), 1)
-        self.assertIn('magnet link: opens your BitTorrent app">Magnet<span', search)
+        self.assertIn('href="/model/id/%s#get-magnet" title="Magnet link and what you need for it, on the model page">Magnet<' % b["id"], search)
+        model = self.get("/model/id/" + a["id"])[2]
+        self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file, '
+                      'then open it in your BitTorrent app">Torrent file<span class="visually-hidden"> for Two links</span></a>', model)
+        self.assertIn('href="https://dl.example.invalid/pkg.tar" rel="nofollow noopener noreferrer" title="Direct HTTPS download from '
+                      'the website named in the listing">Direct<span class="visually-hidden"> for Two links</span></a>', model)
+        self.assertNotIn(".torrent", section_of(model, "get-magnet") if 'id="get-magnet"' in model else "")
 
     def test_author_note_is_neutral_and_third_party_warning_is_not(self):
         a = listing("Pickled", x="7" * 40)

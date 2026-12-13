@@ -111,8 +111,8 @@ class RealCatalog(Base):
         row = row_for(body, "hf/facebook/dinov2-small")
         self.assertNotIn("6529 AI, OpenFace", row)
         # Distinct packages require choosing on the model page: one link per method, each to that method's section.
-        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#get-magnet" title="Magnet: see which package it '
-                      'offers on the model page">Magnet<span class="visually-hidden"> options for dinov2-small</span>'
+        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#get-magnet" title="Magnet link and what you need '
+                      'for it, on the model page">Magnet<span class="visually-hidden"> options for dinov2-small</span>'
                       '<span aria-hidden="true"> \u203a</span></a> <a class="choose" href="/model/hf/facebook/dinov2-small#get-ipfs"', row)
         self.assertNotIn("\u00b7", row)  # separate links, never one combined link
         self.assertEqual(row.count("<a class=\"choose\""), 2)
@@ -201,7 +201,8 @@ class Synthetic(Base):
         self.assertIn("interchangeable on the basis of identical complete declared file lists (claims by their signers, "
                       "not verified bytes)", body)
         row = row_for(self.get("/search")[2], "hf/lab/tiny")
-        self.assertIn('href="magnet:?xt=urn:btih:' + "5" * 40 + '"', row)
+        self.assertIn('href="/model/hf/lab/tiny#get-magnet"', row)
+        self.assertNotIn("magnet:", row)
         self.assertIn('href="/model/hf/lab/tiny#get-ipfs"', row)  # IPFS: file and gateway are chosen on the model page
         self.assertNotIn("ipfs://", row)
         self.assertNotIn("distinct packages", row)
@@ -215,7 +216,7 @@ class Synthetic(Base):
         self.assertEqual(len(m["packages"]), 2)
         row = row_for(self.get("/search")[2], "hf/lab/tiny")
         # two torrent options: the row links to the model page instead of picking one
-        self.assertIn('href="/model/hf/lab/tiny#get-magnet" title="2 Magnet options: choose a package on the model page"', row)
+        self.assertIn('href="/model/hf/lab/tiny#get-magnet" title="2 Magnet options: choose on the model page"', row)
         self.assertNotIn("magnet:", row)
         self.assertIn('class="choose"', row)
         body = self.get("/model/hf/lab/tiny")[2]
@@ -290,7 +291,7 @@ class Synthetic(Base):
         self.assertNotIn("javascript:", body)
         self.assertNotIn("http://example.invalid", body)
         self.assertNotIn('"onmouseover', body)
-        self.assertIn('href="https://example.invalid/a&quot;onmouseover=&quot;alert(1)"', body)
+        self.assertIn('href="https://example.invalid/a&quot;onmouseover=&quot;alert(1)"', self.get("/model/hf/lab/evil")[2])
         self.assertEqual(self.api("/api/model/hf/lab/evil")["listing_count"], 1)
         self.assertEqual(self.get("/model/hf/lab/../../etc")[0], 404)
         self.assertEqual(self.get("/model/id/xyz")[0], 404)

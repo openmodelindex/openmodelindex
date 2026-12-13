@@ -18,14 +18,14 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 | Path | What |
 |---|---|
 | `/` | search box and recently listed |
-| `/search?q=...` | one result per model (see Model grouping). Full-text search on model name, title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author, any declared file or manifest sha256; 40-hex an infohash; `btmh:1220...` a v2 hash; a pasted magnet link, `ipfs://` URI or CID its listing. |
+| `/search?q=...` | one result per model (see Model grouping). Full-text search on model name, title, publisher, description and other fields; filters `format`, `license`, `quantization`, `mech` (`magnet` = `v1` or `v2`, `v1`, `v2`, `ipfs`, `https`, any of), `author` (hex pubkey), `publisher`, `sort` (`recent`, `size`, `title`), `show=all`, `page`. A 64-hex query matches an event id, author, any declared file or manifest sha256; 40-hex an infohash; `btmh:1220...` a v2 hash; a pasted magnet link, `ipfs://` URI or CID its listing. |
 | `/browse` | facet counts and all models, newest first, paginated |
 | `/model/<id>` | one model: name, one line of key facts (publisher, packages, size, license, format), then the download options per package (warnings above them), then details per package (full links, revision, license, files, signed listings). `<id>` is `hf/<owner>/<name>` or `id/<event id>` |
 | `/listing/<id>` | detail: fields, locators, files, claims, withdrawal, supersession, related and claimed-interchangeable packages, raw event |
 | `/snapshot` | "Download the index": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
 | `/connect` | relay address, `omi peer add`, Nostr kinds, JSON API |
 | `/about` | node name, public relay URL (if configured), NIP-11 from the local relay, counts, peer count, how to read the site, a link to Why open weights matter (`why_url`) |
-| `/help/download` | "How to download a model": one short section per method (Magnet, IPFS in the browser, IPFS app, Torrent file, Direct) and how to check a download. Linked from every download area and the footer; `/help` redirects here |
+| `/help/download` | "How to download a model": which method to try first, one short section per method (Magnet, IPFS in the browser, IPFS app, Torrent file, Direct), sizes and very large files, and how to check a download. Linked from every download area and the footer; `/help` redirects here |
 | `/run` | why to run a node, a link to the setup guide (`guide_url`), this node as a starting peer |
 | `/support` | the operator's donation addresses, only when `donate_enabled` is on and at least one address is valid; otherwise a redirect to `/run` |
 | `/api/models`, `/api/model/<id>` | model-level search and model pages as JSON |
@@ -78,13 +78,19 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
 - Download labels are the same everywhere: "Magnet" (a magnet link built from `x`/`btmh`; never called a
   torrent), "Torrent file" (an HTTPS `download` URL whose path ends in `.torrent`), "IPFS" (`ipfs://`) and
   "Direct" (any other HTTPS `download` URL).
-- The Get column has one link per method ("Magnet", "IPFS", ...), never one combined link. A method links
-  straight to the download only when the model has one package, one signer, one option for that method and no
-  security warning; otherwise, and always for IPFS when gateways are configured, it opens that method's section
-  of the model page: `#get-magnet`, `#get-torrent`, `#get-ipfs` or `#get-direct`.
-- On the model page each method has its own section listing the packages that offer it: package label (format,
-  quantization, main file or size when labels would repeat), size, signer when there are several, any security
-  warning about that package right before its links, then the links. Every download area says "Links are not
+- The Get column has one link per method ("Magnet", "IPFS", "Torrent file", "Direct"), never one combined link.
+  Each opens that method's section of the model page (`#get-magnet`, `#get-torrent`, `#get-ipfs`, `#get-direct`),
+  so no row link starts a download or opens an app: the visitor always sees the explanation, the choice and any
+  warning first.
+- On the model page each method has its own section of choices, numbered from 1 within the section. Options with
+  a common content address (the same BitTorrent infohash, v1 or v2, or the same IPFS CID) are one choice, because
+  the address is the content; the choice names every signer and shows every warning or note any of their listings
+  carries, before the link. Identical file lists alone never merge options across signers. "N packages with
+  different files" counts packages after joining those that share a content address.
+- Each choice is described only from signed data: format, quantization (tag, or the quantizations found in .gguf
+  file names: "all 6 quantizations (...)" or "Q4_K_M only"), file count and main file.
+- Magnet links without a display name get `&dn=` and the URL-encoded display title at render time; the hashes and
+  other parameters are unchanged and no trackers are added. Every download area says "Links are not
   checked by this node. If one fails, try another gateway or method." and links to `/help/download`.
 
 ## IPFS gateway links
@@ -97,10 +103,13 @@ placeholders. Invalid templates are ignored with a warning.
 
 - Links are built only from validated CIDs (CIDv1 base32) and declared file paths that pass the file-path check;
   each path segment is percent-encoded. Subdomain templates are skipped for CIDs longer than a DNS label.
-- A UnixFS (dag-pb) CID whose listing declares more than one file is a folder: the page links the main file
-  (largest weights file), every declared file (folded) and the folder itself (the gateway's file list). Any other
-  CID is linked as is. Each link is shown once per gateway, so the alternatives are visible.
-- The native `ipfs://` link and the CID with a Copy button stay next to the gateway links.
+- A UnixFS (dag-pb) CID whose listing declares more than one file is a folder. Visible: the main file (largest
+  weights file) with "Most models need every file in this package", and the whole folder as one tar file
+  (`?format=tar`) with its declared total size. Under "More ways": every declared file, the folder's file list,
+  and the native `ipfs://` link with the CID and a Copy button. Any other CID is linked as is. Each link is shown
+  once per gateway, so the alternatives are visible.
+- A link over 5 GiB (file or tar) is marked "Very large: may fail in a browser"; the IPFS app line then stays
+  visible, with a pointer to the help page's large-files section.
 - Gateway links are ordinary navigations to the third-party gateway (`rel="nofollow noopener noreferrer"`).
   The node never fetches, checks or proxies them, and the CSP needs no change.
 - Displayed titles drop the old importer's "(6529 AI entry ...)" suffix; the signed title is shown on the

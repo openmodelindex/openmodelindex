@@ -3,7 +3,7 @@
     python3 -m unittest discover -s node/tests -p 'test_web*.py'
 
 Gateway links are built from validated CIDs and declared file paths only and are never fetched by the node.
-HTTP ports: 18595-18597.
+HTTP ports: 18595-18598.
 """
 import os
 import re
@@ -14,15 +14,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import omi_web as W  # noqa: E402
-from test_web import A, B, T0, W1, W2, Base, label  # noqa: E402
+from test_web import A, B, T0, VER as VER_KEY, W1, W2, Base, label  # noqa: E402
 from test_web_models import CID1, CID2, catalog_events, hf, row_for  # noqa: E402
 
 RAW_CID = "bafkreigoenbejldgqlqcsfodfk4wi4hjnpjjcuqvxwc6w3uarsx3g5ulxi"  # raw codec: always a single file
 GW_PATH = "https://gw.example.org/ipfs/{cid}/{path}"
 GW_SUB = "https://{cid}.ipfs.sub.example.net/{path}"
 GW_ROOT = "https://root.example.com/ipfs/{cid}"
-MAGNET = re.compile(r"^magnet:\?xt=urn:btih:[0-9a-f]{40}(&amp;xt=urn:btmh:1220[0-9a-f]{64})?$|"
-                    r"^magnet:\?xt=urn:btmh:1220[0-9a-f]{64}$")
+MAGNET = re.compile(r"^magnet:\?(xt=urn:btih:[0-9a-f]{40}(&amp;xt=urn:btmh:1220[0-9a-f]{64})?|xt=urn:btmh:1220[0-9a-f]{64})"
+                    r"&amp;dn=[A-Za-z0-9%._~-]+$")
 
 
 def section(body, anchor):
@@ -165,7 +165,8 @@ class Downloads(Base):
                     n += 1
                     self.assertRegex(u, MAGNET)
                     self.assertNotIn("tr=", u)
-        self.assertGreater(n, 3)
+        self.assertGreaterEqual(n, 2)
+        self.assertNotIn('href="magnet:', pages[0])  # result rows never open a BitTorrent app directly
 
     def test_warning_before_links_in_every_method(self):
         ev = hf("lab/risky", "risky", kind=2003, x="5" * 40, extra=[["i", "ipfs:" + CID1]])
@@ -209,6 +210,116 @@ class Downloads(Base):
         self.assertNotIn('id="get-ipfs"', self.get("/model/hf/lab/tiny")[2])
 
 
+class Review(Base):
+    """Fixes from the novice usability review: merged content addresses, grounded descriptions, large files."""
+    port = 18598
+    cfg_extra = {"ipfs_gateways": GW_PATH}
+
+    def test_same_infohash_or_cid_is_one_choice_with_every_signer_and_warning(self):
+        a = hf("lab/same", "same", kind=2003, x="5" * 40)
+        b = hf("lab/same", "same", kind=2003, pubkey=B, x="5" * 40, created_at=T0 + 3,
+               files=[["file", "model.safetensors", "1000", W1, "weights"]])  # other file list, same infohash
+        c = hf("lab/same", "ipfs a", extra=[["i", "ipfs:" + CID1]], files=[["file", "w.bin", "7", W2, "weights"]])
+        d = hf("lab/same", "ipfs b", extra=[["i", "ipfs:" + CID1]], files=[["file", "v.bin", "8", W2, "weights"]],
+               created_at=T0 + 4)
+        warn = label("security_warning", [b["id"]], pubkey=VER_KEY, content="odd pickle in b")
+        self.start([a, b, c, d, warn])
+        self.assertEqual(len(self.api("/api/model/hf/lab/same")["packages"]), 4)  # grouping itself unchanged
+        body = self.get("/model/hf/lab/same")[2]
+        mag = section(body, "get-magnet")
+        self.assertEqual(mag.count('href="magnet:'), 1)
+        self.assertIn('<td><a class="mono" href="/search?author=%s">%s</a>, <a class="mono" href="/search?author=%s">%s</a></td>'
+                      % (A, A[:12], B, B[:12]), mag)
+        self.assertIn("odd pickle in b", mag)
+        self.assertLess(mag.index("odd pickle in b"), mag.index('href="magnet:'))
+        self.assertNotIn('id="get-magnet-2"', mag)
+        ipfs = section(body, "get-ipfs")
+        self.assertEqual(ipfs.count('href="ipfs://'), 1)
+        self.assertIn("2 packages with different files", body)  # 4 listings, but only 2 content addresses
+        self.assertNotIn("4 packages", body)
+        row = row_for(self.get("/search")[2], "hf/lab/same")
+        self.assertNotIn("magnet:", row)  # several signers and a warning: never a direct link
+
+    def test_same_cid_twice_is_not_called_different_files(self):
+        c = hf("lab/q", "q a", extra=[["i", "ipfs:" + CID1]], files=[["file", "q.gguf", "7", W2, "weights"]])
+        d = hf("lab/q", "q b", extra=[["i", "ipfs:" + CID1]], files=[["file", "q.gguf", "7", W2, "weights"],
+                                                                    ["file", "README.md", "1", W1, "model-card"]],
+               created_at=T0 + 4)
+        self.start([c, d])
+        body = self.get("/model/hf/lab/q")[2]
+        self.assertNotIn("different files", body)
+        self.assertNotIn("2 packages", body)
+        self.assertEqual(section(body, "get-ipfs").count('<tr id="get-ipfs-'), 1)
+
+    def test_file_lists_alone_never_merge_across_signers(self):
+        a = hf("lab/two", "two", kind=2003, x="5" * 40)
+        b = hf("lab/two", "two", kind=2003, pubkey=B, x="6" * 40)  # identical file list, other signer and infohash
+        self.start([a, b])
+        mag = section(self.get("/model/hf/lab/two")[2], "get-magnet")
+        self.assertEqual(mag.count('href="magnet:'), 2)
+        self.assertIn('id="get-magnet-1"', mag)
+        self.assertIn('id="get-magnet-2"', mag)
+
+    def test_descriptions_come_from_signed_file_names(self):
+        bundle = hf("lab/m-gguf", "bundle", kind=2003, x="5" * 40, fmt="gguf", files=[
+            ["file", "m-Q4_K_M.gguf", "100", W1, "weights"], ["file", "m-Q8_0.gguf", "200", W2, "weights"],
+            ["file", "m-Q5_K_M.gguf", "150", "4" * 64, "weights"], ["file", "README.md", "1", "5" * 64, "model-card"]])
+        one = hf("lab/m-gguf", "one", kind=2003, x="6" * 40, fmt="gguf",
+                 files=[["file", "m-Q4_K_M.gguf", "100", W1, "weights"]])
+        st = hf("lab/m", "st", kind=2003, x="7" * 40)
+        self.start([bundle, one, st])
+        mag = section(self.get("/model/hf/lab/m-gguf")[2], "get-magnet")
+        self.assertIn("gguf \u00b7 all 3 quantizations (Q4_K_M, Q5_K_M, Q8_0) \u00b7 4 files", mag)
+        self.assertIn("gguf \u00b7 Q4_K_M only", mag)
+        self.assertIn("safetensors \u00b7 2 files \u00b7 main file model.safetensors", section(self.get("/model/hf/lab/m")[2], "get-magnet"))
+
+    def test_folder_tar_link_large_files_and_more_ways(self):
+        big = 6 * 1024 ** 3
+        ev = hf("lab/huge", "huge", files=[["file", "a.safetensors", str(big), W1, "weights"],
+                                           ["file", "b.safetensors", str(big), W2, "weights"],
+                                           ["file", "config.json", "10", "3" * 64, "config"]],
+                extra=[["i", "ipfs:" + CID1]])
+        self.start([ev])
+        sec = section(self.get("/model/hf/lab/huge")[2], "get-ipfs")
+        self.assertIn("Most models need every file in this package.", sec)
+        self.assertIn('href="https://gw.example.org/ipfs/%s/?format=tar"' % CID1, sec)
+        self.assertIn("Whole folder as one .tar file (12.9 GB)", sec)
+        self.assertEqual(sec.count("Very large: may fail in a browser."), 2)  # main file and tar
+        self.assertIn('href="/help/download#large"', sec)
+        visible = sec[:sec.index('<details class="moreways"')]
+        self.assertIn('href="ipfs://%s"' % CID1, visible)  # the IPFS app line stays visible for very large files
+        self.assertIn('aria-label="Copy CID"', visible)
+        more = sec[sec.index('<details class="moreways"'):]
+        self.assertIn('href="https://gw.example.org/ipfs/%s/config.json"' % CID1, more)
+        self.assertIn('href="https://gw.example.org/ipfs/%s/"' % CID1, more)  # the folder's file list
+
+    def test_small_folder_folds_app_line_and_names_controls(self):
+        files = [["file", "model.safetensors", "1000", W1, "weights"], ["file", "c.json", "10", "3" * 64, "config"]]
+        a = hf("lab/pair", "a", extra=[["i", "ipfs:" + CID1]], files=files)
+        b = hf("lab/pair", "b", extra=[["i", "ipfs:" + CID2]], files=files[:1] + [["file", "d.json", "1", "6" * 64, "config"]])
+        self.start([a, b])
+        sec = section(self.get("/model/hf/lab/pair")[2], "get-ipfs")
+        self.assertIn('id="get-ipfs-1"', sec)
+        self.assertIn('id="get-ipfs-2"', sec)
+        for n in (1, 2):
+            self.assertIn('aria-label="Copy CID, choice %d"' % n, sec)
+            self.assertIn('ipfs:// link<span class="visually-hidden">, choice %d</span>' % n, sec)
+        first = sec[:sec.index('id="get-ipfs-2"')]
+        self.assertLess(first.index("?format=tar"), first.index('<details class="moreways"'))
+        self.assertGreater(first.index('href="ipfs://'), first.index('<details class="moreways"'))
+
+    def test_magnet_display_name_and_filter(self):
+        self.assertEqual(W.magnet_named("magnet:?xt=urn:btih:" + "1" * 40, "A b/c"),
+                         "magnet:?xt=urn:btih:" + "1" * 40 + "&dn=A%20b%2Fc")
+        named = "magnet:?xt=urn:btih:" + "1" * 40 + "&dn=x"
+        self.assertEqual(W.magnet_named(named, "other"), named)
+        self.start([hf("lab/f", "f", kind=2003, x="5" * 40), hf("lab/g", "g", extra=[["i", "ipfs:" + CID1]])])
+        body = self.get("/search")[2]
+        self.assertIn('<option value="magnet">Magnet</option>', body)
+        self.assertNotIn("BitTorrent v1)", body)
+        self.assertEqual(self.api("/api/models?mech=magnet")["total"], 1)
+
+
 class NoGateways(Base):
     port = 18596
     cfg_extra = {"ipfs_gateways": "none"}
@@ -225,8 +336,9 @@ class NoGateways(Base):
         sec = section(self.get("/model/hf/lab/folder")[2], "get-ipfs")
         self.assertIn('href="ipfs://%s"' % CID1, sec)
         self.assertIn("This node lists no web gateways", sec)
-        # with nothing to choose, the row links straight to the native IPFS link again
-        self.assertIn('href="ipfs://%s"' % CID1, row_for(self.get("/search")[2], "hf/lab/folder"))
+        row = row_for(self.get("/search")[2], "hf/lab/folder")
+        self.assertIn('href="/model/hf/lab/folder#get-ipfs"', row)
+        self.assertNotIn("ipfs://", row)
         self.assertIn("lists no IPFS gateways", self.get("/help/download")[2])
 
 
