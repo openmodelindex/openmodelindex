@@ -1,12 +1,13 @@
-// Layout check: no horizontal page overflow on the synthetic extreme pages at 320, 600, 1100 and 1920 px.
+// Layout check: no horizontal page overflow on the synthetic extreme pages at 320, 390, 600, 820, 1100, 1280 and 1920 px.
 //
 //   OMI_BROWSER_LAUNCHER=/path/to/launcher.mjs node node/tests/browser/overflow.mjs [port]
 //
 // The launcher module must export launchBrowser(options) returning a Playwright browser. Use your machine's
 // vetted launcher (sandboxed, current browser, temporary profile). Without a launcher the check is skipped
 // (exit 0). The script starts omi-web on 127.0.0.1 with node/tests/fixtures/web/synthetic-extreme.jsonl, opens
-// every model and listing page plus home, browse, search and help, opens every <details>, and fails (exit 1)
-// if any page is wider than the window. Every request outside the local server is blocked.
+// every model and listing page plus home, browse, search and help, opens the first row download menu by a mouse
+// click and then every <details> (row menus included), and fails (exit 1) if any page is wider than the window or a
+// row menu does not open. Every request outside the local server is blocked.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -17,7 +18,7 @@ const ROOT = join(HERE, '..', '..', '..');
 const FIXTURE = join(HERE, '..', 'fixtures', 'web', 'synthetic-extreme.jsonl');
 const PORT = Number(process.argv[2] || 18690);
 const BASE = `http://127.0.0.1:${PORT}`;
-const WIDTHS = [320, 600, 1100, 1920];
+const WIDTHS = [320, 390, 600, 820, 1100, 1280, 1920];
 const launcher = process.env.OMI_BROWSER_LAUNCHER ||
   join(process.env.HOME || '', '.config', 'browser-automation', 'safe-chromium.mjs');
 if (!existsSync(launcher)) {
@@ -69,6 +70,11 @@ try {
     const p = await c.newPage();
     for (const path of pages) {
       await p.goto(BASE + path);
+      const menu = p.locator('details.getmenu > summary').first();
+      if (await menu.count()) {
+        await menu.click();
+        if (!(await menu.evaluate(s => s.parentElement.open))) failures.push(`${w}px ${path}: a row menu did not open on click`);
+      }
       await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
       const o = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
       if (o.sw > o.cw) failures.push(`${w}px ${path}: page ${o.sw}px wide in a ${o.cw}px window`);

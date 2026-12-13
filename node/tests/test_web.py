@@ -11,6 +11,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -113,6 +114,25 @@ class Base(unittest.TestCase):
         st, _, body = self.get(path)
         self.assertEqual(st, 200, body[:300])
         return json.loads(body)
+
+
+def get_cell(html):
+    """The Get cell(s) of result rows."""
+    return "".join(re.findall(r'<td class="getvia">(.*?)</td></tr>', html, re.S))
+
+
+def direct_links(html):
+    """Links a result row opens at once: Get cell links outside any menu."""
+    return re.findall(r'<a class="get" href="([^"]+)"', re.sub(r"<details.*?</details>", "", get_cell(html), flags=re.S))
+
+
+def menus(html):
+    """The row menus of the Get cells: (summary text without markup, panel html)."""
+    out = []
+    for summary, panel in re.findall(r'<details class="getmenu[^"]*"><summary[^>]*>(.*?)</summary>(.*?)</details>',
+                                     get_cell(html), re.S):
+        out.append((re.sub(r"<[^>]+>", "", re.sub(r'<span class="visually-hidden">.*?</span>', "", summary)).strip(), panel))
+    return out
 
 
 def section_of(body, anchor):
@@ -297,8 +317,11 @@ class Semantics(Base):
         self.assertLess(body.index("Security warning (1)"), body.index('<h2 id="downloads">'))
         _, _, results = self.get("/search")
         self.assertIn('<span class="mark">warning</span>', results)
-        self.assertNotIn('href="magnet:', results)
-        self.assertNotIn("pickle payload", results)
+        self.assertEqual(direct_links(results), [])  # a warned option is never one click away
+        (label_, panel), = menus(results)
+        self.assertEqual(label_, "Magnet \u25be")
+        self.assertLess(panel.index("pickle payload"), panel.index('href="magnet:'))
+        self.assertLess(panel.index('class="menuwarn"'), panel.index("<a "))
         self.assertNotIn('class="alert', results)
         d = self.api("/api/listing/" + a["id"])
         self.assertEqual(sorted(l["claim"] for l in d["labels"]), ["origin_match", "security_warning"])
@@ -315,11 +338,10 @@ class Semantics(Base):
         self.assertIn("BitTorrent v1 + BitTorrent v2 magnet", body)
         self.assertLess(body.index('<h2 id="downloads">'), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=Hybrid")
-        # every row link opens that method's section of the model page, never a download directly
-        self.assertIn('href="/model/id/%s#get-magnet"' % a["id"], search)
-        self.assertIn('href="/model/id/%s#get-direct"' % a["id"], search)
-        self.assertNotIn('href="magnet:', search)
-        self.assertNotIn('href="https://dl.example.invalid', search)
+        # one plain option per method: the row links straight to it (canonical magnet with a display name)
+        self.assertEqual(direct_links(search), ["magnet:?xt=urn:btih:" + "1" * 40 + "&amp;xt=urn:btmh:1220" + "2" * 64 +
+                                                "&amp;dn=Hybrid", "https://dl.example.invalid/m.gguf"])
+        self.assertIn('href="/model/id/%s"' % a["id"], search)  # the name still opens the model page
         # a magnet link is never called a torrent file (the Get filter below the search bar names every method)
         self.assertNotIn(">Torrent", search[search.index('<main'):])
         model = self.get("/model/id/" + a["id"])[2]
@@ -343,8 +365,12 @@ class Semantics(Base):
         self.assertIn('data-copy="' + cid + '"', body)
         self.assertLess(body.index('<h2 id="downloads">'), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=IPFS")
-        self.assertIn('<a class="choose" href="/model/id/%s#get-ipfs"' % a["id"], search)
-        self.assertNotIn(cid, search)  # no CID in result rows
+        # one option: straight to the first configured gateway, the other ways one click away in a small menu
+        gw = self.cfg["gateways"][0]["template"].replace("{cid}", cid).replace("{path}", "")
+        self.assertEqual(direct_links(search), [gw])
+        (_, panel), = menus(search)
+        self.assertIn('href="ipfs://%s"' % cid, panel)
+        self.assertIn('href="/model/id/%s#get-ipfs">All details' % a["id"], panel)
 
     def test_torrent_file_label_only_for_torrent_urls(self):
         a = listing("Two links", kind=7864, extra=[["download", "https://dl.example.invalid/pkg.torrent"],
@@ -352,10 +378,13 @@ class Semantics(Base):
         b = listing("Magnet only", x="7" * 40)
         self.start([a, b])
         _, _, search = self.get("/search")
-        self.assertIn('href="/model/id/%s#get-torrent" title="Torrent file and what you need for it, on the model page">Torrent file<' % a["id"], search)
-        self.assertIn('href="/model/id/%s#get-direct" title="Direct download, on the model page">Direct<' % a["id"], search)
+        self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Downloads a .torrent '
+                      'file from dl.example.invalid; open it in your BitTorrent app, 1.0 KB">Torrent file<', search)
+        self.assertIn('href="https://dl.example.invalid/pkg.tar" rel="nofollow noopener noreferrer" title="Direct HTTPS download '
+                      'from dl.example.invalid, the website named in the listing, 1.0 KB">Direct<', search)
         self.assertEqual(search[search.index('<main'):].count(">Torrent file<"), 1)
-        self.assertIn('href="/model/id/%s#get-magnet" title="Magnet link and what you need for it, on the model page">Magnet<' % b["id"], search)
+        self.assertIn('href="magnet:?xt=urn:btih:%s&amp;dn=Magnet%%20only" title="Magnet link: opens your BitTorrent app, 1.0 KB">Magnet<'
+                      % ("7" * 40), search)
         model = self.get("/model/id/" + a["id"])[2]
         self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file, '
                       'then open it in your BitTorrent app">Torrent file<span class="visually-hidden"> for Two links</span></a>', model)
@@ -372,7 +401,10 @@ class Semantics(Base):
         self.assertNotIn('role="alert"', body)
         _, _, results = self.get("/search")
         self.assertNotIn('class="mark"', results)
-        self.assertNotIn('href="magnet:', results)  # any security claim still sends the row to the model page
+        self.assertEqual(direct_links(results), [])  # any security claim, even the signer's own note, needs a menu
+        (_, panel), = menus(results)
+        self.assertNotIn('class="menuwarn"', panel)  # a routine note is not a third-party warning
+        self.assertLess(panel.index("Note from the signer"), panel.index('href="magnet:'))
 
     def test_npub(self):
         self.assertEqual(W.npub("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),

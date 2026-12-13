@@ -1274,6 +1274,16 @@ def facets(db, col, limit=60):
                       " AND superseded = 0 GROUP BY %s ORDER BY c DESC, v LIMIT ?" % (col, col, col), (limit,)).fetchall()
 
 
+def facet_text(col, value):
+    """A facet value as shown. Facets filter on the declared tag, so a "mixed" format tag (several formats in one
+    package) stays one facet, named in plain words."""
+    if col == "license":
+        return license_text(value)
+    if col == "format" and (value or "").lower() == "mixed":
+        return "mixed formats"
+    return value
+
+
 def load_event(db, eid):
     r = db.execute("SELECT json FROM events WHERE id=? AND valid=1", (eid,)).fetchone()
     return json.loads(r[0]) if r else None
@@ -1491,6 +1501,8 @@ def model_group(db, gkey, trusted=frozenset()):
     return {"id": gkey, "name": first["gname"] or first["title"], "owner": first["gowner"],
             "canonical": first["gcanon"] or "", "upstream_host": first["ghost"] or "",
             "publishers_claimed": distinct("publisher"), "formats": distinct("format"),
+            "weight_formats": sorted(set(f for m in shown for f in listing_formats(m["row"]["format"],
+                                                                                   listing_files(m["event"]))), key=str.lower),
             "quantizations": distinct("quantization"), "licenses": distinct("license"),
             "size_min": min(sizes) if sizes else 0, "size_max": max(sizes) if sizes else 0,
             "created_at": max(m["row"]["created_at"] for m in shown),
@@ -1515,20 +1527,72 @@ def published_basis(members, ts):
                                 if m["row"]["published"] == ts and V.published_basis(m["event"]))))[:200]
 
 
-def format_name(fmt):
-    """Display name of a declared format: "mixed" means the package holds several formats."""
-    return "several formats" if (fmt or "").lower() == "mixed" else (fmt or "-")
+# Weight formats derived from a declared file list, for listings whose format tag is "mixed" or missing. One generic
+# rule for every listing: the format of a weights file is its file extension (lowercase, clipped), with the few
+# alternative spellings below folded together. Files that are clearly not weights are ignored.
+FORMAT_ALIASES = {"pth": "pt", "hdf5": "h5", "safetensor": "safetensors"}
+NON_WEIGHT_EXT = {"md", "txt", "json", "yaml", "yml", "toml", "ini", "cfg", "py", "ipynb", "sh", "jinja", "j2", "html",
+                  "htm", "csv", "tsv", "png", "jpg", "jpeg", "gif", "svg", "webp", "pdf", "tiktoken", "lock", "sum",
+                  "gitattributes", "gitignore", "license", "rst", "xml", "spm", "vocab", "sig", "asc", "sha256", "log"}
+NON_WEIGHT_STEMS = ("readme", "license", "licence", "notice", "copying", "tokenizer", "vocab", "merges", "config",
+                    "special_tokens", "added_tokens", "generation_config", "preprocessor", "chat_template", "spiece",
+                    "sentencepiece")
+EN_DASH = "\u2013"  # shown for an unknown value; never an em dash
+
+
+def file_format(path):
+    """The weight format of one declared file from its extension, or None for a file that is not weights."""
+    base = clean(path).rsplit("/", 1)[-1].lower()
+    stem, dot, ext = base.lstrip(".").rpartition(".")
+    if not dot or not stem or not ext or ext in NON_WEIGHT_EXT or base.lstrip(".").startswith(NON_WEIGHT_STEMS):
+        return None
+    return clip(FORMAT_ALIASES.get(ext, ext), 16)
+
+
+def weight_formats(files):
+    """Formats of the declared weights files: files with role "weights", or every file when the listing declares no
+    roles, by file_format(). Largest total size first. [] when nothing can be derived."""
+    roles = any(f[2] for f in files)
+    totals = {}
+    for path, size, role in files:
+        if roles and role != "weights":
+            continue
+        fmt = file_format(path)
+        if fmt:
+            totals[fmt] = totals.get(fmt, 0) + (size or 0)
+    return sorted(totals, key=lambda k: (-totals[k], k))
+
+
+def listing_formats(fmt, files):
+    """Formats of one listing: its format tag, or the formats derived from its file list when the tag is "mixed" or
+    missing."""
+    fmt = (fmt or "").strip()
+    if fmt and fmt.lower() != "mixed":
+        return [fmt]
+    return weight_formats(files)
+
+
+def format_text(formats, limit=4):
+    """Formats as one short text, "gguf, safetensors"; an en dash when none are known."""
+    out = list(dict.fromkeys(formats))
+    if not out:
+        return EN_DASH
+    return ", ".join(out[:limit]) + (", ..." if len(out) > limit else "")
+
+
+def format_name(fmt, files=()):
+    """Display name of one listing's format (see listing_formats)."""
+    return format_text(listing_formats(fmt, files))
 
 
 def format_list(formats):
-    """Formats for a result row; "mixed" is dropped when a real format is also present."""
-    real = [f for f in formats if f.lower() != "mixed"]
-    return ", ".join(real) or ("several formats" if formats else "-")
+    """Formats for a model: already derived values, joined; an en dash when none."""
+    return format_text([f for f in formats if f.lower() != "mixed"])
 
 
 def package_label(m):
     r = m["row"]
-    bits = [clip(format_name(r["format"]), 24)]
+    bits = [clip(format_name(r["format"], listing_files(m["event"])), 24)]
     if r["quantization"]:
         bits[0] += " " + clip(r["quantization"], 24)
     bits.append(human_size(r["size"]))
@@ -1605,7 +1669,7 @@ def describe(m):
     r, ev = m["row"], m["event"]
     files = listing_files(ev)
     quants = gguf_quants(f[0] for f in files)
-    bits = [clip(format_name(r["format"]), 24)]
+    bits = [clip(format_name(r["format"], files), 24)]
     if len(quants) > 1:
         shown = ", ".join(quants[:8]) + (", ..." if len(quants) > 8 else "")
         bits.append("%s%d quantizations (%s)" % ("all " if V.tag_value(ev, "files_complete") == "true" else "",
@@ -1694,6 +1758,82 @@ def content_group_count(packages):
             else:
                 seen[a] = i
     return len(set(find(i) for i in range(len(packages))))
+
+
+def host_of(url):
+    return urllib.parse.urlsplit(url).hostname or ""
+
+
+def row_options(g, kind, gateways):
+    """Download options of one method for a result row, as plain data, by one rule for every model. The options
+    are the method's choices (Pages.choices: merged only on an equal complete content address, so signers stay
+    separate). Each option has a name (Pages.purpose_names, else its signed description), the size of what its
+    link downloads, its signers, every security warning or signer's note about its listings, and its links:
+      magnet: the canonical magnet link (content address only, no signer-supplied trackers) with a display name;
+      IPFS: one HTTPS link per configured gateway, to the main file when the folder declares exactly one weights
+            file, else to the whole folder as one .tar file (or the CID itself for a single file), then the native
+            ipfs:// link for an IPFS app; with no gateways only the native link;
+      torrent file and direct: the validated HTTPS URL.
+    "direct" is the link a row may open at once: only when the method has exactly one option, with no warning or
+    note from any signer, not a very large IPFS gateway download (over 5 GiB, where browser downloads often fail;
+    marked "very large" in the menu, where the IPFS app link stays), and carried by every
+    signer of the model (so a second signer can never put its own content behind a plain row link: when signers
+    differ, the menu names them). Otherwise None and the row shows a menu."""
+    cs = Pages.choices(g, kind)
+    if not cs:
+        return None
+    listings = [c["members"][0]["row"]["id"] for c in cs]
+    names = Pages.purpose_names(cs) if len(set(listings)) == len(cs) else None
+    opts = []
+    for i, c in enumerate(cs):
+        ms = c["members"]
+        title = display_title(ms[0]["row"]["title"])
+        if names:
+            name = names[i]
+        else:
+            name = clip(describe(ms[0]), 60)
+            if listings.count(listings[i]) > 1:  # several links of one listing
+                name += ", link %d" % listings[:i + 1].count(listings[i])
+        sizes = [mm["row"]["size"] for mm in ms if mm["row"]["size"]]
+        size = max(sizes) if sizes else 0
+        warnings = [{"author": w["author"], "listing_signer": mm["row"]["pubkey"],
+                     "third_party": w["author"] != mm["row"]["pubkey"],
+                     "text": clip(w["explanation"] or "(no explanation given)", 300)}
+                    for mm in ms for w in mm["warnings"]]
+        links, what = [], ""
+        if kind == "ipfs":
+            cid = c["loc"][len("ipfs://"):]
+            ev = max((mm["event"] for mm in ms), key=lambda e: len(listing_files(e)))
+            folder, files = ipfs_files(ev, cid)
+            path, tar, what = None, False, "the package"
+            if folder:
+                if weights_count(files) == 1:
+                    path, size, what = files[0][0], files[0][1], "main file " + files[0][0]
+                else:
+                    tar, size, what = True, sum(f[1] for f in files), "whole package as .tar"
+            elif len(files) == 1:
+                size, what = files[0][1], files[0][0]
+            for gw in gateways:
+                url = gateway_url(gw, cid, path)
+                if url and tar:
+                    url += "?format=tar"
+                    url = url if V.check_https(url) is None else None
+                if url:
+                    links.append({"href": url, "text": gw["name"], "gateway": gw["name"], "tar": tar})
+            links.append({"href": c["loc"], "text": "IPFS app", "gateway": None, "tar": False})
+        elif kind == "magnet":
+            links.append({"href": magnet_named(c["loc"], title), "text": "Magnet"})
+        else:
+            links.append({"href": c["loc"], "text": "Torrent file" if kind == "torrent" else "Download"})
+        # very large matters only for a download in the browser (an IPFS gateway link); BitTorrent copes
+        large = size > LARGE_FILE and any(lk.get("gateway") for lk in links)
+        opts.append({"name": name, "size": size, "large": large, "signers": c["signers"],
+                     "warnings": warnings, "links": links, "what": what})
+    one = opts[0]
+    plain = len(opts) == 1 and not one["warnings"] and not one["large"] and set(one["signers"]) >= set(g["signers"])
+    direct = one["links"][0] if plain else None
+    return {"kind": kind, "options": opts, "direct": direct,
+            "signers": sorted(set(k for o in opts for k in o["signers"]))}
 
 
 def model_json(g):
@@ -2017,28 +2157,99 @@ class Pages:
                 '<a href="/help/download">How to download</a></p>')
 
     def get_via(self, g):
-        """Download methods for a result row, one link per method. Each opens that method's section of the model page,
-        so visitors see the explanation, the package choice and any warning before a download starts."""
-        opts = [(key, g["get"][key]) for key in TRANSPORT_ORDER if g["get"][key]]
-        if not opts:
-            return '<span class="muted">none</span>'
+        """Download methods for a result row, by row_options(): a method with one plain option links straight to the
+        download; several options, any warning or note, or a very large file give a small menu that opens in place
+        (no page load), with every option on one line, warnings before links, and "All details" on the model page."""
         out = []
-        for key, o in opts:
-            label = TRANSPORT_LABELS[key]
-            if g["warnings"]:
-                title = "Read the security warning on the model page first"
-            elif len(g["signers"]) > 1:
-                title = "Listed by %d signers: choose on the model page" % len(g["signers"])
-            elif len(o) > 1:
-                title = "%d %s options: choose on the model page" % (len(o), label)
-            else:
-                title = {"magnet": "Magnet link and what you need for it, on the model page",
-                         "torrent": "Torrent file and what you need for it, on the model page",
-                         "ipfs": "Downloads in your browser: choose a file and gateway on the model page",
-                         "https": "Direct download, on the model page"}[key]
-            out.append('<a class="choose" href="/model/%s#%s" title="%s">%s<span class="visually-hidden"> options for %s</span>'
-                       '<span aria-hidden="true"> \u203a</span></a>' % (h(g["id"]), METHOD_ANCHOR[key], h(title), h(label), b(g["name"])))
-        return " ".join(out)
+        for key in TRANSPORT_ORDER:
+            ro = row_options(g, key, self.cfg["gateways"]) if g["get"][key] else None
+            if ro:
+                out.append(self.row_method(g, ro, len(g["signers"]) > 1))
+        return " ".join(out) or '<span class="muted">none</span>'
+
+    @staticmethod
+    def option_link(kind, link, sr, extra=""):
+        """One download link of a row option. sr: words for screen readers. extra: more words for the title."""
+        if kind == "magnet":
+            return ('<a class="get" href="%s" title="Magnet link: opens your BitTorrent app%s">%s</a>' % (
+                h(link["href"]), h(extra), h(link["text"]) + sr))
+        if kind == "ipfs" and link["gateway"]:
+            title = "Downloads %s over HTTPS from %s, a public IPFS gateway run by a third party, not by this node" % (
+                "the whole package as one .tar file" if link["tar"] else "it", link["gateway"])
+        elif kind == "ipfs":
+            title = "Needs an IPFS app or a browser with IPFS support"
+        elif kind == "torrent":
+            title = "Downloads a .torrent file from %s; open it in your BitTorrent app" % host_of(link["href"])
+        else:
+            title = "Direct HTTPS download from %s, the website named in the listing" % host_of(link["href"])
+        rel = ' rel="nofollow noopener noreferrer"' if link["href"].startswith("https://") else ""
+        return '<a class="get" href="%s"%s title="%s%s">%s</a>' % (h(link["href"]), rel, h(title), h(extra), h(link["text"]) + sr)
+
+    def row_method(self, g, ro, multi_signer):
+        kind = ro["kind"]
+        label = TRANSPORT_LABELS[kind]
+        details = '<a class="alldetails" href="/model/%s#%s">All details<span class="visually-hidden"> about %s for %s</span></a>' % (
+            h(g["id"]), METHOD_ANCHOR[kind], h(label), b(g["name"]))
+        if ro["direct"]:
+            o = ro["options"][0]
+            extra = "".join([", %s" % human_size(o["size"]) if o["size"] else "",
+                             ", signed by %s" % ", ".join(short(k) for k in o["signers"]) if multi_signer else ""])
+            link = self.option_link(kind, dict(ro["direct"], text=label), '<span class="visually-hidden"> for %s</span>' % b(g["name"]),
+                                    extra)
+            if len(o["links"]) < 2:
+                return link
+            # IPFS: the other gateways and the IPFS app stay one click away
+            return link + ('<details class="getmenu split"><summary title="Other ways to get it with IPFS"><span aria-hidden="true">'
+                           '\u25be</span><span class="visually-hidden">More IPFS links for %s</span></summary>'
+                           '<div class="menupanel">%s%s</div></details>' % (b(g["name"]), self.menu_lines(ro, multi_signer, g), details))
+        opts = ro["options"]
+        warned = sum(1 for o in opts if any(w["third_party"] for w in o["warnings"]))
+        why = ["%d options" % len(opts)] if len(opts) > 1 else []
+        if warned:
+            why.append("security warning")
+        elif any(o["warnings"] for o in opts):
+            why.append("note from the signer")
+        if any(o["large"] for o in opts):
+            why.append("very large")
+        shown = sum(1 for o in opts[:FOLD] if any(w["third_party"] for w in o["warnings"]))
+        head = ""
+        if warned:
+            where = ("this option" if len(opts) == 1 else "%d of the options below" % shown if shown == warned else
+                     "%d of the options below and %d listed on the model page" % (shown, warned - shown) if shown else
+                     "%d option%s listed on the model page" % (warned, "" if warned == 1 else "s"))
+            head = '<p class="menuwarn"><strong>Security warning</strong> on %s. Read it before downloading.</p>' % where
+        return ('<details class="getmenu"><summary title="%s">%s<span class="visually-hidden"> options for %s</span>'
+                '<span aria-hidden="true"> \u25be</span></summary><div class="menupanel">%s%s%s</div></details>') % (
+            h(", ".join(why)), h(label), b(g["name"]), head, self.menu_lines(ro, multi_signer, g), details)
+
+    def menu_lines(self, ro, multi_signer, g):
+        """The options of a row menu, one line each: name, size, signers when the model has several, then any warning
+        or note, then the links. Long lists stay bounded: the rest are on the model page."""
+        kind, opts = ro["kind"], ro["options"]
+        items = []
+        for n, o in enumerate(opts[:FOLD], 1):
+            meta = [human_size(o["size"]) if o["size"] else "size not declared"]
+            if kind == "ipfs" and o["what"] and o["what"] not in o["name"]:
+                meta.insert(0, clip(o["what"], 60))
+            if multi_signer:
+                meta.append("signed by " + ", ".join(short(k) for k in o["signers"]))
+            warn = "".join(
+                ('<span class="optwarn"><strong>Security warning</strong> from <bdi class="mono">%s</bdi> about the listing '
+                 'signed by <bdi class="mono">%s</bdi>: <span class="pre">%s</span></span>' % (
+                     h(short(w["author"])), h(short(w["listing_signer"])), b(w["text"])))
+                if w["third_party"] else
+                '<span class="optnote">Note from the signer: <span class="pre">%s</span></span>' % b(w["text"])
+                for w in o["warnings"])
+            sr = '<span class="visually-hidden">, %s%s</span>' % (("option %d, " % n) if len(opts) > 1 else "", b(o["name"]))
+            links = " ".join(self.option_link(kind, lk, sr) for lk in o["links"])
+            items.append('<li><span class="optname">%s</span> <span class="optmeta">%s%s</span>%s<span class="optlinks">%s</span></li>' % (
+                b(o["name"]), h(", ".join(meta)), ' <span class="bigtag">very large</span>' if o["large"] else "", warn, links))
+        if len(opts) > FOLD:
+            rest = opts[FOLD:]
+            warned = sum(1 for o in rest if any(w["third_party"] for w in o["warnings"]))
+            items.append('<li class="optmore">%d more on the model page%s</li>' % (
+                len(rest), (", %d with a security warning" % warned) if warned else ""))
+        return '<ul class="menuopts">%s</ul>' % "".join(items)
 
     def get_nav(self, s, path):
         """Download method filter right below the search bar: plain links, the selected one marked. On search
@@ -2056,7 +2267,7 @@ class Pages:
 
     def published_cell(self, ts):
         if ts is None:
-            return '<span class="muted">unknown</span>'
+            return '<span class="nodate" title="date unknown"><span aria-hidden="true">%s</span><span class="visually-hidden">date unknown</span></span>' % EN_DASH
         return '<time datetime="%s">%s</time>' % (h(when(ts, True)), h(when(ts, True)))
 
     def results_table(self, groups):
@@ -2077,12 +2288,12 @@ class Pages:
             if len(g["signers"]) > 1:
                 marks.append("%d signers" % len(g["signers"]))
             mark = "".join(' <span class="mark">%s</span>' % h(m) for m in marks)
-            fmt = format_list(g["formats"])
+            fmt = format_list(g["weight_formats"])
             out.append('<tr><td class="modelname"><a href="/model/%s" title="%s">%s</a>%s</td>'
-                       '<td class="pub" title="%s">%s</td><td class="fmt" title="%s">%s</td><td class="num modelsize">%s</td>'
+                       '<td class="pub" title="%s">%s</td><td class="fmt" title="%s">%s</td><td class="num modelsize" title="%s">%s</td>'
                        '<td class="pubdate">%s</td><td class="getvia">%s</td></tr>' % (
                            h(g["id"]), h(g["name"]), b(g["name"]), mark, h(g["owner"]), b(clip(g["owner"], 40)), h(fmt),
-                           b(clip(fmt, 40)),
+                           b(clip(fmt, 40)), h(size_range(g["size_min"], g["size_max"])),
                            h(size_range(g["size_min"], g["size_max"])), self.published_cell(g["published"]), self.get_via(g)))
         out.append("</tbody></table>")
         out.append('<p class="howto small">Magnet, IPFS and the other methods explained: <a href="/help/download">How to download</a></p>')
@@ -2111,7 +2322,7 @@ class Pages:
             for r in facets(db, col):
                 sel = " selected" if r["v"] == current else ""
                 seen = seen or bool(sel)
-                opts.append('<option value="%s"%s>%s (%d)</option>' % (h(r["v"]), sel, h(license_text(r["v"]) if col == "license" else r["v"]), r["c"]))
+                opts.append('<option value="%s"%s>%s (%d)</option>' % (h(r["v"]), sel, h(facet_text(col, r["v"])), r["c"]))
             if current and not seen:
                 opts.append('<option value="%s" selected>%s</option>' % (h(current), h(current)))
             return '<select name="%s" aria-label="%s">%s</select>' % (name, label, "".join(opts))
@@ -2185,7 +2396,7 @@ class Pages:
             if items:
                 blocks.append('<div class="facet"><h2>%s</h2><ul>%s</ul></div>' % (label, "".join(
                     '<li><a href="/search?%s" title="%s">%s</a> <span class="count">%d</span></li>' % (
-                        h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), b(clip(license_text(r["v"]) if col == "license" else r["v"], 40)), r["c"]) for r in items)))
+                        h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), b(clip(facet_text(col, r["v"]), 40)), r["c"]) for r in items)))
         total, hidden, keys = s.run_models(db)
         body = ('<h1>Browse</h1><div class="facets">%s</div>'
                 '<h2 class="section">All models <span class="count">%d, newest first.%s</span></h2>%s%s'
@@ -2468,7 +2679,7 @@ class Pages:
         out = ['<h1 dir="auto">%s</h1>' % h(display_title(L["title"]))]
         gk = db.execute("SELECT gkey FROM listings WHERE id=?", (eid,)).fetchone()[0]
         gcount = db.execute("SELECT COUNT(*) FROM listings WHERE gkey=?", (gk,)).fetchone()[0]
-        fmt = format_name(tv("format")) + ((" " + tv("quantization")) if tv("quantization") else "")
+        fmt = format_name(tv("format"), listing_files(ev)) + ((" " + tv("quantization")) if tv("quantization") else "")
         out.append(self.facts_line([b(L["publisher"]), h(human_size(L["size"])), b(license_text(tv("license"))), b(fmt),
                                     '<a href="/model/%s">%s</a>' % (h(gk), "All %d packages of this model" % gcount if gcount > 1 else "Model page")]))
         # prominent state, before any download
@@ -2625,7 +2836,7 @@ class Pages:
         multi_signer = len(g["signers"]) > 1
         facts = ['<a href="/search?publisher=%s">%s</a>' % (h(urllib.parse.quote(g["owner"], safe="")), b(g["owner"])) if g["owner"] else "",
                  "%d packages" % n_pk if n_pk > 1 else "", h(size_range(g["size_min"], g["size_max"])),
-                 b(", ".join(dict.fromkeys(license_text(x) for x in g["licenses"]))), b(format_list(g["formats"])), self.published_fact(g)]
+                 b(", ".join(dict.fromkeys(license_text(x) for x in g["licenses"]))), b(format_list(g["weight_formats"])), self.published_fact(g)]
         out.append(self.facts_line(facts))
         # context and warnings before any download
         if multi_signer:

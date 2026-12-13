@@ -39,7 +39,8 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
   used as a publication date or as a fallback for ordering.
 - A model's date is the earliest known date among its visible listings, so a later copy, mirror or rediscovery
   of an old model is not new. Shown as "Published YYYY-MM-DD" on the model page and in a Published column on
-  wide screens; "date unknown" in muted text otherwise.
+  wide screens. An unknown date is "date unknown" on the model page and an en dash (with the hidden words "date
+  unknown" for screen readers) in result rows.
 - Latest models, Browse, the Get filter and the Newest sort all use one order: known dates newest first, then
   unknown dates, then by name. Search keeps relevance as its default, with the same date as the tiebreak.
 
@@ -59,8 +60,8 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
   bordered box above the download options on the model and listing pages, attributed to the signer (and marked
   when the signer is in `trusted_verifiers`), and a small neutral "warning" mark in result rows. Warnings the
   listing's own author signed about it (routine file-format cautions such as pickle-capable files) are a small
-  neutral note next to that package's download options. No warning is coloured red, and result rows never show
-  warning text. Any security warning sends the row's links to the model page instead of a direct download.
+  neutral note next to that package's download options. No warning is coloured red. In result rows any warning
+  or note about an option turns that method into a menu that shows the warning before any link (see Get).
 - Related packages share at least one declared weight digest (not transitive). "Matching declared package"
   means both complete file lists are identical. Neither is called interchangeable. Only a
   `package_equivalence` label makes that claim, and the page names its signer and whether the signer is in
@@ -87,20 +88,37 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
   and its repository name is the base name plus format suffixes only (`Qwen3-0.6B-GGUF`). Otherwise the
   `base_model` claim is shown as "derived from" and the package keeps its own group.
 - Any other listing is its own group. Grouping is only a display convenience: for every host, listings by
-  different signers never become one package, and search rows always link to the model page's method sections.
+  different signers never become one package.
 - Inside a group, listings are one interchangeable package only when their complete declared file lists are
   identical, or a confirmed `package_equivalence` label by a `trusted_verifiers` key links them. Shared weight
   digests never do.
 - Groups are formed before filtering: a model matches when any of its listings matches; counts, facets, sorting
   and pages are per model. Withdrawn and superseded listings never appear as download options.
-- Result rows have five columns: Model, Publisher, Format, Size, Get. No CIDs, hashes or keys appear in rows.
+- Result rows have six columns: Model, Publisher, Format, Size, Published, Get. Model takes the free width; the
+  short columns have fixed widths and clip long values with the full value in a title. Format is the declared
+  format, or for a `mixed` or missing format tag the weight formats derived from the declared file list (files
+  with role `weights`, or every file when no roles are declared; the file extension, with `pth` as `pt`;
+  README, LICENSE, config, tokenizer, text, JSON and similar files ignored; unknown extensions shown as they are,
+  clipped). An en dash when nothing can be derived. The model and listing pages use the same rule; the Format
+  facet and filter keep the declared tag (`mixed` is shown as "mixed formats").
 - Download labels are the same everywhere: "Magnet" (a magnet link built from `x`/`btmh`; never called a
   torrent), "Torrent file" (an HTTPS `download` URL whose path ends in `.torrent`), "IPFS" (`ipfs://`) and
   "Direct" (any other HTTPS `download` URL).
-- The Get column has one link per method ("Magnet", "IPFS", "Torrent file", "Direct"), never one combined link.
-  Each opens that method's section of the model page (`#get-magnet`, `#get-torrent`, `#get-ipfs`, `#get-direct`),
-  so no row link starts a download or opens an app: the visitor always sees the explanation, the choice and any
-  warning first.
+- The Get column has one entry per method ("Magnet", "IPFS", "Torrent file", "Direct"), never one combined link.
+  The model name opens the model page. One rule decides each entry (`row_options`): the options are the method's
+  choices after merging equal complete content addresses (the same rule as the model page). The entry is a
+  direct link only when there is exactly one option, no security warning or signer's note applies to it, it is
+  not an IPFS gateway download over 5 GiB, and every signer of the model carries it. Direct links: the canonical
+  magnet link (content address only, plus `dn`; no signer-supplied `tr` or `ws`), the first configured IPFS
+  gateway (the main file when the folder declares one weights file, else the folder as one `.tar`, or the CID
+  itself), or the validated HTTPS URL. A direct IPFS link has a small menu beside it with the other gateways and
+  the IPFS app link. With `ipfs_gateways = none` IPFS links are native `ipfs://` links.
+- Otherwise the entry is a menu: a native `<details>` that opens in place without a page load (click, Enter or
+  Space; `copy.js` adds Escape and click-outside closing). Its panel floats over the rows below, anchored right on
+  wide screens and spanning the row on narrow ones. A third-party warning puts a bordered note at the top of the
+  panel, before every link. Then one line per option (first 10; the rest are counted and left to the model page):
+  its grounded name, size, signers when the model has several, any warning or note, then its links; last, "All
+  details" opens that method's section of the model page.
 - On the model page each method has its own section of choices, numbered from 1 within the section. Options are
   one choice only when their complete content addresses are equal (every BitTorrent `xt`, v1 and v2, or the CID);
   overlap is not enough, so a signer cannot pair someone else's v1 infohash with a v2 hash of its own. The link of
@@ -122,8 +140,11 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
 - The large-file note ignores undeclared sizes; if no size is known it says "Some files are very large."
 - `node/tests/test_web_guard.py` fails if `omi_web.py` or `style.css` names an archive, source, publisher or
   model from `catalog/` outside comments, or holds a 64-hex literal. `node/tests/browser/overflow.mjs` checks for
-  horizontal overflow on the synthetic pages at 320, 600, 1100 and 1920 px (`OMI_BROWSER_LAUNCHER=<module>`
-  names a vetted launcher exporting `launchBrowser`; skipped without one).
+  horizontal overflow on the synthetic pages at 320, 390, 600, 820, 1100, 1280 and 1920 px with the row menus
+  open (`OMI_BROWSER_LAUNCHER=<module>` names a vetted launcher exporting `launchBrowser`; skipped without one).
+  `node/tests/browser/interact.mjs` clicks the row links and menus on a running node (for example one started by
+  `node/tests/browser/disposable_node.py`): external `magnet:` requests are seen through the DevTools protocol,
+  every non-local request is answered locally with 204, so nothing is downloaded.
 - The pages are data-driven: no model, publisher, archive or listing gets its own code or layout. Unknown formats,
   quantizations and archive ids are shown as signed, shortened with "..." where long. Any signed text may wrap
   anywhere. Lists longer than 10 (choices per method, links per listing, withdrawn listings) show the first 10 and

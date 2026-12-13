@@ -18,7 +18,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import omi_web as W  # noqa: E402
-from test_web import A, B, VER, T0, W1, W2, Base, mk, label  # noqa: E402
+from test_web import A, B, VER, T0, W1, W2, Base, direct_links, label, menus, mk  # noqa: E402
 
 # A copy ships with the node package (the release tarball has no catalog/); the repository copy is
 # the source and must stay identical (checked below when it is present).
@@ -113,16 +113,15 @@ class RealCatalog(Base):
         self.assertIn("1 model for", body)
         row = row_for(body, "hf/facebook/dinov2-small")
         self.assertNotIn("6529, openface", row)
-        # Distinct packages require choosing on the model page: one link per method, each to that method's section.
-        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#get-magnet" title="Magnet link and what you need '
-                      'for it, on the model page">Magnet<span class="visually-hidden"> options for <bdi>dinov2-small</bdi></span>'
-                      '<span aria-hidden="true"> \u203a</span></a> <a class="choose" href="/model/hf/facebook/dinov2-small#get-ipfs"', row)
-        self.assertNotIn("\u00b7", row)  # separate links, never one combined link
-        self.assertEqual(row.count("<a class=\"choose\""), 2)
-        self.assertNotIn(">Magnet</a>", row)  # not a real download, so not labelled like one
-        self.assertNotIn('href="magnet:', row)
-        self.assertNotIn('href="ipfs:', row)
-        self.assertNotIn("bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm", row)
+        # One content address per method (the listings carry the same infohash and CID): one direct link per method,
+        # separate links, never one combined link; the model name still opens the model page.
+        direct = direct_links(row)
+        self.assertEqual(len(direct), 2)
+        self.assertTrue(direct[0].startswith("magnet:?xt=urn:btih:") and "&amp;dn=" in direct[0] and "tr=" not in direct[0])
+        self.assertTrue(direct[1].startswith("https://") and "bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm" in direct[1])
+        self.assertNotIn("\u00b7", row[:row.index('<td class="getvia">')])
+        self.assertNotIn("several formats", row)
+        self.assertIn('<td class="fmt" title="bin, safetensors">', row)  # derived from the declared weights files
 
     def test_latest_models_by_publication_date(self):
         res = []
@@ -220,10 +219,13 @@ class Synthetic(Base):
         self.assertIn("interchangeable on the basis of identical complete declared file lists (claims by their signers, "
                       "not verified bytes)", body)
         row = row_for(self.get("/search")[2], "hf/lab/tiny")
-        self.assertIn('href="/model/hf/lab/tiny#get-magnet"', row)
-        self.assertNotIn("magnet:", row)
-        self.assertIn('href="/model/hf/lab/tiny#get-ipfs"', row)  # IPFS: file and gateway are chosen on the model page
-        self.assertNotIn("ipfs://", row)
+        # one interchangeable package: one plain option per method, so each row link goes straight to it
+        self.assertEqual(direct_links(row), ["magnet:?xt=urn:btih:%s&amp;dn=tiny%%20torrent" % ("5" * 40),
+                                             "https://ipfs.orbitor.dev/ipfs/%s/model.safetensors" % CID1])
+        # the second gateway and the IPFS app stay one click away
+        (_, panel), = menus(row)
+        self.assertIn("https://ipfs.filebase.io/ipfs/%s/model.safetensors" % CID1, panel)
+        self.assertIn('href="ipfs://%s"' % CID1, panel)
         self.assertNotIn("distinct packages", row)
 
     def test_shared_weights_are_not_interchangeable(self):
@@ -234,10 +236,14 @@ class Synthetic(Base):
         m = self.api("/api/model/hf/lab/tiny")
         self.assertEqual(len(m["packages"]), 2)
         row = row_for(self.get("/search")[2], "hf/lab/tiny")
-        # two torrent options: the row links to the model page instead of picking one
-        self.assertIn('href="/model/hf/lab/tiny#get-magnet" title="2 Magnet options: choose on the model page"', row)
-        self.assertNotIn("magnet:", row)
-        self.assertIn('class="choose"', row)
+        # two magnet options: a menu in the row, one line each, named by their own titles, then All details
+        self.assertEqual(direct_links(row), [])
+        (summary, panel), = menus(row)
+        self.assertEqual(summary, "Magnet \u25be")
+        self.assertEqual(panel.count('href="magnet:'), 2)
+        self.assertEqual(re.findall(r'<span class="optname"><bdi>([^<]*)</bdi>', panel), ["b", "a"])
+        self.assertTrue(panel.rstrip().endswith('</ul><a class="alldetails" href="/model/hf/lab/tiny#get-magnet">All details'
+                                                '<span class="visually-hidden"> about Magnet for <bdi>tiny</bdi></span></a></div>'))
         body = self.get("/model/hf/lab/tiny")[2]
         sec = body[body.index('<section class="method" id="get-magnet"'):]
         sec = sec[:sec.index("</section>")]
@@ -376,8 +382,9 @@ class Synthetic(Base):
         self.assertLess(body.index("Security warning (1)"), body.index('id="downloads"'))
         results = self.get("/search")[2]
         self.assertIn('<span class="mark">warning</span>', results)
-        self.assertNotIn('href="magnet:', results)
-        self.assertNotIn("pickle payload", results)
+        self.assertEqual(direct_links(results), [])
+        (_, panel), = menus(results)
+        self.assertLess(panel.index("pickle payload"), panel.index('href="magnet:'))
 
     def test_equivalence_label_only_from_trusted_verifier_merges(self):
         a = hf("lab/tiny", "a", kind=2003, x="5" * 40)
@@ -411,9 +418,11 @@ class HostileSigner(Base):
         self.assertNotIn(sorted([A, B]), [sorted(set(x)) for x in packs])
         _, _, search = self.get("/search")
         row = row_for(search, "hf/lab/popular")
-        self.assertNotIn("magnet:", row)
-        self.assertNotIn("ipfs://", row)
-        self.assertNotIn(CID2, row)
+        self.assertEqual(direct_links(row), [])  # no option is carried by both signers: menus that name each signer
+        (_, mag), (_, ipfs) = menus(row)
+        self.assertEqual(re.findall(r"signed by ([0-9a-f]+)", mag), [B[:12], A[:12]])
+        self.assertEqual(re.findall(r"signed by ([0-9a-f]+)", ipfs), [B[:12]])
+        self.assertNotIn(CID2, mag)
         self.assertIn('href="/model/hf/lab/popular"', row)
         self.assertIn('<span class="mark">2 signers</span>', row)
         self.assertNotIn("varies by signer", row)
@@ -430,8 +439,9 @@ class HostileSigner(Base):
                   files=[["file", "w.bin", "9", W2, "weights"]])
         self.start([good, evil])
         row = row_for(self.get("/search")[2], "hf/lab/popular")
-        self.assertNotIn("ipfs://", row)
-        self.assertNotIn("magnet:", row)
+        self.assertEqual(direct_links(row), [])  # each method's only option is carried by one of the two signers
+        self.assertEqual([m[0] for m in menus(row)], ["Magnet \u25be", "IPFS \u25be"])
+        self.assertIn("signed by %s" % B[:12], menus(row)[1][1])
         self.assertIn('<span class="mark">2 signers</span>', row)
 
     def test_trusted_label_merges_across_signers(self):
@@ -447,7 +457,8 @@ class HostileSigner(Base):
         p = self.api("/api/model/hf/lab/popular")["packages"]
         self.assertEqual(len(p), 1)
         self.assertEqual(p[0]["interchangeable_basis"], "package equivalence label by a verifier this operator trusts")
-        self.assertNotIn("ipfs://", row_for(self.get("/search")[2], "hf/lab/popular"))
+        # merged packages, but each locator is still carried by one signer only: menus, never a plain row link
+        self.assertEqual(direct_links(row_for(self.get("/search")[2], "hf/lab/popular")), [])
 
 
 class SyntheticPaging(Base):

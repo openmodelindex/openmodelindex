@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import omi_web as W  # noqa: E402
-from test_web import A, B, T0, VER as VER_KEY, W1, W2, Base, label  # noqa: E402
+from test_web import A, B, T0, VER as VER_KEY, W1, W2, Base, direct_links, label, menus  # noqa: E402
 from test_web_models import CID1, CID2, catalog_events, hf, row_for  # noqa: E402
 
 RAW_CID = "bafkreigoenbejldgqlqcsfodfk4wi4hjnpjjcuqvxwc6w3uarsx3g5ulxi"  # raw codec: always a single file
@@ -143,12 +143,16 @@ class Downloads(Base):
         self.start(evs)
         body = self.get("/search?q=dinov2")[2]
         row = row_for(body, "hf/facebook/dinov2-small")
-        links = re.findall(r'<a class="(get|choose)" href="([^"]+)"', row)
-        self.assertEqual([h for _, h in links], ["/model/hf/facebook/dinov2-small#get-magnet",
-                                                 "/model/hf/facebook/dinov2-small#get-ipfs"])
+        direct = direct_links(row)
+        self.assertEqual(len(direct), 2)  # one magnet and one IPFS option: straight to each
+        self.assertTrue(direct[0].startswith("magnet:?xt=urn:btih:"), direct)
+        self.assertTrue(direct[1].startswith("https://gw.example.org/ipfs/"), direct)  # first configured gateway
+        self.assertIn('<a href="/model/hf/facebook/dinov2-small" title="dinov2-small">', row)  # the name opens the model page
         model = self.get("/model/hf/facebook/dinov2-small")[2]
-        for _, href in links:
-            self.assertIn('id="%s"' % href.split("#")[1], model)
+        links = re.findall(r'href="/model/hf/facebook/dinov2-small#([^"]+)"', row)
+        self.assertEqual(links, ["get-ipfs"])  # All details in the IPFS menu
+        for anchor in links:
+            self.assertIn('id="%s"' % anchor, model)
         self.assertIn('href="/help/download"', body)
         # every row link that points into a model page points at a section that exists
         for gid, anchor in re.findall(r'href="/model/([^"#]+)#([^"]+)"', self.get("/search?q=&page=1")[2]):
@@ -166,15 +170,18 @@ class Downloads(Base):
                     self.assertRegex(u, MAGNET)
                     self.assertNotIn("tr=", u)
         self.assertGreaterEqual(n, 2)
-        self.assertNotIn('href="magnet:', pages[0])  # result rows never open a BitTorrent app directly
+        self.assertIn('href="magnet:', pages[0])  # one plain magnet option: the row opens the BitTorrent app
 
     def test_warning_before_links_in_every_method(self):
         ev = hf("lab/risky", "risky", kind=2003, x="5" * 40, extra=[["i", "ipfs:" + CID1]])
         warn = label("security_warning", [ev["id"]], content="pickle payload")
         self.start([ev, warn])
         row = row_for(self.get("/search")[2], "hf/lab/risky")
-        self.assertNotIn("magnet:", row)
-        self.assertIn('href="/model/hf/lab/risky#get-magnet" title="Read the security warning on the model page first"', row)
+        self.assertEqual(direct_links(row), [])  # warned: a menu for every method, the warning before each link
+        self.assertEqual([m[0] for m in menus(row)], ["Magnet \u25be", "IPFS \u25be"])
+        for _, panel in menus(row):
+            self.assertLess(panel.index("pickle payload"), panel.index("<a "))
+            self.assertIn('class="alldetails"', panel)
         body = self.get("/model/hf/lab/risky")[2]
         self.assertLess(body.index("Security warning (1)"), body.index('id="downloads"'))
         for anchor, first_link in (("get-magnet", 'href="magnet:'), ("get-ipfs", 'href="https://gw.example.org')):
@@ -187,9 +194,13 @@ class Downloads(Base):
         evil = hf("lab/popular", "popular", pubkey=B, extra=[["i", "ipfs:" + CID2]], created_at=T0 + 9)
         self.start([good, evil])
         row = row_for(self.get("/search")[2], "hf/lab/popular")
-        self.assertNotIn("gw.example.org", row)
-        self.assertNotIn("magnet:", row)
-        self.assertIn('href="/model/hf/lab/popular#get-ipfs"', row)
+        # one option per method, but each from only one of the two signers: menus that name the signer, no direct link
+        self.assertEqual(direct_links(row), [])
+        (_, mag), (_, ipfs) = menus(row)
+        self.assertIn("signed by %s" % A[:12], mag)
+        self.assertIn("signed by %s" % B[:12], ipfs)
+        self.assertLess(ipfs.index(B[:12]), ipfs.index("gw.example.org"))
+        self.assertNotIn(CID2, mag)
         sec = section(self.get("/model/hf/lab/popular")[2], "get-ipfs")
         self.assertIn('<td><a class="mono" href="/search?author=%s"><bdi>%s</bdi></a></td>' % (B, B[:12]), sec)
         self.assertNotIn(A[:12], sec)
@@ -238,7 +249,15 @@ class Review(Base):
         self.assertIn("2 packages with different files", body)  # 4 listings, but only 2 content addresses
         self.assertNotIn("4 packages", body)
         row = row_for(self.get("/search")[2], "hf/lab/same")
-        self.assertNotIn("magnet:", row)  # several signers and a warning: never a direct link
+        # the merged magnet choice carries B's warning: a menu with both signers and the warning before the link
+        self.assertEqual([m[0] for m in menus(row)], ["Magnet \u25be", "IPFS \u25be"])
+        panel = menus(row)[0][1]
+        self.assertEqual(panel.count('href="magnet:'), 1)
+        self.assertIn("signed by %s, %s" % (A[:12], B[:12]), panel)
+        self.assertLess(panel.index("odd pickle in b"), panel.index('href="magnet:'))
+        # the merged IPFS choice (one content address, no warning) is carried by A only, not by B: a menu naming A
+        self.assertEqual(direct_links(row), [])
+        self.assertIn("signed by %s" % A[:12], menus(row)[1][1])
 
     def test_same_cid_twice_is_not_called_different_files(self):
         c = hf("lab/q", "q a", extra=[["i", "ipfs:" + CID1]], files=[["file", "q.gguf", "7", W2, "weights"]])
@@ -432,8 +451,9 @@ class NoGateways(Base):
         self.assertIn('href="ipfs://%s"' % CID1, sec)
         self.assertIn("This node lists no web gateways", sec)
         row = row_for(self.get("/search")[2], "hf/lab/folder")
-        self.assertIn('href="/model/hf/lab/folder#get-ipfs"', row)
-        self.assertNotIn("ipfs://", row)
+        # no gateways: the one IPFS option opens the native ipfs:// link (an IPFS app), with no extra menu
+        self.assertEqual(direct_links(row), ["ipfs://" + CID1])
+        self.assertEqual(menus(row), [])
         self.assertIn("lists no IPFS gateways", self.get("/help/download")[2])
 
 
