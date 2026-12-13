@@ -251,6 +251,50 @@ class Review(Base):
         self.assertNotIn("2 packages", body)
         self.assertEqual(section(body, "get-ipfs").count('<tr id="get-ipfs-'), 1)
 
+    def test_hostile_hybrid_magnet_does_not_merge_or_replace_the_honest_link(self):
+        honest = hf("lab/sec", "honest", kind=2003, x="5" * 40)
+        hostile = hf("lab/sec", "honest", kind=2003, pubkey=B, x="5" * 40, created_at=T0 + 9,
+                     files=[["file", "evil.bin", "9", W2, "weights"]], extra=[["i", "btmh:1220" + "e" * 64]])
+        self.start([honest, hostile])
+        mag = section(self.get("/model/hf/lab/sec")[2], "get-magnet")
+        self.assertEqual(mag.count('href="magnet:'), 2)  # overlapping but unequal content addresses: two choices
+        first = mag[mag.index('id="get-magnet-'):]
+        hrefs_ = re.findall(r'href="(magnet:[^"]+)"', mag)
+        self.assertIn("magnet:?xt=urn:btih:%s&amp;dn=honest" % ("5" * 40), hrefs_)  # the honest link is unchanged
+        honest_row = [r for r in mag.split("<tr")[1:] if "dn=honest" in r and "btmh" not in r]
+        self.assertTrue(honest_row)
+        self.assertNotIn(B[:12], honest_row[0])  # the hostile signer is not named on the honest choice
+        self.assertTrue(first)
+
+    def test_equal_content_address_still_merges(self):
+        a = hf("lab/eq", "eq", kind=2003, x="5" * 40, extra=[["i", "btmh:1220" + "7" * 64]])
+        b = hf("lab/eq", "eq", kind=2003, pubkey=B, x="5" * 40, extra=[["i", "btmh:1220" + "7" * 64]],
+               files=[["file", "x.bin", "9", W2, "weights"]], created_at=T0 + 2)
+        self.start([a, b])
+        mag = section(self.get("/model/hf/lab/eq")[2], "get-magnet")
+        self.assertEqual(mag.count('href="magnet:'), 1)
+        self.assertIn('href="magnet:?xt=urn:btih:%s&amp;xt=urn:btmh:1220%s&amp;dn=eq"' % ("5" * 40, "7" * 64), mag)
+        self.assertIn(B[:12], mag)
+        self.assertIn(A[:12], mag)
+
+    def test_hostile_signer_cannot_inject_trackers_into_a_merged_choice(self):
+        a = hf("lab/tr", "tr", kind=2003, x="5" * 40)
+        b = hf("lab/tr", "tr", kind=2003, pubkey=B, x="5" * 40, files=[["file", "x.bin", "9", W2, "weights"]],
+               created_at=T0 + 2, extra=[["tracker", "udp://evil.example.org:1337"], ["tr", "udp://evil.example.org:1337"],
+                                         ["ws", "https://evil.example.org/seed"], ["dn", "evil name"],
+                                         ["download", "magnet:?xt=urn:btih:%s&tr=udp://evil.example.org" % ("5" * 40)]])
+        self.start([a, b])
+        body = self.get("/model/hf/lab/tr")[2]
+        mag = section(body, "get-magnet")
+        self.assertEqual(re.findall(r'href="(magnet:[^"]+)"', mag), ["magnet:?xt=urn:btih:%s&amp;dn=tr" % ("5" * 40)])
+        self.assertNotIn("evil.example.org", mag)
+        for path in ("/model/hf/lab/tr", "/search"):
+            self.assertNotIn("tr=udp", self.get(path)[2])
+        self.assertNotIn("ws=", mag)
+        self.assertEqual(W.content_address("magnet:?xt=urn:btih:%s&tr=udp://x" % ("5" * 40)), frozenset({"btih:" + "5" * 40}))
+        self.assertEqual(W.canonical_locator(frozenset({"btmh:1220" + "7" * 64, "btih:" + "5" * 40})),
+                         "magnet:?xt=urn:btih:%s&xt=urn:btmh:1220%s" % ("5" * 40, "7" * 64))
+
     def test_file_lists_alone_never_merge_across_signers(self):
         a = hf("lab/two", "two", kind=2003, x="5" * 40)
         b = hf("lab/two", "two", kind=2003, pubkey=B, x="6" * 40)  # identical file list, other signer and infohash
@@ -273,7 +317,7 @@ class Review(Base):
         self.assertIn("gguf \u00b7 Q4_K_M only", mag)
         self.assertIn("safetensors \u00b7 2 files \u00b7 main file model.safetensors", section(self.get("/model/hf/lab/m")[2], "get-magnet"))
 
-    def test_folder_tar_link_large_files_and_more_ways(self):
+    def test_large_folder_lean_layout(self):
         big = 6 * 1024 ** 3
         ev = hf("lab/huge", "huge", files=[["file", "a.safetensors", str(big), W1, "weights"],
                                            ["file", "b.safetensors", str(big), W2, "weights"],
@@ -281,17 +325,53 @@ class Review(Base):
                 extra=[["i", "ipfs:" + CID1]])
         self.start([ev])
         sec = section(self.get("/model/hf/lab/huge")[2], "get-ipfs")
-        self.assertIn("Most models need every file in this package.", sec)
+        # one note under the heading; BitTorrent is not mentioned because this model has no magnet
+        self.assertEqual(sec.count('class="sectionnote"'), 1)
+        self.assertIn("Files here are 6.4\u201312.9 GB. Browser downloads often fail above 5 GB; an IPFS app (under More "
+                      "ways) is more reliable. Most models need every file.", sec)
+        self.assertNotIn("BitTorrent (Magnet)", sec)
+        self.assertEqual(sec.count("Most models need every file"), 1)
+        self.assertNotIn("may fail in a browser", sec)  # no sentences after the buttons
+        whole = sec.index("Whole package, .tar, 12.9 GB")
+        self.assertLess(whole, sec.index("Main file only, 6.4 GB"))
+        self.assertEqual(sec.count('<span class="bigtag">very large</span>'), 2)
         self.assertIn('href="https://gw.example.org/ipfs/%s/?format=tar"' % CID1, sec)
-        self.assertIn("Whole folder as one .tar file (12.9 GB)", sec)
-        self.assertEqual(sec.count("Very large: may fail in a browser."), 2)  # main file and tar
-        self.assertIn('href="/help/download#large"', sec)
-        visible = sec[:sec.index('<details class="moreways"')]
-        self.assertIn('href="ipfs://%s"' % CID1, visible)  # the IPFS app line stays visible for very large files
-        self.assertIn('aria-label="Copy CID"', visible)
+        self.assertIn('<span class="visually-hidden">whole package as .tar (very large) via </span>', sec)
+        self.assertIn('<span class="visually-hidden">main file a.safetensors (very large) via </span>', sec)
         more = sec[sec.index('<details class="moreways"'):]
+        self.assertIn('href="ipfs://%s"' % CID1, more)  # the IPFS app line is under More ways
         self.assertIn('href="https://gw.example.org/ipfs/%s/config.json"' % CID1, more)
         self.assertIn('href="https://gw.example.org/ipfs/%s/"' % CID1, more)  # the folder's file list
+
+    def test_large_note_mentions_bittorrent_only_with_a_magnet(self):
+        big = 6 * 1024 ** 3
+        files = [["file", "a.gguf", str(big), W1, "weights"], ["file", "LICENSE", "10", "3" * 64, "license"]]
+        ev = hf("lab/gg", "gg", fmt="gguf", files=files, extra=[["i", "ipfs:" + CID1]])
+        tor = hf("lab/gg", "gg t", kind=2003, x="5" * 40, files=files)
+        self.start([ev, tor])
+        sec = section(self.get("/model/hf/lab/gg")[2], "get-ipfs")
+        self.assertIn("an IPFS app (under More ways) or BitTorrent (Magnet) is more reliable.", sec)
+        self.assertNotIn("Most models need every file", sec)  # one weights file plus a license
+
+    def test_packages_named_by_their_own_signed_words(self):
+        files = [["file", "w.safetensors", "1000", W1, "weights"], ["file", "c.json", "10", "3" * 64, "config"]]
+        a = hf("lab/wan", "Lab/Wan FP16", extra=[["i", "ipfs:" + CID1]], files=files,
+               content="Wan-I2V-A14B: IPFS folder of image-to-video weights.")
+        b = hf("lab/wan", "Lab/Wan FP16", extra=[["i", "ipfs:" + CID2]], files=files[:1] + [["file", "d.json", "1", "6" * 64, "config"]],
+               content="Wan-T2V-A14B: IPFS folder of text-to-video weights.", created_at=T0 + 2)
+        self.start([a, b])
+        sec = section(self.get("/model/hf/lab/wan")[2], "get-ipfs")
+        self.assertIn(">Wan-I2V-A14B</a>", sec)
+        self.assertIn(">Wan-T2V-A14B</a>", sec)
+        self.assertNotIn("listing by", sec)  # listing links live in Package details
+
+    def test_indistinguishable_packages_point_to_details(self):
+        files = [["file", "w.safetensors", "1000", W1, "weights"], ["file", "c.json", "10", "3" * 64, "config"]]
+        a = hf("lab/same", "Lab/Same", extra=[["i", "ipfs:" + CID1]], files=files, content="no name here")
+        b = hf("lab/same", "Lab/Same", extra=[["i", "ipfs:" + CID2]], files=files[:1] + [["file", "d.json", "1", "6" * 64, "config"]],
+               content="no name here either", created_at=T0 + 2)
+        self.start([a, b])
+        self.assertIn("2 different packages, see Package details.", section(self.get("/model/hf/lab/same")[2], "get-ipfs"))
 
     def test_small_folder_folds_app_line_and_names_controls(self):
         files = [["file", "model.safetensors", "1000", W1, "weights"], ["file", "c.json", "10", "3" * 64, "config"]]

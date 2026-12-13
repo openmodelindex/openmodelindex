@@ -92,7 +92,7 @@ class RealCatalog(Base):
             self.assertEqual(len(m["packages"]), 2, gid)  # complete file sets differ
             for p in m["packages"]:
                 self.assertFalse(p["interchangeable_listings"], gid)
-            self.assertEqual(sorted(s["label"] for s in m["sources"]), ["6529 AI", "OpenFace"], gid)
+            self.assertEqual(sorted(s["label"] for s in m["sources"]), ["6529", "openface"], gid)  # the signed archive id, shown as is
             _, _, body = self.get("/model/" + gid)
             self.assertIn("2 packages with different files. Each method lists the packages it offers.", body)
             self.assertNotIn("interchangeable on the basis", body)
@@ -109,7 +109,7 @@ class RealCatalog(Base):
         _, _, body = self.get("/search?q=dinov2")
         self.assertIn("1 model for", body)
         row = row_for(body, "hf/facebook/dinov2-small")
-        self.assertNotIn("6529 AI, OpenFace", row)
+        self.assertNotIn("6529, openface", row)
         # Distinct packages require choosing on the model page: one link per method, each to that method's section.
         self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#get-magnet" title="Magnet link and what you need '
                       'for it, on the model page">Magnet<span class="visually-hidden"> options for dinov2-small</span>'
@@ -132,14 +132,11 @@ class RealCatalog(Base):
         self.assertIn('href="/model/hf/qwen/qwen3-0.6b-gguf"', body)
 
     def test_titles_and_attribution(self):
-        for path in ("/", "/browse", "/search?q=6529", "/model/hf/qwen/qwen3-0.6b-gguf", "/model/hf/facebook/dinov2-small"):
-            _, _, body = self.get(path)
-            self.assertNotIn("6529 AI entry", body, path)
+        # One rule for every listing: the signed title and the signed archive id are shown as they are signed.
         gguf = [e for e in self.evs if "Qwen3-0.6B-GGUF" in json.dumps(e)][0]
         _, _, body = self.get("/listing/" + gguf["id"])
-        self.assertIn("<h1>Qwen3-0.6B GGUF Q8_0</h1>", body)
-        self.assertIn("Signed title</th><td>Qwen3-0.6B GGUF Q8_0 (6529 AI entry qwen3-0.6b)", body)  # signed record untouched
-        self.assertIn("Mirror</th><td>6529 AI", body)
+        self.assertIn("<h1>Qwen3-0.6B GGUF Q8_0 (6529 AI entry qwen3-0.6b)</h1>", body)
+        self.assertIn("Mirror</th><td>6529", body)
         self.assertIn('href="/model/hf/qwen/qwen3-0.6b-gguf"', body)
         _, _, body = self.get("/model/hf/facebook/dinov2-small")
         self.assertIn('<a href="https://raw.githubusercontent.com/6529-Collections/6529-ai/', body)

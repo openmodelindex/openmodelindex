@@ -84,8 +84,9 @@ Range requests matter for large files: browsers and download managers use them t
 
 ## Limits to tell visitors about
 
-- Single links over 5 GiB (a file or a whole-folder tar) are marked on the model page: "Very large: may fail in a
-  browser", with the IPFS app link kept visible and a pointer to the help page.
+- Single links over 5 GiB (a file or a whole-folder tar) get a short "very large" tag beside their size, and the
+  IPFS section gets one note under its heading: browser downloads often fail above 5 GB, and an IPFS app (under
+  "More ways") is more reliable, with a pointer to the help page.
 - Public gateways are best effort: no availability promise, and rate limits can change without notice.
   Filebase documents 100 to 200 requests per minute for its public gateway; ChainSafe publishes no limits.
 - The first request for a file that is not cached can be slow or time out, especially for files of

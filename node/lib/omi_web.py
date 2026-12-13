@@ -501,7 +501,6 @@ class FileSource:
 # file lists (path, size, sha256) are identical, or a confirmed package_equivalence label by a verifier the
 # operator trusts links them. Shared weight digests alone never make packages interchangeable.
 
-ARCHIVES = {"6529": "6529 AI", "openface": "OpenFace", "pirateface": "Pirate Face"}
 _HF_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}"
 HF_URL = re.compile(r"^https://huggingface\.co/(%s)/(%s)(?:/(?:tree|resolve|blob)/([A-Za-z0-9._-]{1,200})(?:/[^?#]*)?)?/?$"
                     % (_HF_NAME, _HF_NAME))
@@ -512,13 +511,18 @@ QUANT_FORMATS = {"gguf", "ggml", "gptq", "awq", "exl2", "mlx", "onnx"}
 VARIANT_TOKENS = QUANT_FORMATS | {"fp8", "fp16", "bf16", "int4", "int8", "4bit", "8bit", "bnb", "w4a16", "w8a8",
                                   "quantized"}
 GID = re.compile(r"^(hf/[a-z0-9][a-z0-9._-]{0,95}/[a-z0-9][a-z0-9._-]{0,95}|id/[0-9a-f]{64})$")
-SUFFIX_6529 = re.compile(r"\s*\(6529 AI entry [^()]{1,200}\)\s*$")
 
 
 def display_title(title):
-    """Title without the old importer's "(6529 AI entry ...)" suffix. Display only."""
-    t = SUFFIX_6529.sub("", title or "")
-    return t or (title or "")
+    """The signed title as shown. One rule for every listing: no source-specific rewriting."""
+    return title or ""
+
+
+def clip(value, n=60):
+    """A raw signed value shortened for display (with "..."); callers show the full value in a title attribute.
+    Used for every value from a listing that may be unfamiliar or arbitrarily long."""
+    v = clean(value or "")
+    return v if len(v) <= n else v[:n - 1] + "\u2026"
 
 
 def parse_hf_ref(ref):
@@ -578,7 +582,7 @@ def provenance(ev):
     for t in _tags(ev, "imported_from"):
         if len(t) > 2 and isinstance(t[1], str) and isinstance(t[2], str):
             url = t[3] if len(t) > 3 and isinstance(t[3], str) and V.check_https(t[3]) is None else ""
-            return {"archive": t[1], "label": ARCHIVES.get(t[1].lower(), t[1]), "upstream": t[2], "url": url}
+            return {"archive": t[1], "label": clip(t[1], 40), "upstream": t[2], "url": url}
     return {"archive": "", "label": "", "upstream": "", "url": ""}
 
 
@@ -1402,9 +1406,9 @@ def format_list(formats):
 
 def package_label(m):
     r = m["row"]
-    bits = [format_name(r["format"])]
+    bits = [clip(format_name(r["format"]), 24)]
     if r["quantization"]:
-        bits[0] += " " + r["quantization"]
+        bits[0] += " " + clip(r["quantization"], 24)
     bits.append(human_size(r["size"]))
     return ", ".join(bits)
 
@@ -1421,6 +1425,8 @@ def main_file(ev):
     return best[1] if best else ""
 
 
+FOLD = 10           # lists longer than this show the first FOLD items and fold the rest
+FILE_LIST_MAX = 50  # per-file gateway links listed under "More ways"; the listing page has every file
 LARGE_FILE = 5 * 1024 ** 3  # public gateways often fail above 5 GiB (no range requests, timeouts)
 _QUANT = re.compile(r"^(?:I?Q[0-9]+(?:_[A-Z0-9]+)*|TQ[0-9]_[0-9]|BF16|F16|F32|MXFP4(?:_[A-Z0-9]+)*)$", re.I)
 
@@ -1477,7 +1483,7 @@ def describe(m):
     r, ev = m["row"], m["event"]
     files = listing_files(ev)
     quants = gguf_quants(f[0] for f in files)
-    bits = [format_name(r["format"])]
+    bits = [clip(format_name(r["format"]), 24)]
     if len(quants) > 1:
         shown = ", ".join(quants[:8]) + (", ..." if len(quants) > 8 else "")
         bits.append("%s%d quantizations (%s)" % ("all " if V.tag_value(ev, "files_complete") == "true" else "",
@@ -1485,16 +1491,69 @@ def describe(m):
     elif len(quants) == 1:
         bits.append("%s only" % quants[0])
     elif r["quantization"]:
-        bits.append(r["quantization"])
+        bits.append(clip(r["quantization"], 24))
     if len(files) > 1:
         bits.append("%d files" % len(files))
     if files and not quants:
-        bits.append("main file %s" % main_file(ev))
+        bits.append("main file %s" % clip(main_file(ev), 48))
     return " \u00b7 ".join(bits)
 
 
+_EDGE = " \t,.:;!?()[]{}<>|\"'`"
+
+
+def distinguishing_words(texts, limit=60):
+    """For sibling texts, the first run of words in each that not every sibling shares (case-insensitive)."""
+    words = [[w.strip(_EDGE) for w in clean(t).split()] for t in texts]
+    words = [[w for w in ws if w] for ws in words]
+    if not all(words):
+        return None
+    common = set.intersection(*[set(w.lower() for w in ws) for ws in words])
+    out = []
+    for ws in words:
+        run, seen = [], set()
+        for w in ws:
+            if w.lower() in common:
+                if run:
+                    break
+                continue
+            if w.lower() not in seen:
+                run.append(w)
+                seen.add(w.lower())
+        out.append(clip(" ".join(run), limit))
+    return out
+
+
+def content_address(loc):
+    """The complete content address of a locator as one comparable value: every BitTorrent xt (v1 and v2) of a magnet
+    link, or the CID with its path. Locators are the same content only when these are EQUAL; overlap is not enough,
+    because a signer could pair someone else's v1 hash with a v2 hash of its own. None for HTTPS URLs."""
+    keys = content_keys(loc)
+    return frozenset(keys) if keys else None
+
+
+def canonical_locator(address):
+    """Rebuild a link from a content address alone (no signer-supplied parameters): the magnet link with its xt
+    values in a fixed order, or the ipfs:// URI."""
+    keys = sorted(address)
+    if keys[0].startswith("ipfs:"):
+        return "ipfs://" + keys[0][5:]
+    return "magnet:?" + "&".join("xt=urn:%s:%s" % (k[:4], k[5:]) for k in
+                                 [k for k in keys if k.startswith("btih:")] + [k for k in keys if k.startswith("btmh:")])
+
+
+WEIGHT_EXT = (".safetensors", ".gguf", ".bin", ".pt", ".pth", ".onnx", ".h5", ".nemo", ".ckpt", ".ggml")
+
+
+def weights_count(files):
+    """Declared weights files: role "weights", or weight-like extensions when the listing declares no roles."""
+    if any(f[2] for f in files):
+        return sum(1 for f in files if f[2] == "weights")
+    return sum(1 for f in files if f[0].lower().endswith(WEIGHT_EXT))
+
+
 def content_group_count(packages):
-    """Number of packages after joining those that share a content address (same infohash or CID)."""
+    """Number of packages after joining those whose locators have an identical content address."""
     parent = list(range(len(packages)))
 
     def find(i):
@@ -1505,11 +1564,13 @@ def content_group_count(packages):
     seen = {}
     for i, p in enumerate(packages):
         for loc, _ in p["locators"]:
-            for k in content_keys(loc):
-                if k in seen:
-                    parent[find(i)] = find(seen[k])
-                else:
-                    seen[k] = i
+            a = content_address(loc)
+            if a is None:
+                continue
+            if a in seen:
+                parent[find(i)] = find(seen[a])
+            else:
+                seen[a] = i
     return len(set(find(i) for i in range(len(packages))))
 
 
@@ -1765,73 +1826,68 @@ class Pages:
                            '<span class="visually-hidden">%s via </span>%s</a>' % (h(url), h(gw["name"]), h(what), h(gw["name"])))
         return " ".join(out)
 
-    LARGE_NOTE = '<span class="bignote">Very large: may fail in a browser.</span>'
-
     def ipfs_block(self, loc, ev, which="", size=0):
-        """IPFS download options for one validated ipfs:// locator. Visible: the main gateway buttons (per file for
-        a folder with a declared file list, plus the whole folder as one .tar file). Folded under "More ways": every
-        file, the folder's file list, the native ipfs:// link and the CID. which: words that tell this package apart
-        for screen readers ("package 2"). size: declared package size, used when the CID is a single file."""
+        """IPFS download options for one validated ipfs:// locator. Visible: the whole package as one .tar file and the
+        main file only (for a folder with a declared file list), or the CID itself, each with its size and a short
+        "very large" tag over 5 GiB. Folded under "More ways": every file, the folder's file list, the native ipfs://
+        link and the CID. which: words that tell this choice apart for screen readers. size: declared package size,
+        used when the CID is a single file. Returns (html, sizes of the visible links, number of weights files)."""
         cid = loc[len("ipfs://"):]
         folder, files = ipfs_files(ev, cid)
         suffix = (", " + which) if which else ""
-        visible, more = [], []
-        large = False
+        visible, more, sizes = [], [], []
+
+        def line(label, nbytes, links):
+            big = nbytes > LARGE_FILE
+            sizes.append(nbytes)
+            return '<p class="gwline"><span class="gwwhat">%s, %s%s:</span> <span class="gwbtns">%s</span></p>' % (
+                label, h(human_size(nbytes) if nbytes else "size not declared"),
+                ' <span class="bigtag">very large</span>' if big else "", links)
+
+        def big(nbytes):
+            return " (very large)" if nbytes > LARGE_FILE else ""
         if self.cfg["gateways"]:
             if folder:
                 main = files[0]
                 total = sum(f[1] for f in files)
-                links = self.gateway_links(cid, main[0], main[0] + suffix)
-                if links:
-                    big = main[1] > LARGE_FILE
-                    large = large or big
-                    visible.append('<p class="gwline"><span class="gwwhat">Main file <span class="mono">%s</span> (%s):</span> '
-                                   '<span class="gwbtns">%s</span>%s</p>' % (
-                                       h(main[0]), h(human_size(main[1]) if main[1] else "0 B"), links, self.LARGE_NOTE if big else ""))
-                    visible.append('<p class="gwnote small">Most models need every file in this package.</p>')
-                tar = self.gateway_links(cid, None, "the whole folder as one .tar file" + suffix, tar=True)
+                tar = self.gateway_links(cid, None, "whole package as .tar%s%s" % (suffix, big(total)), tar=True)
                 if tar:
-                    big = total > LARGE_FILE
-                    large = large or big
-                    visible.append('<p class="gwline"><span class="gwwhat">Whole folder as one .tar file (%s):</span> '
-                                   '<span class="gwbtns">%s</span>%s</p>' % (h(human_size(total)), tar, self.LARGE_NOTE if big else ""))
+                    visible.append(line("Whole package, .tar", total, tar))
+                links = self.gateway_links(cid, main[0], "main file %s%s%s" % (main[0], suffix, big(main[1])))
+                if links:
+                    visible.append(line("Main file only", main[1], links))
                 items = []
-                for f in files:
-                    fl = self.gateway_links(cid, f[0], f[0] + suffix)
+                for f in files[:FILE_LIST_MAX]:
+                    fl = self.gateway_links(cid, f[0], f[0] + suffix + big(f[1]))
                     if fl:
                         items.append('<li><span class="mono">%s</span> <span class="muted">%s%s</span> %s</li>' % (
                             h(f[0]), h(human_size(f[1]) if f[1] else "0 B"), ", very large" if f[1] > LARGE_FILE else "", fl))
                 if items:
-                    more.append('<p class="small">Each file on its own:</p><ul class="plain gwfiles">%s</ul>' % "".join(items))
+                    rest = len(files) - FILE_LIST_MAX
+                    more.append('<p class="small">Each file on its own:</p><ul class="plain gwfiles">%s</ul>%s' % (
+                        "".join(items), ('<p class="small muted">%d more files: every file is listed on the listing page.</p>'
+                                         % rest) if rest > 0 else ""))
                 folder_links = self.gateway_links(cid, None, "the folder's file list" + suffix)
                 if folder_links:
                     more.append('<p class="gwline small"><span class="gwwhat">The folder\'s file list in the browser:</span> '
                                 '<span class="gwbtns">%s</span></p>' % folder_links)
             else:
-                what = files[0][0] if len(files) == 1 else "the package"
-                links = self.gateway_links(cid, None, what + suffix)
+                fsize = files[0][1] if len(files) == 1 else size
+                label = ('<span class="mono">%s</span>' % h(files[0][0])) if len(files) == 1 else "Whole package"
+                links = self.gateway_links(cid, None, (files[0][0] if len(files) == 1 else "whole package") + suffix + big(fsize))
                 if links:
-                    fsize = files[0][1] if len(files) == 1 else size
-                    big = fsize > LARGE_FILE
-                    large = large or big
-                    label = ('<span class="mono">%s</span>' % h(files[0][0])) if len(files) == 1 else "The package"
-                    visible.append('<p class="gwline"><span class="gwwhat">%s%s in your browser:</span> <span class="gwbtns">%s</span>%s</p>' % (
-                        label, (" (%s)" % h(human_size(fsize))) if fsize else "", links, self.LARGE_NOTE if big else ""))
+                    visible.append(line(label, fsize, links))
         app = ('<p class="gwline small muted ipfsapp">With an IPFS app: <a href="%s" title="Needs an IPFS app or a browser with '
                'IPFS support">ipfs:// link<span class="visually-hidden">%s</span></a> \u00b7 CID <code class="copytext">%s</code>%s</p>' % (
                    h(loc), h(suffix), h(cid), copy_button(cid, "Copy CID" + suffix)))
-        if large:
-            visible.append('<p class="gwnote small">An IPFS app or BitTorrent is more reliable for very large files. '
-                           '<a href="/help/download#large">About large files</a></p>')
-            visible.append(app)
-        elif not self.cfg["gateways"]:
-            visible.append(app)
-        else:
+        if self.cfg["gateways"]:
             more.append(app)
+        else:
+            visible.append(app)
         if more:
             visible.append('<details class="moreways"><summary>More ways<span class="visually-hidden"> to get %s</span>'
                            '</summary>%s</details>' % (h(which or "this package"), "".join(more)))
-        return "".join(visible)
+        return "".join(visible), sizes, (weights_count(files) if folder else 0)
 
     def howto_line(self):
         return ('<p class="howto">Links are not checked by this node. If one fails, try another gateway or method. '
@@ -1882,7 +1938,8 @@ class Pages:
             out.append('<tr><td class="modelname"><a href="/model/%s" title="%s">%s</a>%s</td>'
                        '<td class="pub" title="%s">%s</td><td class="fmt" title="%s">%s</td><td class="num modelsize">%s</td>'
                        '<td class="getvia">%s</td></tr>' % (
-                           h(g["id"]), h(g["name"]), h(g["name"]), mark, h(g["owner"]), h(g["owner"]), h(fmt), h(fmt),
+                           h(g["id"]), h(g["name"]), h(g["name"]), mark, h(g["owner"]), h(clip(g["owner"], 40)), h(fmt),
+                           h(clip(fmt, 40)),
                            h(size_range(g["size_min"], g["size_max"])), self.get_via(g)))
         out.append("</tbody></table>")
         out.append('<p class="howto small">Magnet, IPFS and the other methods explained: <a href="/help/download">How to download</a></p>')
@@ -1977,8 +2034,8 @@ class Pages:
             items = facets(db, col, 12)
             if items:
                 blocks.append('<div class="facet"><h2>%s</h2><ul>%s</ul></div>' % (label, "".join(
-                    '<li><a href="/search?%s">%s</a> <span class="count">%d</span></li>' % (
-                        h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), r["c"]) for r in items)))
+                    '<li><a href="/search?%s" title="%s">%s</a> <span class="count">%d</span></li>' % (
+                        h(urllib.parse.urlencode({param: r["v"]})), h(r["v"]), h(clip(r["v"], 40)), r["c"]) for r in items)))
         blocks.append('<div class="facet"><h2>Get</h2><ul>%s</ul></div>' % "".join(
             '<li><a href="/search?mech=%s">%s</a></li>' % (k, label) for k, label in FILTER_MECHS))
         total, hidden, keys = s.run_models(db)
@@ -2039,6 +2096,9 @@ class Pages:
             else:
                 out.append('<li><span class="what">%s</span> <span class="muted">(the file at this address can change)</span><br>%s%s</li>' % (
                     TRANSPORT_LABELS[kind], ext_link(loc), copy_button(loc, "Copy %s link" % TRANSPORT_LABELS[kind].lower())))
+        if len(out) > FOLD:
+            return '<ul class="fulllinks">%s</ul><details class="morechoices"><summary>Show %d more links</summary><ul class="fulllinks">%s</ul></details>' % (
+                "".join(out[:FOLD]), len(out) - FOLD, "".join(out[FOLD:]))
         return '<ul class="fulllinks">%s</ul>' % "".join(out) if out else ""
 
     def inert_links(self, locs):
@@ -2061,6 +2121,9 @@ class Pages:
             count[kind] = count.get(kind, 0) + 1
             label = TRANSPORT_LABELS[kind] + ((" %d" % count[kind]) if seen[kind] > 1 else "")
             out.append(self.get_link(loc, label, name=name))
+        if len(out) > FOLD:
+            return "%s <details class=\"morechoices\"><summary>Show %d more links</summary>%s</details>" % (
+                " ".join(out[:FOLD]), len(out) - FOLD, " ".join(out[FOLD:]))
         return " ".join(out) or '<span class="muted">No usable link</span>'
 
     def method_intro(self, kind):
@@ -2096,36 +2159,55 @@ class Pages:
 
     @staticmethod
     def choices(g, kind):
-        """Download choices for one method. Options with a common content address (the same BitTorrent infohash,
-        v1 or v2, or the same IPFS CID) are one choice: the address is the content. Each choice keeps every listing
-        that carries that address, so all signers and all their warnings stay visible. File lists alone never merge."""
+        """Download choices for one method. Options are one choice only when their complete content addresses are
+        equal (every BitTorrent xt, v1 and v2, or the CID): the address is the content. Overlap never merges, so a
+        signer cannot attach its own v2 hash to someone else's v1 hash. The link of a merged choice is rebuilt from
+        that shared address alone, so no signer's other parameters stand in for another's. Each choice keeps every
+        listing that carries the address, so all signers and all their warnings stay visible. File lists alone never
+        merge. Options without a content address (HTTPS) are never merged."""
         out = []
         for loc, m, p in g["get"][kind]:
-            keys = content_keys(loc)
-            hit = next((c for c in out if keys and c["keys"] & keys), None)
+            addr = content_address(loc)
+            hit = next((c for c in out if addr is not None and c["addr"] == addr), None)
             if hit is None:
-                hit = {"opts": [], "keys": set()}
+                hit = {"opts": [], "addr": addr}
                 out.append(hit)
             hit["opts"].append((loc, m, p))
-            hit["keys"] |= keys
         for c in out:
             members = []
             for loc, m, p in c["opts"]:
                 for mm in p["members"]:
-                    mk = set().union(*[content_keys(x) for x in mm["locators"]]) if mm["locators"] else set()
-                    if (mm is m or (c["keys"] and mk & c["keys"])) and mm not in members:
+                    carries = c["addr"] is not None and any(content_address(x) == c["addr"] for x in mm["locators"])
+                    if (mm is m or carries) and mm not in members:
                         members.append(mm)
             c["members"] = members
-            # the link with the most content addresses (for example a v1 + v2 magnet), first signed
-            c["loc"] = max((o[0] for o in c["opts"]), key=lambda l: len(content_keys(l)))
+            c["loc"] = canonical_locator(c["addr"]) if c["addr"] is not None else c["opts"][0][0]
             c["signers"] = sorted(set(mm["row"]["pubkey"] for mm in members))
         return out
 
+    @staticmethod
+    def purpose_names(cs):
+        """Names that tell several choices apart, taken from each listing's own signed words by one generic rule:
+        split its title (else the first 300 characters of its description) into words at spaces, drop the words every sibling
+        shares, and keep the first run of the remaining words. Used only when every choice gets a different, non-empty
+        name; otherwise None and the section points to Package details. Nothing is invented."""
+        if len(cs) < 2:
+            return None
+        for source in (lambda m: display_title(m["row"]["title"]), lambda m: (m["event"].get("content") or "")[:300]):
+            names = distinguishing_words([source(c["members"][0]) for c in cs])
+            if names and all(names) and len(set(n.lower() for n in names)) == len(names):
+                return names
+        return None
+
     def method_section(self, g, kind, multi_signer):
-        """One download method on the model page: every choice it offers, what it contains (from the signed data),
-        the signers when there are several, any warning, then the links. Choices are numbered within the section."""
+        """One download method on the model page: every choice it offers, its signed name and contents, the signers
+        when there are several, any warning, then the links. Choices are numbered within the section. For IPFS, one
+        note under the heading covers very large files and the need for every file."""
         cs = self.choices(g, kind)
-        rows = []
+        listings = [c["members"][0]["row"]["id"] for c in cs]
+        same = len(cs) > 1 and len(set(listings)) == 1  # several links of one listing (mirrors), not packages
+        names = None if len(set(listings)) < len(cs) else self.purpose_names(cs)
+        rows, sizes, multi_weights = [], [], False
         for i, c in enumerate(cs, 1):
             ms = c["members"]
             descs = []
@@ -2134,29 +2216,54 @@ class Pages:
                 if d not in descs:
                     descs.append(d)
             desc = descs[0] if len(descs) == 1 else " or ".join(descs) + " (signers describe it differently)"
-            sizes = sorted(set(mm["row"]["size"] for mm in ms if mm["row"]["size"]))
-            size = size_range(sizes[0], sizes[-1]) if sizes else "-"
+            psizes = sorted(set(mm["row"]["size"] for mm in ms if mm["row"]["size"]))
+            size = size_range(psizes[0], psizes[-1]) if psizes else "-"
             which = ("choice %d" % i) if len(cs) > 1 else ""
             num = ('<span class="muted">%d.</span> ' % i) if len(cs) > 1 else ""
-            listing_links = ('<a href="/listing/%s">%s</a>' % (h(ms[0]["row"]["id"]), h(desc)) +
-                             "".join(' <a class="small" href="/listing/%s">listing by %s</a>' % (h(mm["row"]["id"]), h(short(mm["row"]["pubkey"])))
-                                     for mm in ms[1:]))
+            if len(cs) > 1 and listings.count(listings[i - 1]) > 1:
+                desc = "%s, link %d" % (desc, listings[:i].count(listings[i - 1]))
+            if names:
+                pkg = '%s<a href="/listing/%s" title="%s">%s</a><br><span class="muted small">%s</span>' % (
+                    num, h(ms[0]["row"]["id"]), h(display_title(ms[0]["row"]["title"])), h(names[i - 1]), h(desc))
+            else:
+                pkg = '%s<a href="/listing/%s" title="%s">%s</a>' % (
+                    num, h(ms[0]["row"]["id"]), h(display_title(ms[0]["row"]["title"])), h(desc))
             sr = "for %s%s" % (g["name"], (", " + which) if which else "")
             ev = max((mm["event"] for mm in ms), key=lambda e: len(listing_files(e)))
             if kind == "ipfs":
-                links = self.ipfs_block(c["loc"], ev, which, max(sizes) if sizes else 0)
+                links, lsizes, nweights = self.ipfs_block(c["loc"], ev, which, max(psizes) if psizes else 0)
+                sizes += lsizes
+                multi_weights = multi_weights or nweights > 1
             else:
                 links = '<p class="getrow">%s</p>' % self.get_link(c["loc"], sr=sr, name=display_title(ms[0]["row"]["title"]))
-            rows.append('<tr id="%s-%d"><td class="pkg">%s%s</td><td class="num">%s</td>%s<td class="getcell">%s%s</td></tr>' % (
-                METHOD_ANCHOR[kind], i, num, listing_links, h(size),
+            rows.append('<tr id="%s-%d"><td class="pkg">%s</td><td class="num">%s</td>%s<td class="getcell">%s%s</td></tr>' % (
+                METHOD_ANCHOR[kind], i, pkg, h(size),
                 ('<td>%s</td>' % ", ".join('<a class="mono" href="/search?author=%s">%s</a>' % (h(k), h(short(k)))
                                            for k in c["signers"])) if multi_signer else "",
                 self.package_warnings(ms), links))
-        return ('<section class="method" id="%s" aria-labelledby="%s-h"><h3 id="%s-h">%s</h3>%s'
-                '<table class="packages"><thead><tr><th scope="col">Package</th><th scope="col" class="num">Size</th>%s'
-                '<th scope="col">Get</th></tr></thead><tbody>%s</tbody></table></section>') % (
+        notes = []
+        if same:
+            notes.append("%d links to the same package: if one fails, try the next." % len(cs))
+        elif len(cs) > 1 and not names:
+            notes.append("%d different packages, see Package details." % len(set(listings)))
+        if any(x > LARGE_FILE for x in sizes):
+            bt = " or BitTorrent (Magnet)" if g["get"]["magnet"] or g["get"]["torrent"] else ""
+            notes.append("Files here are %s. Browser downloads often fail above 5 GB; an IPFS app (under More ways)%s is "
+                         "more reliable." % (size_range(min(sizes), max(sizes)), bt))
+        if multi_weights:
+            notes.append("Most models need every file.")
+        note = ('<p class="sectionnote">%s <a href="/help/download#large">About large files</a></p>' % h(" ".join(notes))
+                if any(x > LARGE_FILE for x in sizes) else
+                ('<p class="sectionnote">%s</p>' % h(" ".join(notes)) if notes else ""))
+        head = ('<table class="packages"><thead><tr><th scope="col">Package</th><th scope="col" class="num">Size</th>%s'
+                '<th scope="col">Get</th></tr></thead><tbody>' % ('<th scope="col">Signed by</th>' if multi_signer else ""))
+        table = head + "".join(rows[:FOLD]) + "</tbody></table>"
+        if len(rows) > FOLD:  # long lists stay bounded: the rest is folded, in the same order
+            table += ('<details class="morechoices"><summary>Show %d more %s packages</summary>%s%s</tbody></table></details>' % (
+                len(rows) - FOLD, h(TRANSPORT_LABELS[kind]), head, "".join(rows[FOLD:])))
+        return ('<section class="method" id="%s" aria-labelledby="%s-h"><h3 id="%s-h">%s</h3>%s%s%s</section>') % (
             METHOD_ANCHOR[kind], METHOD_ANCHOR[kind], METHOD_ANCHOR[kind], h(TRANSPORT_LABELS[kind]), self.method_intro(kind),
-            '<th scope="col">Signed by</th>' if multi_signer else "", "".join(rows))
+            note, table)
 
     def listing(self, db, eid):
         d = listing_details(db, eid, self.cfg["trusted"])
@@ -2192,9 +2299,13 @@ class Pages:
             other = [loc for loc in d["locators"] if locator_transport(loc) != "ipfs"]
             if other:
                 out.append('<p class="getrow">%s</p>' % self.buttons(other, display_title(L["title"])))
-            for loc in d["locators"]:
-                if locator_transport(loc) == "ipfs":
-                    out.append('<div class="ipfsopt"><h3>IPFS</h3>%s%s</div>' % (self.method_intro("ipfs"), self.ipfs_block(loc, ev, "", L["size"] or 0)))
+            cids = [x for x in d["locators"] if locator_transport(x) == "ipfs"]
+            for n, loc in enumerate(cids[:FOLD], 1):
+                which = ("IPFS link %d" % n) if len(cids) > 1 else ""
+                out.append('<div class="ipfsopt"><h3>IPFS%s</h3>%s%s</div>' % (
+                    (" %d" % n) if len(cids) > 1 else "", self.method_intro("ipfs") if n == 1 else "", self.ipfs_block(loc, ev, which, L["size"] or 0)[0]))
+            if len(cids) > FOLD:
+                out.append('<p class="muted small">%d more IPFS links are listed under Details, Links.</p>' % (len(cids) - FOLD))
             if not d["locators"]:
                 out.append('<p class="muted">No usable link</p>')
         if ev["content"]:
@@ -2231,8 +2342,6 @@ class Pages:
             ("Listed", h(when(ev["created_at"]))),
             ("Event", '<span class="mono small">%s</span> (kind %d)' % (h(ev["id"]), ev["kind"])),
         ]
-        if display_title(L["title"]) != L["title"]:
-            rows.insert(1, ("Signed title", h(L["title"])))
         if manifest:
             m = manifest[0]
             uri = ext_link(m[2]) if m[2].startswith("https://") else "<span>%s</span>" % h(m[2])
@@ -2381,11 +2490,14 @@ class Pages:
                 items.append('<li><strong>%s</strong><br>%s</li>' % (h(describe(p["members"][0])), "<br>".join(bits)))
             out.append('<details class="pkgdetails"><summary>Package details</summary><ul>%s</ul></details>' % "".join(items))
         if g["hidden"]:
-            out.append('<h2 id="hidden">Withdrawn or replaced</h2><p class="muted small">Not offered for download.</p>'
-                       '<ul class="plain">%s</ul>' % "".join(
+            hid = [
                            '<li><a href="/listing/%s">%s</a> <span class="mark">%s</span> <span class="muted">%s, signed by %s</span></li>' % (
                                h(m["row"]["id"]), h(display_title(m["row"]["title"])), h(", ".join(self.state_words(m["row"]))),
-                               h(package_label(m)), h(short(m["row"]["pubkey"]))) for m in g["hidden"]))
+                               h(package_label(m)), h(short(m["row"]["pubkey"]))) for m in g["hidden"]]
+            out.append('<h2 id="hidden">Withdrawn or replaced</h2><p class="muted small">Not offered for download.</p>'
+                       '<ul class="plain">%s</ul>%s' % ("".join(hid[:FOLD]), (
+                           '<details class="morechoices"><summary>Show %d more</summary><ul class="plain">%s</ul></details>'
+                           % (len(hid) - FOLD, "".join(hid[FOLD:]))) if len(hid) > FOLD else ""))
         if g["truncated"]:
             out.append('<p class="muted">Only the newest %d listings of this model are shown.</p>' % MAX_GROUP_MEMBERS)
         out.append('<p class="api"><a href="/api/model/%s">JSON</a></p>' % h(g["id"]))

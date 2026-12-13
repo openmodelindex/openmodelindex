@@ -39,6 +39,10 @@ h2 .count, .facet .count { font-weight: normal; color: var(--muted); font-size: 
 h3 { font-size: 1rem; margin: 0 0 .4rem; overflow-wrap: anywhere; }
 p.lead { font-size: 1.05rem; max-width: 46rem; }
 main p, main li { max-width: 52rem; }
+/* Signed values can be any length and contain no spaces: every text in the main area may wrap anywhere. */
+main { overflow-wrap: anywhere; min-width: 0; }
+.morechoices { margin: .4rem 0; }
+.morechoices > summary { color: var(--muted); font-size: .9rem; }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
 .mono, code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
@@ -106,6 +110,8 @@ a.choose { white-space: nowrap; }
 .mark { font-size: .78rem; color: var(--muted); border: 1px solid var(--line); padding: 0 .3rem; margin-left: .25rem; white-space: nowrap; }
 .getvia a, .getrow a { margin-right: .7rem; white-space: nowrap; }
 .getvia a:last-child, .getrow a:last-child { margin-right: 0; }
+/* any number of methods: the links wrap inside the cell, each link stays whole */
+.results td.getvia { white-space: normal; }
 
 /* download options on detail pages */
 .getrow a.get { display: inline-block; margin: .1rem .4rem .1rem 0; padding: .2rem .7rem; border: 1px solid var(--strong-line);
@@ -130,7 +136,8 @@ section.method > p { margin: 0 0 .3rem; }
 .gwline.small a.get { font-weight: normal; }
 .gwfiles { margin: .2rem 0; font-size: .9rem; }
 .gwnote { margin: 0 0 .3rem; color: var(--muted); }
-.bignote { display: inline-block; margin-left: .2rem; font-size: .85rem; font-weight: 600; }
+.bigtag { font-size: .78rem; border: 1px solid var(--strong-line); padding: 0 .3rem; margin-left: .15rem; white-space: nowrap; }
+.sectionnote { font-size: .9rem; margin: .2rem 0 .4rem; max-width: 46rem; border-left: 3px solid var(--strong-line); padding-left: .5rem; }
 .moreways { margin: .3rem 0 .2rem; font-size: .9rem; }
 .moreways > summary { color: var(--muted); }
 .moreways[open] { border-left: 1px solid var(--line); padding-left: .5rem; }
@@ -154,6 +161,7 @@ section.package h3 { font-size: .95rem; }
 
 /* browse */
 .facets { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0 2rem; }
+.facet { min-width: 0; }
 .facet h2 { margin: .8rem 0 .3rem; font-size: .95rem; }
 .facet ul { list-style: none; padding: 0; margin: 0; font-size: .9rem; }
 .facet li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -188,14 +196,14 @@ footer a { color: inherit; }
   .results tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; border-bottom: 1px solid var(--line); padding: .5rem 0; }
   .results td { border: 0; padding: 0; width: auto !important; }
   .results td.modelname { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
-  .results td.fmt, .results td.modelsize { flex: 0 0 auto; font-size: .9rem; }
+  .results td.fmt, .results td.modelsize { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: .9rem; }
   .results td.getvia { flex: 1 1 auto; text-align: right; }
   .packages thead { display: none; }
   .packages tr { display: flex; flex-wrap: wrap; gap: 0 .6rem; border-bottom: 1px solid var(--line); padding: .4rem 0; }
   .packages td { border: 0; padding: 0; }
   .packages td.getcell { flex: 1 1 100%; }
   /* gateway buttons on their own line, never inside a sentence */
-  .gwline .gwwhat, .gwline .gwbtns, .gwline .bignote { display: block; margin-left: 0; }
+  .gwline .gwwhat, .gwline .gwbtns { display: block; margin-left: 0; }
   .packages tr.noterow { border-bottom: 1px solid var(--line); padding-top: 0; }
   .packages tr:has(+ tr.noterow) { border-bottom: 0; }
 }

@@ -82,13 +82,24 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
   Each opens that method's section of the model page (`#get-magnet`, `#get-torrent`, `#get-ipfs`, `#get-direct`),
   so no row link starts a download or opens an app: the visitor always sees the explanation, the choice and any
   warning first.
-- On the model page each method has its own section of choices, numbered from 1 within the section. Options with
-  a common content address (the same BitTorrent infohash, v1 or v2, or the same IPFS CID) are one choice, because
-  the address is the content; the choice names every signer and shows every warning or note any of their listings
-  carries, before the link. Identical file lists alone never merge options across signers. "N packages with
-  different files" counts packages after joining those that share a content address.
+- On the model page each method has its own section of choices, numbered from 1 within the section. Options are
+  one choice only when their complete content addresses are equal (every BitTorrent `xt`, v1 and v2, or the CID);
+  overlap is not enough, so a signer cannot pair someone else's v1 infohash with a v2 hash of its own. The link of
+  a choice is rebuilt from that address alone (plus our `dn`), so no signer's other parameters stand in for
+  another's. The choice names every signer and shows every warning or note any of their listings carries, before
+  the link. Identical file lists alone never merge options across signers. "N packages with different files"
+  counts packages after joining those with an equal content address.
 - Each choice is described only from signed data: format, quantization (tag, or the quantizations found in .gguf
-  file names: "all 6 quantizations (...)" or "Q4_K_M only"), file count and main file.
+  file names: "all 6 quantizations (...)" or "Q4_K_M only"), file count and main file. When a section has several
+  choices, each is named by the words of its own signed title (else the start of its description) that its
+  siblings do not share; if that does not tell them apart, the section says "N different packages, see Package
+  details". The listing links are in Package details.
+- The pages are data-driven: no model, publisher, archive or listing gets its own code or layout. Unknown formats,
+  quantizations and archive ids are shown as signed, shortened with "..." where long. Any signed text may wrap
+  anywhere. Lists longer than 10 (choices per method, links per listing, withdrawn listings) show the first 10 and
+  fold the rest under "Show N more"; the per-file gateway list stops at 50 and points to the listing page. One
+  markup for every width; only CSS changes with the viewport. `node/tests/test_web_synthetic.py` and
+  `node/tests/fixtures/web/synthetic-extreme.jsonl` exercise this with synthetic extreme data.
 - Magnet links without a display name get `&dn=` and the URL-encoded display title at render time; the hashes and
   other parameters are unchanged and no trackers are added. Every download area says "Links are not
   checked by this node. If one fails, try another gateway or method." and links to `/help/download`.
@@ -103,17 +114,19 @@ placeholders. Invalid templates are ignored with a warning.
 
 - Links are built only from validated CIDs (CIDv1 base32) and declared file paths that pass the file-path check;
   each path segment is percent-encoded. Subdomain templates are skipped for CIDs longer than a DNS label.
-- A UnixFS (dag-pb) CID whose listing declares more than one file is a folder. Visible: the main file (largest
-  weights file) with "Most models need every file in this package", and the whole folder as one tar file
-  (`?format=tar`) with its declared total size. Under "More ways": every declared file, the folder's file list,
-  and the native `ipfs://` link with the CID and a Copy button. Any other CID is linked as is. Each link is shown
-  once per gateway, so the alternatives are visible.
-- A link over 5 GiB (file or tar) is marked "Very large: may fail in a browser"; the IPFS app line then stays
-  visible, with a pointer to the help page's large-files section.
+- A UnixFS (dag-pb) CID whose listing declares more than one file is a folder. Visible: "Whole package, .tar,
+  SIZE" (`?format=tar`, the declared total) and then "Main file only, SIZE" (the largest weights file). Under
+  "More ways": every declared file, the folder's file list, and the native `ipfs://` link with the CID and a Copy
+  button. Any other CID is linked as is. Each link is shown once per gateway, so the alternatives are visible.
+- A link over 5 GiB gets a short "very large" tag beside its size and " (very large)" in its accessible name. The
+  IPFS section then has one note under its heading: the size range, that browser downloads often fail above 5 GB
+  and that an IPFS app (under More ways) is more reliable, naming BitTorrent only when the model has a magnet
+  link. "Most models need every file." is added to that note only when a folder declares more than one weights
+  file.
 - Gateway links are ordinary navigations to the third-party gateway (`rel="nofollow noopener noreferrer"`).
   The node never fetches, checks or proxies them, and the CSP needs no change.
-- Displayed titles drop the old importer's "(6529 AI entry ...)" suffix; the signed title is shown on the
-  listing page. Archives (`imported_from`: 6529 AI, OpenFace, Pirate Face) are shown as the source, not the publisher.
+- Titles are shown exactly as signed. The archive id of `imported_from` is shown as signed, as the source, not the
+  publisher.
 
 ## Configuration
 
