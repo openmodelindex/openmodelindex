@@ -41,7 +41,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import omi_validate as V  # noqa: E402
 
-VERSION = "0.2.4"
+VERSION = "0.2.5"
 LIB = os.path.dirname(os.path.realpath(__file__))
 DEFAULT_HOME = os.environ.get("OMI_HOME") or os.path.join(os.path.expanduser("~"), ".omi")
 SNAPSHOT_FORMAT = "omi-snapshot-0.2"

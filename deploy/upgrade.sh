@@ -3,7 +3,7 @@
 # Node data (/var/lib/omi) is never modified except through `omi config`; a snapshot is
 # taken before every switch.
 #
-#   sudo upgrade.sh --ref v0.2.4           install that tag (or commit), switch, restart, verify
+#   sudo upgrade.sh --ref v0.2.5           install that tag (or commit), switch, restart, verify
 #   sudo upgrade.sh --rollback             switch back to the previous release
 #   upgrade.sh --list                      show installed releases
 #

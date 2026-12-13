@@ -101,7 +101,7 @@ ones:
 ## Current status
 
 The protocol and record format are draft 0.2 and may still change. The reference node
-software (release v0.2.4) is public, and [piraitebay.com](https://piraitebay.com/) is the first
+software (release v0.2.5) is public, and [piraitebay.com](https://piraitebay.com/) is the first
 public node. The listing kind 7864 is provisional and not yet registered, and the
 [listing policy](listing-policy.md) is a proposal. See the [roadmap](../ROADMAP.md).
 
