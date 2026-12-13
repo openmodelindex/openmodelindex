@@ -30,6 +30,13 @@ python3 -I $I convert --source openface --source 6529 --selection catalog/select
 A newer OpenFace snapshot can change records (the catalog is a live file); the output is
 deterministic for the same inputs.
 
+Publication dates: 20 of the 27 initial listings and all 6 review listings carry
+`["published", unix_seconds, "huggingface:createdAt"]`, the upstream repository's creation date from
+the Hugging Face API at the pinned revision (added retrospectively, 2026-12-13). The other 7
+(detr-resnet-50, paraphrase-multilingual-MiniLM-L12-v2, roberta-base twice, vit-base-patch16-224
+twice, all-MiniLM-L6-v2) have no tag: their repositories predate the Hub's creation dates, so the
+date is unknown.
+
 ## Initial dataset
 
 Every initial record has a license in the importer's permissive list, agreeing between the archive

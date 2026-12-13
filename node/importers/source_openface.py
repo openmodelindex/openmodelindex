@@ -162,6 +162,9 @@ def convert(rec_line, catalog_meta, fetcher, use_hf=True, small_files=False):
             if info.get("gated"):
                 r.review("Hugging Face repository is gated (%s); access terms apply upstream" % info.get("gated"))
             r.publisher = repo.split("/")[0]
+            # Publication date: the upstream repository's createdAt. OpenFace's created_at is when OpenFace
+            # packed the torrent, not when the model was published, so it is never used for this.
+            r.published = HF.published_of(info)
             r.base_models = HF.quantized_from(info, repo, r.format == "gguf")
             r.facts["upstream"] = "Hugging Face API %s" % HF.info_url(repo, rev)
             hf_meta = fetcher.cached_meta(HF.info_url(repo, rev)) or {}

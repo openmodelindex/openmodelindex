@@ -284,6 +284,9 @@ def convert(reg, entry, use_hf=True):
                     r.review("6529 license %s differs from Hugging Face %r" % (r.license, hl[2]))
                 if info.get("gated"):
                     r.review("Hugging Face repository is gated (%s); access terms apply upstream" % info.get("gated"))
+                # Publication date: the upstream repository's createdAt. The 6529 registry documents no
+                # publication date, and its commit time is when 6529 pinned the files, so neither is used.
+                r.published = HF.published_of(info)
                 # Lineage of the upstream repository itself, only when its files are the package's weights
                 # (not converted by 6529; a conversion already records hf:<repo>@<rev> as base_model).
                 if not (converted or man.get("conversion")):

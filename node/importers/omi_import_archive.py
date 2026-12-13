@@ -257,6 +257,9 @@ def cmd_convert(a):
             counts["rejected"] += 1
             continue
         seen_keys.add(r.key)
+        if node:
+            # A rediscovered package keeps the earliest publication date already stated on the node.
+            r.published = C.earliest_published(r.published, C.event_published(node.latest(r.key)))
         try:
             tmpl, info = C.build_listing(r, None if a.dry_run else manifest_dir, a.manifest_base_url)
         except ImportError_ as e:

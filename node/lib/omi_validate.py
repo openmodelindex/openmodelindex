@@ -16,6 +16,7 @@ cidv0_to_v1). validate_event and the derived views never raise.
 import base64
 import json
 import re
+import time
 import urllib.parse
 
 PROFILE_MARKER = "omi-v0.2"
@@ -48,6 +49,8 @@ SHORT_TAGS = {"title", "publisher", "revision", "license", "format", "quantizati
 CLAIMS = {"origin_match", "publisher_confirmation", "redistribution_permission", "locator_availability",
           "security_warning", "package_equivalence", "withdrawn"}
 RESULTS = {"confirmed", "rejected", "unknown"}
+# Bounded future timestamp skew (SCHEMA.md section 6), also the tolerance for a listing's published date.
+SKEW = 900
 
 
 # ---------------------------------------------------------------- strict JSON
@@ -575,6 +578,8 @@ def validate_event(ev, template=False):
         return errors
     if ev["kind"] in (KIND_TORRENT, KIND_LISTING):
         _listing(ev, errors)
+        if template:
+            errors += published_problems(ev)
     else:
         _label(ev, errors)
     try:
@@ -628,6 +633,54 @@ def locators(ev):
         elif t[0] == "download" and len(t) > 1 and check_https(t[1]) is None:
             out.append(t[1])
     return out
+
+
+def published_problems(ev):
+    """Grammar of the optional ["published", unix_seconds, basis] tag (SCHEMA.md section 2).
+
+    Checked on templates only, so signing tools never emit a bad value. A signed event with a malformed,
+    duplicate or implausible published tag stays valid: published_at() then reports the date as unknown.
+    """
+    found = [t for t in _tags(ev) if t[0] == "published"]
+    if not found:
+        return []
+    if len(found) > 1:
+        return ["duplicate singleton tag 'published'"]
+    t = found[0]
+    out = []
+    if len(t) < 2 or canonical_int(t[1], positive=True) is None:
+        out.append("published must be a positive canonical decimal integer (unix seconds)")
+    if len(t) > 2 and (utf8_len(t[2]) > LIMITS["short"] or has_control(t[2])):
+        out.append("published basis longer than %d bytes or with control characters" % LIMITS["short"])
+    return out
+
+
+def published_at(ev, now=None):
+    """The listing's claimed upstream publication time in unix seconds, or None when unknown.
+
+    Unknown when the tag is absent, repeated, not a positive canonical integer, or later than the event's own
+    created_at or the current time by more than SKEW (a date after signing cannot be a publication date).
+    Never derived from created_at: that is when the statement was signed, not when the model was published.
+    """
+    found = [t for t in _tags(ev) if t[0] == "published"]
+    if len(found) != 1 or len(found[0]) < 2:
+        return None
+    n = canonical_int(found[0][1], positive=True)
+    if n is None:
+        return None
+    limit = (time.time() if now is None else now) + SKEW
+    created = ev.get("created_at") if isinstance(ev, dict) else None
+    if _is_int(created):
+        limit = min(limit, created + SKEW)
+    return n if n <= limit else None
+
+
+def published_basis(ev):
+    """The basis text of a published tag (what upstream field the date came from), or ""."""
+    if published_at(ev) is None:
+        return ""
+    t = next(t for t in _tags(ev) if t[0] == "published")
+    return t[2] if len(t) > 2 and not has_control(t[2]) else ""
 
 
 def file_tuples(ev):

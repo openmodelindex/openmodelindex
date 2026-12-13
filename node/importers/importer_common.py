@@ -456,6 +456,7 @@ class Record:
         self.categories = ["model"]
         self.content = ""
         self.created_at = 0             # source observation time, see README "created_at policy"
+        self.published = None           # (unix seconds, basis): documented upstream publication date, or None
         self.claims = []                # label specs, see make_label_specs in sources
         self.notes = []                 # free text for the summary
         self.facts = {}                 # which source each field came from
@@ -467,6 +468,29 @@ class Record:
         if reason not in self.review_reasons:
             self.review_reasons.append(reason)
         self.cls = "review"
+
+
+def published_tag(published):
+    """["published", unix seconds, basis] (SCHEMA.md section 2) from (unix seconds, basis)."""
+    ts, basis = published
+    return ["published", str(int(ts))] + ([basis] if basis else [])
+
+
+def event_published(ev):
+    """(unix seconds, basis) from a signed listing's published tag, or None when absent or unusable."""
+    if not isinstance(ev, dict):
+        return None
+    ts = V.published_at(ev)
+    if ts is None:
+        return None
+    return ts, V.published_basis(ev) or None
+
+
+def earliest_published(*dates):
+    """The earliest of several (unix seconds, basis) dates, ignoring None: mirrors and rediscoveries of a
+    package never make it newer than its first documented publication."""
+    known = [d for d in dates if d]
+    return min(known, key=lambda d: (int(d[0]), d[1] or "")) if known else None
 
 
 def file_tag(f):
@@ -509,6 +533,8 @@ def build_listing(rec, manifest_dir=None, manifest_base_url=None):
         head.append(["architecture", rec.architecture])
     for b in rec.base_models:
         head.append(["base_model", b])
+    if rec.published:
+        head.append(published_tag(rec.published))
     loc = []
     if rec.x:
         loc.append(["x", rec.x])

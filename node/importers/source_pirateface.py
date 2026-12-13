@@ -534,6 +534,9 @@ def convert(cand, fetcher, small_files=False):
     r.license_url = _license_url(repo, rev, set(up))
     r.publisher = repo.split("/")[0]
     r.base_models = HF.quantized_from(info, repo, r.format == "gguf")
+    # Publication date: the upstream repository's createdAt (Pirate Face pages give no publication date;
+    # lastModified, used below as the observation time, is the last commit and never a publication date).
+    r.published = HF.published_of(info)
     rels = _hub_relations(info, repo)
     if rels:
         r.review("derived from %s; the base model's own license and the right to redistribute a derivative "

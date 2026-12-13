@@ -533,7 +533,8 @@ class RelayIndex:
             ident = content_identity(ev)
             info = {"id": ev["id"], "pubkey": ev.get("pubkey"), "created_at": ev.get("created_at", 0), "key": key,
                     "identity": ident, "fileset": fileset_hash(ev), "locators": sorted(locator_keys(ev)),
-                    "base_model": V.tag_value(ev, "base_model")}
+                    "base_model": V.tag_value(ev, "base_model"), "published": V.published_at(ev),
+                    "published_basis": V.published_basis(ev)}
             self.listings[ev["id"]] = info
             if key:
                 self.by_key.setdefault(key, []).append(ev["id"])
@@ -584,6 +585,22 @@ def reason_code(text):
     if "license" in t:
         return "license"
     return "importer-review"
+
+
+def keep_earliest_published(tmpl, prev):
+    """A correction never makes a package newer: keep the superseded listing's published date when it is earlier
+    than the template's (or the template has none)."""
+    old = prev.get("published")
+    if old is None:
+        return
+    new = V.published_at(tmpl)
+    if new is not None and new <= old:
+        return
+    tags = [t for t in tmpl["tags"] if not (t and t[0] == "published")]
+    tag = ["published", str(int(old))] + ([prev["published_basis"]] if prev.get("published_basis") else [])
+    at = next((i for i, t in enumerate(tags) if t and t[0] in ("manifest", "files_complete")), len(tags))
+    tags.insert(at, tag)
+    tmpl["tags"] = tags
 
 
 def _r(code, text):
@@ -965,31 +982,45 @@ class Ingest:
         return self._classify(src, rec, tmpl, info, ident)
 
     def _lineage(self, src, rec, tmpl, info, ident, quick, full):
-        """This node's listing of a quantized package lacks the base model the upstream now states
-        (content_identity ignores base_model, so this is not a package change). Offer a corrected,
-        superseding listing for review; it is published only when the operator approves it.
+        """This node's listing lacks what the upstream now states: the base model of a quantized package, or the
+        documented upstream publication date (content_identity ignores both, so this is not a package change).
+        Offer a corrected, superseding listing for review; it is published only when the operator approves it.
         Returns an Item, None (needs the upstream check: second pass) or False (nothing to do)."""
-        mine = sorted((t for t in quick.targets if t["pubkey"] == self.pubkey and not t.get("base_model")),
-                      key=lambda t: (-t["created_at"], t["id"]))
+        own = sorted((t for t in quick.targets if t["pubkey"] == self.pubkey), key=lambda t: (-t["created_at"], t["id"]))
         quantized = V.tag_value(tmpl, "quantization") or (V.tag_value(tmpl, "format") or "").lower() == "gguf"
         checked = self.state.setdefault("lineage_checked", {})
-        if not mine or not quantized or checked.get(ident):
+        dated = self.state.setdefault("published_checked", {})
+        want_base = bool(quantized) and not checked.get(ident) and any(not t.get("base_model") for t in own)
+        want_date = bool(own) and not dated.get(ident) and own[0].get("published") is None
+        if not (want_base or want_date):
             return False
         if not full:
             return None
-        base = V.tag_value(tmpl, "base_model")
-        if not base:
+        base = V.tag_value(tmpl, "base_model") if want_base else None
+        pub = V.published_at(tmpl) if want_date else None
+        if want_base and not base:
             checked[ident] = int(time.time())
+        if want_date and pub is None:
+            dated[ident] = int(time.time())  # upstream documents no date: unknown stays unknown
+        if not base and pub is None:
             return False
-        target = mine[0]
+        target = next(t for t in own if not t.get("base_model")) if base else own[0]
         dec = self.state["decisions"].get(rec.key)
-        reasons = [_r("lineage", "upstream states this package is quantized from %s; the listing on this node "
-                                 "(%s) does not say so. Approving publishes a corrected listing that supersedes it"
-                                 % (base[:200], target["id"][:16]))]
-        # Only an approval of this correction counts (the same base model), never an earlier approval of
+        reasons = []
+        if base:
+            reasons.append(_r("lineage", "upstream states this package is quantized from %s; the listing on this node "
+                                         "(%s) does not say so. Approving publishes a corrected listing that supersedes "
+                                         "it" % (base[:200], target["id"][:16])))
+        if pub is not None:
+            reasons.append(_r("published-date", "upstream documents the publication date %s (%s); the listing on this "
+                                                "node (%s) has none. Approving publishes a corrected listing that "
+                                                "supersedes it" % (time.strftime("%Y-%m-%d", time.gmtime(pub)),
+                                                                   V.published_basis(tmpl)[:80] or "no basis given",
+                                                                   target["id"][:16])))
+        # Only an approval of this correction counts (the same base model and date), never an earlier approval of
         # the package itself.
         cls = "approved" if (dec and dec.get("decision") == "approved" and dec.get("identity") == ident
-                             and dec.get("base_model") == base) else "review"
+                             and dec.get("base_model") == base and dec.get("published") == pub) else "review"
         return Item(src, rec.key, cls, reasons, rec=rec, tmpl=tmpl, info=info, identity=ident, prev=target)
 
     def _missing_labels(self, target_id, claims):
@@ -1128,7 +1159,9 @@ class Ingest:
                       "upstream": r.r, "revision": r.revision, "last_seen": now, "run": self.summary["run_id"],
                       "changes": it.prev["id"] if it.prev else None,
                       "base_model": (V.tag_value(it.tmpl, "base_model")
-                                     if it.tmpl and any(r["code"] == "lineage" for r in it.reasons) else None)})
+                                     if it.tmpl and any(r["code"] == "lineage" for r in it.reasons) else None),
+                      "published": (V.published_at(it.tmpl)
+                                    if it.tmpl and any(r["code"] == "published-date" for r in it.reasons) else None)})
             dec = self.state["decisions"].get(it.key)
             e["decision"] = dec.get("decision") if dec and dec.get("identity") == it.identity else None
             q[it.key] = e
@@ -1185,6 +1218,7 @@ class Ingest:
                 if it.prev["pubkey"] == self.pubkey:
                     supersedes = it.prev["id"]
                     created = max(created, int(it.prev["created_at"]) + 1)
+                    keep_earliest_published(tmpl, it.prev)
                     tmpl["tags"].insert(len(tmpl["tags"]) - 1, ["e", supersedes, "", "supersedes"])
             tmpl["created_at"] = created
             problems = V.validate_event(tmpl, template=True)
@@ -1525,7 +1559,7 @@ def _decide(node, keys, decision, note=None):
                     bad += 1
                     continue
                 state["decisions"][e["key"]] = {"decision": decision, "identity": e.get("identity"),
-                                                "base_model": e.get("base_model"),
+                                                "base_model": e.get("base_model"), "published": e.get("published"),
                                                 "note": " ".join((note or "").split())[:500] or None,
                                                 "at": int(time.time())}
                 if decision == "rejected":

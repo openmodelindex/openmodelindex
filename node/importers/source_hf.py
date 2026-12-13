@@ -13,10 +13,16 @@ their git blob SHA-1 against the API. LFS files are never fetched.
 import hashlib
 import urllib.parse
 
-from importer_common import HEX40, HF_REPO, ImportError_, license_from_hf
+from importer_common import HEX40, HF_REPO, ImportError_, iso_to_unix, license_from_hf
 
 API = "https://huggingface.co/api/models/%s/revision/%s?blobs=true"
 SMALL_LIMIT = 10 * 1024 * 1024  # Hugging Face stores larger files in LFS
+# The Hub documents createdAt as the repository's creation date, with 2022-03-02T23:29:04Z as its lowest value:
+# the Hub began storing creation dates then, and repositories created earlier carry a date from that migration
+# (observed: 23:29:04 and 23:29:05 on that day). Any date before the end of that day is therefore treated as
+# unknown, never as the publication date.
+UNKNOWN_BEFORE = "2022-03-03T00:00:00Z"
+PUBLISHED_BASIS = "huggingface:createdAt"
 
 
 def info_url(repo, rev):
@@ -32,6 +38,19 @@ def fetch_info(fetcher, repo, rev):
     if info.get("sha") and info["sha"] != rev:
         raise ImportError_("Hugging Face API answered for revision %s, not %s" % (info["sha"], rev))
     return info
+
+
+def published_of(info):
+    """(unix seconds, basis) of the repository's first publication on the Hub, or None when unknown.
+
+    Uses createdAt from the API answer the importers already fetch. lastModified is the last commit, not a
+    publication date, and is never used. A date from the day the Hub began keeping dates means "created
+    before that" and gives None.
+    """
+    ts = iso_to_unix(info.get("createdAt")) if isinstance(info, dict) else None
+    if not ts or ts < iso_to_unix(UNKNOWN_BEFORE):
+        return None
+    return ts, PUBLISHED_BASIS
 
 
 def files_of(info):

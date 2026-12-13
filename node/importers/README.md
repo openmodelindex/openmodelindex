@@ -182,6 +182,27 @@ must publish that file at the URL. Nothing is truncated without that note.
   it is skipped with a note asking for `--existing`.
 - The same author listing the same locator under a different key is skipped.
 
+## Publication dates
+
+`["published", unix_seconds, basis]` (SCHEMA.md section 2) records when the upstream publisher first
+published the model, never when it was imported, mirrored, rediscovered or signed (`created_at`).
+
+| Source | Date used | Basis |
+|---|---|---|
+| OpenFace | Hugging Face `createdAt` of the upstream repository, from the API answer at the pinned revision | `huggingface:createdAt` |
+| 6529 | the same, for the repository the weight files come from (the registry documents no publication date; its commit time is when 6529 pinned the files) | `huggingface:createdAt` |
+| Pirate Face | the same (its pages give no publication date) | `huggingface:createdAt` |
+
+`lastModified` is the last commit and is never used. The Hub began storing creation dates on
+2022-03-02 and older repositories carry a date from that day, so any `createdAt` before
+2022-03-03T00:00:00Z is unknown. Without a documented date the tag is left out: unknown stays
+unknown. No extra request is made; the date comes from the answer the upstream check already fetches.
+A rediscovered package never gets a newer date: `convert --existing` keeps the earliest date already
+on the node, and scheduled ingestion corrections keep the superseded listing's date when it is
+earlier. `omi ingest run` offers a corrected listing for review when this node's own listing has no
+date and the upstream documents one (reason `published-date`, the same flow as a missing base model:
+nothing is published until `omi ingest approve`, then the correction supersedes the old listing once).
+
 ## Classification
 
 `initial` needs a license in the permissive list (`PERMISSIVE` in importer_common.py: Apache-2.0,
