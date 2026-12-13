@@ -68,6 +68,7 @@ OMI_NAME=my-omi-node</code></pre>
 <tr><td><code>OMI_PEERS</code></td><td><code>wss://piraitebay.com</code></td><td>Starting peers, space separated.</td></tr>
 <tr><td><code>OMI_ALLOW_AUTHORS</code></td><td>unset</td><td>64-hex public keys, space separated: only records by these authors are accepted, from peers too. <code>*</code> accepts every validly signed record. Unset leaves the node's own <code>policy.conf</code> as it is.</td></tr>
 <tr><td><code>OMI_WEB_BRAND</code></td><td><code>default</code></td><td>Look of the search page: <code>default</code>, <code>archive</code> or <code>piraitebay</code>.</td></tr>
+<tr><td><code>OMI_WEB_IPFS_GATEWAYS</code></td><td>Orbitor and Filebase</td><td>Public HTTPS gateways the search page links for IPFS downloads in the browser: URL templates separated by spaces, with <code>{cid}</code> and an optional <code>{path}</code>, for example <code>https://ipfs.orbitor.dev/ipfs/{cid}/{path}</code>. <code>none</code> turns gateway links off. See <a href="https://github.com/openmodelindex/openmodelindex/blob/main/docs/ipfs-gateways.md">IPFS gateways</a>.</td></tr>
 <tr><td><code>OMI_HTTP_PORT</code>, <code>OMI_HTTPS_PORT</code></td><td><code>80</code>, <code>443</code></td><td>Host ports, if those are taken.</td></tr>
 <tr><td><code>OMI_BACKUP_HOURS</code></td><td><code>24</code></td><td>Hours between snapshots; <code>0</code> turns them off.</td></tr>
 <tr><td><code>OMI_BACKUP_KEEP</code></td><td><code>14</code></td><td>Snapshots kept.</td></tr>

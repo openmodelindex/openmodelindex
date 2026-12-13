@@ -94,11 +94,12 @@ class RealCatalog(Base):
                 self.assertFalse(p["interchangeable_listings"], gid)
             self.assertEqual(sorted(s["label"] for s in m["sources"]), ["6529 AI", "OpenFace"], gid)
             _, _, body = self.get("/model/" + gid)
-            self.assertIn("Different files. Pick one.", body)
+            self.assertIn("2 packages with different files. Each method lists the packages it offers.", body)
             self.assertNotIn("interchangeable on the basis", body)
             self.assertIn('id="downloads"', body)
             self.assertLess(body.index('id="downloads"'), body.index("<summary>Package details</summary>"))
-            self.assertNotIn('class="copy"', body)  # full links and copy buttons live on the listing pages
+            # the only copy buttons on the model page are the IPFS CIDs, inside the IPFS section
+            self.assertEqual(body.count('class="copy"'), body[body.index('id="get-ipfs"'):].count('class="copy"'))
             for ev_id in (l["id"] for p in m["packages"] for l in p["listings"]):
                 self.assertIn('href="/listing/%s"' % ev_id, body)
         # one result per model in search, recent and browse
@@ -109,10 +110,13 @@ class RealCatalog(Base):
         self.assertIn("1 model for", body)
         row = row_for(body, "hf/facebook/dinov2-small")
         self.assertNotIn("6529 AI, OpenFace", row)
-        # Distinct packages require choosing on the model page, not guessing from a transport.
-        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#downloads" title="2 options (Magnet, IPFS): choose on the model page">Magnet, IPFS ›</a>', row)
+        # Distinct packages require choosing on the model page: one link per method, each to that method's section.
+        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#get-magnet" title="Magnet: see which package it '
+                      'offers on the model page">Magnet<span class="visually-hidden"> options for dinov2-small</span>'
+                      '<span aria-hidden="true"> \u203a</span></a> <a class="choose" href="/model/hf/facebook/dinov2-small#get-ipfs"', row)
+        self.assertNotIn("\u00b7", row)  # separate links, never one combined link
+        self.assertEqual(row.count("<a class=\"choose\""), 2)
         self.assertNotIn(">Magnet</a>", row)  # not a real download, so not labelled like one
-        self.assertNotIn(">IPFS</a>", row)
         self.assertNotIn('href="magnet:', row)
         self.assertNotIn('href="ipfs:', row)
         self.assertNotIn("bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm", row)
@@ -198,7 +202,8 @@ class Synthetic(Base):
                       "not verified bytes)", body)
         row = row_for(self.get("/search")[2], "hf/lab/tiny")
         self.assertIn('href="magnet:?xt=urn:btih:' + "5" * 40 + '"', row)
-        self.assertIn('href="ipfs://%s"' % CID1, row)
+        self.assertIn('href="/model/hf/lab/tiny#get-ipfs"', row)  # IPFS: file and gateway are chosen on the model page
+        self.assertNotIn("ipfs://", row)
         self.assertNotIn("distinct packages", row)
 
     def test_shared_weights_are_not_interchangeable(self):
@@ -210,10 +215,15 @@ class Synthetic(Base):
         self.assertEqual(len(m["packages"]), 2)
         row = row_for(self.get("/search")[2], "hf/lab/tiny")
         # two torrent options: the row links to the model page instead of picking one
-        self.assertIn('href="/model/hf/lab/tiny#downloads"', row)
+        self.assertIn('href="/model/hf/lab/tiny#get-magnet" title="2 Magnet options: choose a package on the model page"', row)
         self.assertNotIn("magnet:", row)
         self.assertIn('class="choose"', row)
-        self.assertIn(">Magnet ×2 ›</a>", row)
+        body = self.get("/model/hf/lab/tiny")[2]
+        sec = body[body.index('<section class="method" id="get-magnet"'):]
+        sec = sec[:sec.index("</section>")]
+        self.assertIn('id="get-magnet-1"', sec)
+        self.assertIn('id="get-magnet-2"', sec)
+        self.assertEqual(sec.count('href="magnet:'), 2)
 
     def test_same_name_different_publishers_stay_separate(self):
         a = hf("alice/tiny", "tiny", publisher="Example Lab")

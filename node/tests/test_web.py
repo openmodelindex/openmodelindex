@@ -309,8 +309,9 @@ class Semantics(Base):
         self.assertIn("BitTorrent v1 + BitTorrent v2 magnet", body)
         self.assertLess(body.index('<h2 id="downloads">'), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=Hybrid")
-        self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link">Magnet</a> <a class="get" href="https://dl.example.invalid/m.gguf"', search)
-        self.assertIn('title="Direct HTTPS download">Direct</a>', search)
+        self.assertIn('title="BitTorrent v1 + BitTorrent v2 magnet link: opens your BitTorrent app">Magnet<span class="visually-hidden">'
+                      ' for Hybrid</span></a> <a class="get" href="https://dl.example.invalid/m.gguf"', search)
+        self.assertIn('title="Direct HTTPS download from the website named in the listing">Direct<span class="visually-hidden"> for Hybrid</span></a>', search)
         self.assertNotIn(">Torrent", search)  # a magnet link is never called a torrent file
         self.assertIn('<a href="https://example.invalid/src" rel="nofollow noopener noreferrer">https://example.invalid/src</a>', body)
         self.assertIn('rel="nofollow noopener noreferrer">https://dl.example.invalid/m.gguf</a>', body)
@@ -329,8 +330,8 @@ class Semantics(Base):
         self.assertIn('data-copy="' + cid + '"', body)
         self.assertLess(body.index('<h2 id="downloads">'), body.index('<table class="facts">'))
         _, _, search = self.get("/search?q=IPFS")
-        self.assertIn('<a class="get" href="ipfs://' + cid + '" title="Needs an IPFS client or a gateway">IPFS</a>', search)
-        self.assertNotIn(cid, search.replace('href="ipfs://' + cid + '"', ""))  # no bare CID in result rows
+        self.assertIn('<a class="choose" href="/model/id/%s#get-ipfs"' % a["id"], search)
+        self.assertNotIn(cid, search)  # no CID in result rows
 
     def test_torrent_file_label_only_for_torrent_urls(self):
         a = listing("Two links", kind=7864, extra=[["download", "https://dl.example.invalid/pkg.torrent"],
@@ -338,10 +339,12 @@ class Semantics(Base):
         b = listing("Magnet only", x="7" * 40)
         self.start([a, b])
         _, _, search = self.get("/search")
-        self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file">Torrent file</a>', search)
-        self.assertIn('href="https://dl.example.invalid/pkg.tar" rel="nofollow noopener noreferrer" title="Direct HTTPS download">Direct</a>', search)
-        self.assertEqual(search.count(">Torrent file</a>"), 1)
-        self.assertIn('magnet link">Magnet</a>', search)
+        self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file, '
+                      'then open it in your BitTorrent app">Torrent file<span class="visually-hidden"> for Two links</span></a>', search)
+        self.assertIn('href="https://dl.example.invalid/pkg.tar" rel="nofollow noopener noreferrer" title="Direct HTTPS download from '
+                      'the website named in the listing">Direct<span class="visually-hidden"> for Two links</span></a>', search)
+        self.assertEqual(search.count(">Torrent file<"), 1)
+        self.assertIn('magnet link: opens your BitTorrent app">Magnet<span', search)
 
     def test_author_note_is_neutral_and_third_party_warning_is_not(self):
         a = listing("Pickled", x="7" * 40)

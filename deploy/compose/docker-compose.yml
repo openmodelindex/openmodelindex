@@ -28,6 +28,8 @@
 #   OMI_TLS          `internal`: certificate from Caddy's own local CA instead of a public one
 #                    (private networks and tests; peers then need that CA, see [sync] ca_file)
 #   OMI_WEB_BRAND    bundled look for the search page: default, archive or piraitebay
+#   OMI_WEB_IPFS_GATEWAYS  public HTTPS gateways for IPFS downloads in the browser: space-separated
+#                    templates with {cid} and optional {path}, or `none`; empty uses the defaults (see docs/ipfs-gateways.md)
 #   OMI_HTTP_PORT / OMI_HTTPS_PORT   host ports (default 80 / 443)
 #   OMI_BACKUP_HOURS hours between snapshots (default 24); OMI_BACKUP_KEEP snapshots kept (default 14)
 #   OMI_INGEST       automatic catalog import: off (default), review (check sources and queue new
@@ -62,6 +64,7 @@ services:
       OMI_PEERS: ${OMI_PEERS-wss://piraitebay.com}
       OMI_DOMAIN: ${OMI_DOMAIN:-}
       OMI_WEB_BRAND: ${OMI_WEB_BRAND:-}
+      OMI_WEB_IPFS_GATEWAYS: ${OMI_WEB_IPFS_GATEWAYS:-}
       OMI_WEB_DONATE_ENABLED: ${OMI_WEB_DONATE_ENABLED:-false}
       OMI_WEB_DONATE_ADDRESSES: ${OMI_WEB_DONATE_ADDRESSES:-}
       OMI_WEB_DONATE_TEXT: ${OMI_WEB_DONATE_TEXT:-}

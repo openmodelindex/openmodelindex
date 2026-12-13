@@ -25,6 +25,7 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 | `/snapshot` | "Download the index": newest `omi export` in `<home>/snapshots`, with verify and import instructions; files served from `/snapshot/files/<name>` |
 | `/connect` | relay address, `omi peer add`, Nostr kinds, JSON API |
 | `/about` | node name, public relay URL (if configured), NIP-11 from the local relay, counts, peer count, how to read the site, a link to Why open weights matter (`why_url`) |
+| `/help/download` | "How to download a model": one short section per method (Magnet, IPFS in the browser, IPFS app, Torrent file, Direct) and how to check a download. Linked from every download area and the footer; `/help` redirects here |
 | `/run` | why to run a node, a link to the setup guide (`guide_url`), this node as a starting peer |
 | `/support` | the operator's donation addresses, only when `donate_enabled` is on and at least one address is valid; otherwise a redirect to `/run` |
 | `/api/models`, `/api/model/<id>` | model-level search and model pages as JSON |
@@ -77,8 +78,31 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
 - Download labels are the same everywhere: "Magnet" (a magnet link built from `x`/`btmh`; never called a
   torrent), "Torrent file" (an HTTPS `download` URL whose path ends in `.torrent`), "IPFS" (`ipfs://`) and
   "Direct" (any other HTTPS `download` URL).
-- Get links directly when the model has one package, one signer, one option for that transport and no
-  security warning; otherwise the label opens the model page.
+- The Get column has one link per method ("Magnet", "IPFS", ...), never one combined link. A method links
+  straight to the download only when the model has one package, one signer, one option for that method and no
+  security warning; otherwise, and always for IPFS when gateways are configured, it opens that method's section
+  of the model page: `#get-magnet`, `#get-torrent`, `#get-ipfs` or `#get-direct`.
+- On the model page each method has its own section listing the packages that offer it: package label (format,
+  quantization, main file or size when labels would repeat), size, signer when there are several, any security
+  warning about that package right before its links, then the links. Every download area says "Links are not
+  checked by this node. If one fails, try another gateway or method." and links to `/help/download`.
+
+## IPFS gateway links
+
+`ipfs_gateways` (`OMI_WEB_IPFS_GATEWAYS`): space-separated HTTPS URL templates, at most 5, or `none`; empty means the default.
+Default `https://ipfs.orbitor.dev/ipfs/{cid}/{path} https://ipfs.filebase.io/ipfs/{cid}/{path}`; the research
+behind it is in `docs/ipfs-gateways.md`. A template has exactly one `{cid}` (a whole path segment, or the first
+host label for subdomain gateways) and optionally `{path}` at the end; no query, port, credentials or other
+placeholders. Invalid templates are ignored with a warning.
+
+- Links are built only from validated CIDs (CIDv1 base32) and declared file paths that pass the file-path check;
+  each path segment is percent-encoded. Subdomain templates are skipped for CIDs longer than a DNS label.
+- A UnixFS (dag-pb) CID whose listing declares more than one file is a folder: the page links the main file
+  (largest weights file), every declared file (folded) and the folder itself (the gateway's file list). Any other
+  CID is linked as is. Each link is shown once per gateway, so the alternatives are visible.
+- The native `ipfs://` link and the CID with a Copy button stay next to the gateway links.
+- Gateway links are ordinary navigations to the third-party gateway (`rel="nofollow noopener noreferrer"`).
+  The node never fetches, checks or proxies them, and the CSP needs no change.
 - Displayed titles drop the old importer's "(6529 AI entry ...)" suffix; the signed title is shown on the
   listing page. Archives (`imported_from`: 6529 AI, OpenFace, Pirate Face) are shown as the source, not the publisher.
 
@@ -88,7 +112,7 @@ Settings come from, in order: built-in defaults, `<home>/omi.conf` (node name, r
 `<home>/web.conf`, the `--brand` file, then command-line flags. Files use a `[web]` section; see
 `brands/default.conf` for the keys (`title`, `tagline`, `footer`, `theme` = plain|pirate|archive,
 `relay_url`, `docs_url`, `guide_url`, `why_url`, `source_url`, `releases_url`, `donate_enabled`, `donate_addresses`,
-`donate_text`, `show_peers`, `trusted_verifiers`, `trust_forwarded`, `log_clients`, `access_log`,
+`donate_text`, `ipfs_gateways`, `show_peers`, `trusted_verifiers`, `trust_forwarded`, `log_clients`, `access_log`,
 `search_db`, `snapshot_dir`, `refresh_seconds`, `reconcile_seconds`, `query_timeout`, `page_size`,
 `max_connections`). Any key can also be set as an environment variable
 `OMI_WEB_<KEY>` (for example `OMI_WEB_DONATE_ENABLED=true`). Branding is optional; the default is the

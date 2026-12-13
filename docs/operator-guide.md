@@ -547,6 +547,13 @@ access. By default it logs request lines, including search terms, but not client
 addresses: see [privacy-and-security.md](privacy-and-security.md#the-web-search-interface-omi-web).
 Configuration, branding and the demo: [../node/web/README.md](../node/web/README.md).
 
+IPFS packages get download links on public HTTPS gateways, so visitors need no extra software.
+Choose the gateways with `ipfs_gateways` in `web.conf` or `OMI_WEB_IPFS_GATEWAYS`: URL templates
+separated by spaces, with `{cid}` and an optional `{path}`, or `none` to show only `ipfs://` links.
+The default is `https://ipfs.orbitor.dev/ipfs/{cid}/{path} https://ipfs.filebase.io/ipfs/{cid}/{path}`.
+The links point straight at the gateway; the node never fetches or proxies them. Which gateways
+were tested and why these two: [ipfs-gateways.md](ipfs-gateways.md).
+
 ## 12. Local policy and removing records
 
 Every record, from every path (your own publishing, sync in either direction, snapshot

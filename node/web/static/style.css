@@ -95,13 +95,13 @@ ul.plain { padding-left: 1.1rem; }
 .results .pub { width: 9.5rem; }
 .results .fmt { width: 9rem; }
 .results .num { width: 10rem; }
-.results .getvia { width: 12.5rem; }
+.results .getvia { width: 14rem; }
 .results td { padding: .42rem .5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: baseline; }
 .results tbody tr:hover { background: var(--head); }
 .results .modelname a { font-weight: 600; text-decoration: none; }
 .results .modelname a:hover { text-decoration: underline; }
-/* Not a download: a muted link to the model page where the user picks a package. */
-a.choose, a.choose:visited { color: var(--muted); text-decoration: underline dotted; text-underline-offset: .15em; }
+/* A method that needs a choice: links to that method's section of the model page (marked with a trailing arrow). */
+a.choose { white-space: nowrap; }
 .results td.pub, .results td.fmt, .results td.modelsize { color: var(--muted); }
 .mark { font-size: .78rem; color: var(--muted); border: 1px solid var(--line); padding: 0 .3rem; margin-left: .25rem; white-space: nowrap; }
 .getvia a, .getrow a { margin-right: .7rem; white-space: nowrap; }
@@ -114,7 +114,25 @@ a.choose, a.choose:visited { color: var(--muted); text-decoration: underline dot
 p.getrow { margin: .3rem 0; }
 .packages { margin: .3rem 0 0; }
 .packages td { vertical-align: middle; }
-.packages td.getrow { white-space: normal; }
+.packages td.getcell { white-space: normal; }
+.packages td.pkg { overflow-wrap: anywhere; }
+.getcell p { margin: .15rem 0; }
+.howto { font-size: .9rem; margin: .3rem 0 .6rem; }
+.results + .howto { color: var(--muted); margin-top: .5rem; }
+.methods { margin: .3rem 0; }
+section.method { margin: 1.1rem 0 0; }
+section.method h3 { margin: 0 0 .1rem; font-size: 1rem; }
+section.method > p { margin: 0 0 .3rem; }
+.gwline a.get, .getcell a.get { display: inline-block; margin: .1rem .4rem .1rem 0; padding: .1rem .6rem; border: 1px solid var(--strong-line);
+                text-decoration: none; font-weight: 600; color: var(--fg); }
+.gwline a.get:hover, .getcell a.get:hover { background: var(--head); }
+.gwline .mono { overflow-wrap: anywhere; }
+.gwline.small a.get { font-weight: normal; }
+.gwfiles { margin: .2rem 0; font-size: .9rem; }
+.gwfiles li { margin: .2rem 0; overflow-wrap: anywhere; }
+.pkgwarn { border-left: 3px solid var(--strong-line); padding: .1rem 0 .1rem .5rem; margin: .2rem 0 .35rem; max-width: 46rem; }
+.ipfsopt { margin: .8rem 0; }
+.ipfsopt h3 { margin-bottom: .1rem; }
 .packages tr.noterow td { border-top: 0; padding-top: 0; }
 .packages tr:has(+ tr.noterow) td { border-bottom: 0; }
 .fulllinks { list-style: none; padding: 0; margin: 0; }
@@ -170,7 +188,7 @@ footer a { color: inherit; }
   .packages thead { display: none; }
   .packages tr { display: flex; flex-wrap: wrap; gap: 0 .6rem; border-bottom: 1px solid var(--line); padding: .4rem 0; }
   .packages td { border: 0; padding: 0; }
-  .packages td.getrow { flex: 1 1 100%; }
+  .packages td.getcell { flex: 1 1 100%; }
   .packages tr.noterow { border-bottom: 1px solid var(--line); padding-top: 0; }
   .packages tr:has(+ tr.noterow) { border-bottom: 0; }
 }
@@ -183,11 +201,10 @@ footer a { color: inherit; }
   --head: #161616; --strong-line: #fff; color-scheme: dark; accent-color: #fff; }
 .theme-pirate a { text-decoration: underline; text-underline-offset: .15em; }
 .theme-pirate a:hover { text-decoration-thickness: 2px; }
-.theme-pirate .brand, .theme-pirate .getrow a.get { text-decoration: none; }
+.theme-pirate .brand, .theme-pirate .getrow a.get, .theme-pirate .gwline a.get, .theme-pirate .getcell a.get { text-decoration: none; }
 .theme-pirate .brand { letter-spacing: .02em; }
 .theme-pirate .results .modelname a { text-decoration: none; }
 .theme-pirate .results .modelname a:hover { text-decoration: underline; }
-.theme-pirate a.choose { color: #c8c8c8; text-decoration: underline dotted; }
 .theme-pirate nav a[aria-current="page"] { background: #fff; color: #000; }
 .theme-pirate a:focus, .theme-pirate button:focus, .theme-pirate input:focus, .theme-pirate select:focus,
 .theme-pirate summary:focus { outline: 2px solid #fff; outline-offset: 2px; }
@@ -196,7 +213,7 @@ footer a { color: inherit; }
 .theme-pirate button { background: #fff; color: #000; border: 1px solid #fff; font-weight: bold; }
 .theme-pirate button.copy { background: #000; color: #fff; font-weight: normal; }
 .theme-pirate thead th { border-bottom-color: #fff; }
-.theme-pirate .getrow a.get:hover { background: #fff; color: #000; }
+.theme-pirate .getrow a.get:hover, .theme-pirate .gwline a.get:hover, .theme-pirate .getcell a.get:hover { background: #fff; color: #000; }
 .theme-pirate pre { border: 1px solid var(--line); }
 @media print { header form, nav, .filters, .copy { display: none; } }
 
