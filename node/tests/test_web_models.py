@@ -58,7 +58,7 @@ def hf(repo, title, kind=7864, rev="1" * 40, files=None, extra=None, pubkey=A, c
 
 
 def row_for(body, gid):
-    m = re.search(r'<tr><td><a href="/model/%s">.*?</tr>' % re.escape(gid), body, re.S)
+    m = re.search(r'<tr><td class="modelname"><a href="/model/%s">.*?</tr>' % re.escape(gid), body, re.S)
     return m.group(0) if m else None
 
 
