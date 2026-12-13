@@ -1059,7 +1059,9 @@ class Ingest:
     def _lineage(self, src, rec, tmpl, info, ident, quick, full):
         """This node's listing lacks what the upstream now states: the base model of a quantized package, or the
         documented upstream publication date (content_identity ignores both, so this is not a package change).
-        Offer a corrected, superseding listing for review; it is published only when the operator approves it.
+        The correction only adds an upstream-documented field, so it is admitted under the same rules as a new
+        record (catalog/ADMISSION.md) and a publish run publishes it, superseding this node's listing once. A date
+        is only ever added to a listing that has none, never replaced.
         Returns an Item, None (needs the upstream check: second pass) or False (nothing to do)."""
         own = sorted((t for t in quick.targets if t["pubkey"] == self.pubkey), key=lambda t: (-t["created_at"], t["id"]))
         quantized = V.tag_value(tmpl, "quantization") or (V.tag_value(tmpl, "format") or "").lower() == "gguf"
@@ -1084,12 +1086,10 @@ class Ingest:
         reasons = []
         if base:
             reasons.append(_r("lineage", "upstream states this package is quantized from %s; the listing on this node "
-                                         "(%s) does not say so. Approving publishes a corrected listing that supersedes "
-                                         "it" % (base[:200], target["id"][:16])))
+                                         "(%s) does not say so. A corrected listing supersedes it" % (base[:200], target["id"][:16])))
         if pub is not None:
             reasons.append(_r("published-date", "upstream documents the publication date %s (%s); the listing on this "
-                                                "node (%s) has none. Approving publishes a corrected listing that "
-                                                "supersedes it" % (time.strftime("%Y-%m-%d", time.gmtime(pub)),
+                                                "node (%s) has none. A corrected listing supersedes it" % (time.strftime("%Y-%m-%d", time.gmtime(pub)),
                                                                    V.published_basis(tmpl)[:80] or "no basis given",
                                                                    target["id"][:16])))
         # Only an approval of this correction counts (the same base model and date), never an earlier approval of
