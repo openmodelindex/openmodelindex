@@ -70,7 +70,7 @@ details summary { cursor: pointer; }
   }
 }
 .filters { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0 0; }
-.filters select { max-width: 13rem; padding: .2rem; font-size: .9rem; }
+.filters select { max-width: 11em; padding: .2rem; font-size: .9rem; }
 .filters button { padding: .2rem .8rem; font-size: .9rem; }
 
 /* tables */

@@ -110,7 +110,7 @@ class RealCatalog(Base):
         row = row_for(body, "hf/facebook/dinov2-small")
         self.assertNotIn("6529 AI, OpenFace", row)
         # Distinct packages require choosing on the model page, not guessing from a transport.
-        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#downloads" title="2 options (Magnet, IPFS): choose on the model page">2 options</a>', row)
+        self.assertIn('<a class="choose" href="/model/hf/facebook/dinov2-small#downloads" title="2 options (Magnet, IPFS): choose on the model page">Magnet, IPFS ›</a>', row)
         self.assertNotIn(">Magnet</a>", row)  # not a real download, so not labelled like one
         self.assertNotIn(">IPFS</a>", row)
         self.assertNotIn('href="magnet:', row)
@@ -141,7 +141,7 @@ class RealCatalog(Base):
         self.assertIn('<a href="https://raw.githubusercontent.com/6529-Collections/6529-ai/', body)
         self.assertIn('<a href="https://openface.co/api/v1/snapshot/catalog.jsonl"', body)
         self.assertIn('<p class="factsline"><a href="/search?publisher=facebook">facebook</a> · 2 packages', body)
-        self.assertIn("Also listed as: Meta.", body)
+        self.assertIn("Publisher also given as: Meta.", body)
 
     def test_search_matches_identifiers(self):
         dino = [e for e in self.evs if "dinov2-small" in json.dumps(e)]
@@ -213,7 +213,7 @@ class Synthetic(Base):
         self.assertIn('href="/model/hf/lab/tiny#downloads"', row)
         self.assertNotIn("magnet:", row)
         self.assertIn('class="choose"', row)
-        self.assertIn(">2 options</a>", row)
+        self.assertIn(">Magnet ×2 ›</a>", row)
 
     def test_same_name_different_publishers_stay_separate(self):
         a = hf("alice/tiny", "tiny", publisher="Example Lab")

@@ -1577,7 +1577,8 @@ class Pages:
                 url += "#downloads"
             kinds = ", ".join(TRANSPORT_LABELS[k] for k, _ in opts)
             title = "%d options (%s): choose on the model page" % (n, kinds) if n > 1 else "%s: choose on the model page" % kinds
-            return '<a class="choose" href="%s" title="%s">%s</a>' % (h(url), h(title), "%d options" % n if n > 1 else "Choose")
+            text = ", ".join(TRANSPORT_LABELS[k] + (" \u00d7%d" % len(o) if len(o) > 1 else "") for k, o in opts) + " \u203a"
+            return '<a class="choose" href="%s" title="%s">%s</a>' % (h(url), h(title), h(text))
         return " ".join(self.get_link(o[0][0]) for _, o in opts)
 
     def results_table(self, groups):
@@ -1981,7 +1982,7 @@ class Pages:
             about.append('Upstream: <span class="mono">%s</span> on Hugging Face.' % h(g["canonical"]))
         claimed = [p for p in g["publishers_claimed"] if p != g["owner"]]
         if claimed:
-            about.append("Also listed as: %s." % h(", ".join(claimed)))
+            about.append("Publisher also given as: %s." % h(", ".join(claimed)))
         variants = [l for l in g["lineage"] if l["joined"]]
         if variants:
             about.append('Includes converted or quantized versions (base model %s).' % h(", ".join(sorted(set(l["base"] for l in variants)))))
