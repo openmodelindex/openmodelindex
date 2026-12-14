@@ -1,43 +1,48 @@
-# Publishing the docs site with Cloudflare Pages
+# Publishing the documentation website
 
-`openmodelindex.org` is the documentation site in `docs/site/`: plain HTML and one CSS
-file, no scripts, no build step on the host. It is generated from the Markdown files by
-`python3 docs/build-site.py` and committed, so any static host (or a browser opening the
-files from disk) shows the same site. Cloudflare Pages is one such host; GitHub Pages,
-Codeberg Pages or any web server would work the same.
+`openmodelindex.org` serves the static files in `docs/site/`: HTML, CSS and local images,
+with no client-side scripts or third-party assets. The existing deployment is the
+GitHub-connected Cloudflare Worker named `openmodelindex`, configured by `wrangler.jsonc`.
+It uses Workers Builds, not a separate Pages project. Keep using this existing service;
+do not create a second project or switch to direct uploads.
 
-A CI check (`.github/workflows/docs-site.yml`) fails if `docs/site/` is out of date with
-the Markdown, so what is committed is what is published.
+The historical filename of this guide is `cloudflare-pages.md`; its URL stays unchanged.
+The generated files also work on other static hosts. Running an OMI node does not require
+this website or Cloudflare.
 
-## One-time setup (Cloudflare dashboard)
+## Source and build
 
-1. **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Authorize GitHub for the `openmodelindex` organization (only the `openmodelindex`
-   repository is needed) and pick `openmodelindex/openmodelindex`.
-3. Build settings:
-
-   | Field | Value |
-   |---|---|
-   | Project name | `openmodelindex` |
-   | Production branch | `main` |
-   | Framework preset | None |
-   | Build command | *(leave empty)* |
-   | Build output directory | `docs/site` |
-   | Root directory | *(leave empty)* |
-
-4. **Save and Deploy**. The site appears at `https://openmodelindex.pages.dev`.
-5. **Custom domains** → **Set up a custom domain** → `openmodelindex.org`, then again for
-   `www.openmodelindex.org` if wanted. If the domain's DNS is on Cloudflare, it adds the
-   records itself; otherwise it shows the `CNAME` to create at the DNS provider.
-6. Optional: **Settings** → **Builds** → turn off preview deployments for pull requests,
-   if you do not want unreviewed branches to get public preview URLs.
-
-From then on, every push to `main` that changes `docs/site/` is live within a minute.
-Headers come from `docs/site/_headers` (strict content security policy, no referrer).
-
-## Updating the site
+Edit the Markdown sources, `docs/style.css`, the SVGs in `docs/images/` or
+`docs/build-site.py`. Do not edit generated HTML or the generated stylesheet.
 
 ```sh
 python3 docs/build-site.py
-git add docs/site && git commit -m "Rebuild docs site" && git push
+python3 docs/test-site.py
 ```
+
+The build copies the stylesheet, local images and plain Markdown agent guide, and writes
+all HTML, redirects and security headers. `docs/site/` is committed so it can be copied
+to any static host. The docs CI workflow tests internal links and checks that a rebuild
+does not change the committed output.
+
+## Local preview
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/site
+```
+
+Open `http://127.0.0.1:8000/`. Inspect the homepage, How it works and FAQ on desktop and
+mobile, including both diagrams and dark mode. Local Python preview does not apply
+Cloudflare's `_headers` or `_redirects`.
+
+## Publish and verify
+
+Only publish when the project owner authorizes the website update. Commit the sources,
+tests and generated output together, then push to the existing repository's `main` branch.
+The connected Cloudflare build deploys the existing Worker; no node release or VPS change
+is involved.
+
+Check the commit's **Workers Builds: openmodelindex** result on GitHub, as well as docs CI.
+Then verify the actual content at `https://openmodelindex.org/`, the new page URLs,
+the legacy redirect, SVGs and security headers. A successful push alone does not verify
+that the deployment completed.

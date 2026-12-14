@@ -7,17 +7,19 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a></p>
-<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search</a> <a href="how-it-works.html">How it works</a> <a href="faq.html">FAQ</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
-<main>
+<main id="main">
 <h1 id="public-listing-and-redistribution-policy">Public listing and redistribution policy</h1>
 <blockquote><p><strong>PROPOSAL. Not adopted.</strong> This is a draft for the project owner to accept, change or reject. It is written as a policy a public OMI node could publish. Nothing in it is legal advice. Every node operator remains free to adopt a different policy for their own node; OMI's protocol does not enforce any of this.</p></blockquote>
+<p><strong>Current behavior:</strong> automatic import uses the implemented <a href="https://github.com/openmodelindex/openmodelindex/blob/main/catalog/ADMISSION.md">metadata admission rules</a>, not the redistribution-only criteria proposed below. Those rules can admit restrictive or unknown model licenses. This document is an optional editorial proposal, not a description of a network-wide or deployed policy.</p>
 <p>Each section ends with <strong>Decision needed</strong> where a choice is open.</p>
 <hr>
 <h2 id="1-scope">1. Scope</h2>
-<p>This policy covers what a public OMI node run by the project (for example the documentation node behind openmodelindex.org, or piraitebay.com) accepts, keeps and displays. It does not cover what other people's nodes do.</p>
+<p>This proposal describes a policy a public OMI node could adopt for what it accepts, keeps and displays. It does not cover other operators' nodes or claim to describe pirAItebay's deployed policy. openmodelindex.org is a documentation website, not an index node.</p>
 <p>An OMI node lists metadata only. It does not host, copy, seed or transmit model files. That does not remove responsibility for what the listing points to, so the node lists only what it would be comfortable pointing people to.</p>
 <h2 id="2-what-may-be-listed">2. What may be listed</h2>
 <p>A listing is shown publicly when all of these hold:</p>

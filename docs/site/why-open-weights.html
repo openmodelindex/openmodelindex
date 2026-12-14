@@ -7,13 +7,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a></p>
-<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search</a> <a href="how-it-works.html">How it works</a> <a href="faq.html">FAQ</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
-<main>
+<main id="main">
 <h1 id="why-open-weights-matter">Why open weights matter</h1>
-<p>An <a href="what-is-omi.html#open-weight-and-open-source-models">open-weight</a> model can be downloaded, run, studied and built on by anyone. This page explains why it matters that such models stay available.</p>
+<p>An <a href="how-it-works.html#open-weight-and-open-source-models">open-weight</a> model has published files that people can download and run, subject to its terms. This page explains why keeping models available and discoverable matters. Published weights do not guarantee unrestricted use.</p>
 <p class="art"><img src="images/hands-off-my-open-model.jpg" alt="Hands Off My Open Model, an artwork by Kevin Abosch: the words HANDS OFF MY OPEN MODEL in yellow capitals behind rows of slashes, on black with a yellow border" loading="lazy"> <em>Hands Off My Open Model</em> (2026) by <a href="https://kevinabosch.com/">Kevin Abosch</a>.</p>
 <h2 id="expression">Expression</h2>
 <p>People use AI models to write, translate, research and make art. A hosted model answers through its provider, who decides what it will and will not help with, and those rules can change at any time. A model you run yourself does not need anyone's permission for each request.</p>
@@ -24,7 +25,7 @@
 <p>A model running on your own computer does not send your prompts or documents to anyone. For medical, legal, journalistic or personal work, that can decide whether AI can be used at all.</p>
 <h2 id="infrastructure-that-no-single-platform-controls">Infrastructure that no single platform controls</h2>
 <p>Most open-weight models are downloaded from a few large hosting platforms. If a platform removes a model, changes its terms or shuts down, the model can become hard to find, even when its license allows sharing and copies exist elsewhere.</p>
-<p>That is the motivation for Open Model Index. Knowledge that may lawfully be shared should stay findable, and finding it should not depend on one company's decisions. OMI does not host models. It keeps a shared list of signed records saying which releases exist and where copies can be found, and independent nodes each keep a full copy. No single platform can quietly remove an entry from every copy or put access to the list behind an account. The list lasts as long as people keep running nodes and keeping copies.</p>
+<p>That is the motivation for Open Model Index. Keeping copies available and keeping them discoverable are different problems. OMI does not host models; it keeps signed records saying which releases exist and where copies can be found. Each operator can keep an independent index of the records they accept, without requiring a central account or catalog. No single operator can remove an entry from somebody else's copy. This resilience depends on independent copies actually existing and surviving; a multi-operator production network has not yet been verified. <a href="how-it-works.html">How it works</a>.</p>
 <h2 id="is-publishing-model-weights-protected-speech">Is publishing model weights protected speech?</h2>
 <p>This is debated and unsettled, and laws differ from country to country.</p>
 <ul><li><a href="https://p2p.coincenter.org/p/publishing-an-open-ai-model-is-protected">Coin Center argues</a> that, under the US First Amendment, publishing an open model is protected speech in the same way as publishing open-source software: it makes information available for others to use. It adds that the law usually regulates professionals acting for a client, not people who publish information. It notes that some lower courts have given less protection to code because it is functional; the Supreme Court has not ruled on this.</li><li><a href="https://www.lawfaremedia.org/article/a-first-amendment-approach-to-regulating-ai-model-weights">An article in Lawfare</a> does not decide whether weights are speech. It argues that any US system for licensing the publication of weights, such as export controls, should include First Amendment safeguards anyway: written standards, deadlines for decisions and review by courts.</li></ul>

@@ -2,7 +2,7 @@
 
 ## 0. Architecture research (completed locally)
 
-See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the research reports. Existing software passed 27 local survival checks. Adopt Nostr NIP-01/77, NIP-35 where compatible, NIP-32, strfry/LMDB and transport-neutral package metadata. SCHEMA.md and OPERATOR-PROFILE.md are the revised implementation target, not yet validated. Preserve research and results.
+See research/REUSE-ASSESSMENT.md, research/IPFS-AND-6529.md and the research reports. Existing software passed 27 local survival checks. The reference node now implements Nostr NIP-01/77, NIP-35 where compatible, NIP-32, strfry/LMDB and transport-neutral package metadata. SCHEMA.md and OPERATOR-PROFILE.md are implemented and covered by the conformance tests described below. Preserve the historical research and results.
 
 ## 1. Installable node (done: v0.2.0, public)
 
@@ -47,17 +47,17 @@ conditional ones. `omi ingest` imports 6529 and OpenFace on a schedule under obj
 rules with no routine human step (catalog/ADMISSION.md); the OpenFace terms were resolved on
 2026-12-13. Pirate Face and NostrFace stay off until their terms or permission are settled.
 
-Resolve provisional kind 7864 and identifier conventions with upstream maintainers before public interoperability. Test NIP-35 client compatibility and pure-v2 behavior. Do not publish provisional events to unrelated relays. Confirm OpenFace/6529 data terms before bulk import. Prototype a small permitted metadata import with pinned provenance, license evidence and complete versus partial manifests. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.
+Remaining: resolve provisional kind 7864 and identifier conventions with upstream maintainers, and test broader NIP-35 client compatibility and pure-v2 interoperability. Do not publish provisional events to unrelated relays. OpenFace/6529 source terms and scheduled metadata import are implemented; Pirate Face/NostrFace permission work remains open. Keep pinned provenance and complete versus partial manifests distinct. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.
 
 ## 4. Public discovery and deployment
 
-**Status 2026-12-12: first public node running.** Release v0.2.7 is public. piraitebay.com is
+**Status updated 2026-12-14: first public node running; independent production replicas unverified.** Release v0.2.7 is public. piraitebay.com is
 the first public node; openmodelindex.org hosts the documentation. The read-only search interface
 (`omi serve`, optional pirAItebay brand) and the deployment kit (DEPLOYMENT.md, deploy/) exist.
 Listing policy is a proposal awaiting a decision (docs/listing-policy.md); kind 7864 is still
 provisional.
 
-After applicable gates: minimal read-only search UI, magnet/IPFS links, source/version/format/license evidence and separate verification indicators. No compulsory accounts or analytics. Publish installation docs, release checksums, optional peer addresses and snapshots. Review public listing policy, security, legal obligations and submission controls. Documentation at openmodelindex.org; independently branded node at piraitebay.com. Neither is required. Public deployment and spending require operator coordination.
+Implemented: read-only search, magnet/IPFS/HTTPS links, package details, installation docs, release checksums and snapshots. No compulsory search accounts or analytics. Remaining: review the broader public listing policy, security, legal obligations and submission controls, and verify independently administered production replication. Documentation at openmodelindex.org; independently branded node at piraitebay.com. Neither domain is mandatory infrastructure. Public deployment and spending require operator coordination.
 
 ## 5. Later, only if justified
 

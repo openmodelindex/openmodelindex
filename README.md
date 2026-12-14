@@ -1,10 +1,12 @@
 # Open Model Index (OMI)
 
-**Open models need open distribution.**
+**Keeping information available and keeping information discoverable are two different problems.
+Open Model Index exists to solve the second.**
 
-Open Model Index is a decentralized index of open-weight AI models that may be freely
-redistributed. Anyone can run a node, share records and help keep models discoverable without
-relying on a single platform. [Why open weights matter](https://openmodelindex.org/why-open-weights.html).
+Open Model Index is an open-source, decentralized index of AI models with published weights.
+Anyone can run a node, share records and help keep models discoverable without relying on a
+single platform. It complements distribution and preservation systems rather than replacing them.
+[How it works](docs/how-it-works.md) · [FAQ](docs/faq.md).
 
 Nodes exchange signed metadata about models: versions, licenses, files, and where copies can be
 downloaded through BitTorrent, IPFS or the web. No node stores model weights.
@@ -24,7 +26,7 @@ downloaded through BitTorrent, IPFS or the web. No node stores model weights.
 - **Independent editorial decisions.** Each operator chooses what to accept, relay and display. No operator can compel another to change its catalog.
 - **Transport neutrality.** BitTorrent and IPFS are first-class distribution sources. No particular transport is required for a model to be discoverable.
 - **Verifiable provenance.** File integrity, publisher authenticity, redistribution rights, observed availability and safety are separate claims. Shared weight files do not establish identical packages.
-- **Respect redistribution rights.** The public index is intended for models with permission for redistribution. Open weights alone do not establish that permission.
+- **Separate indexing from redistribution rights.** Automatic admission checks package metadata regardless of the model's license and records that license as declared. A listing is not permission to use or share the files.
 - **Privacy by default.** No required search accounts or analytics. Public events and peer-to-peer downloads have privacy implications.
 
 The index should outlive its original developers, domains and organization. This is a design goal,

@@ -3,7 +3,7 @@
 This is the complete guide to installing and running an Open Model Index node without
 Docker (profile draft 0.2). With Docker, follow [run-a-node.md](run-a-node.md) instead. To try
 it quickly, start with [../QUICKSTART.md](../QUICKSTART.md). If you do not yet know what OMI is, read
-[what-is-omi.md](what-is-omi.md) first.
+[How it works](how-it-works.md) first.
 
 Every command shown here was run against the reference node (`omi 0.2.6`) on macOS
 (arm64) while writing this guide. Output is abbreviated where marked.
@@ -429,7 +429,9 @@ A node can check public catalogs on a schedule and list new open-weight packages
 anyone curating them: the 6529 AI registry (`6529`) and the OpenFace catalog (`openface`).
 Pirate Face (`pirateface`) is supported but off by default (see below). Import is **off by
 default**. It never downloads model weights, never seeds torrents and never runs anything it
-finds; it reads only the catalogs' metadata and the matching Hugging Face pages. A listing
+finds. It reads catalog metadata and matching Hugging Face metadata, and fetches bounded
+small non-LFS ancillary files to compare their hashes. It does not check the bytes served
+by torrent or IPFS sources. A listing
 indexes public facts (name, publisher, the license as the upstream declares it, sizes,
 hashes, locators). It does not host or redistribute the weights.
 

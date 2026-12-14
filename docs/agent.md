@@ -4,9 +4,11 @@ You are an AI agent (Claude Code, Codex or similar) asked by a person, "the user
 Open Model Index (OMI) node. This file tells you exactly how. Follow it step by step. Prefer the
 commands given here to your own variations. Plain-language docs for humans: https://openmodelindex.org/
 
-What an OMI node is: a small service that keeps a full, signed copy of a shared index of
-open-weight AI models that may be freely redistributed, syncs it with other nodes, and serves a search page. It stores
-metadata only, never model files. Every node is equal.
+What an OMI node is: a small service that keeps its own searchable copy of signed model
+metadata, exchanges accepted records with chosen peers and serves a search page. It stores
+metadata only, never model files. Local policies can produce different catalogs. Automatic
+import records the publisher's declared license, including restrictive or unknown licenses;
+a listing does not establish permission to redistribute the weights. No node is authoritative.
 
 What you will produce: a running node in Docker on a server the user controls, reachable at
 `https://<their domain>/` (or `http://<server address>/` without a domain), syncing with at least

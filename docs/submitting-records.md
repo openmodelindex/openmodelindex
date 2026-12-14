@@ -12,9 +12,12 @@ Other operators decide whether to keep it.
 
 Ask yourself:
 
-1. **May it be redistributed?** "Open weights" is not the same as permission to share
-   copies. Read the license. If it forbids redistribution or the terms are unclear, do
-   not list it on a node meant for the public. See [listing-policy.md](listing-policy.md).
+1. **What does the license say, and what does your node accept?** Record the publisher's
+   declared license accurately. A listing is not permission to share copies. Automatic
+   import can admit restrictive or unknown licenses under its
+   [metadata admission rules](../catalog/ADMISSION.md). Operators may choose stricter local
+   rules; the redistribution-only [listing policy](listing-policy.md) is a proposal,
+   not a protocol-wide prohibition.
 2. **Do you know exactly which files you are describing?** A listing describes one
    concrete package. A different quantization, format or set of config files is a
    different listing.
@@ -198,8 +201,10 @@ If it is missing there, that node may have refused it. Its operator can check
 
 ## Importing many records from existing catalogs
 
-Bulk importers for existing model catalogs are being developed in
-[../node/importers/](../node/importers/) with source data notes in
-[../catalog/](../catalog/) (when present). Imported records are still ordinary templates
-signed by the importing operator's key: they state what that operator observed, not what
-the upstream publisher said.
+Optional [automatic catalog import](operator-guide.md#automatic-catalog-import-optional)
+can publish eligible packages from 6529 and OpenFace without routine manual review.
+Import is off by default. Pirate Face and NostrFace are not active publishing sources;
+their access or catalog-permission questions remain unresolved.
+Imported listings are signed by the importing operator's key, not the model publisher's.
+Upstream metadata checks are not checks of the bytes served by download sources.
+See the [admission rules](../catalog/ADMISSION.md) and [source data notes](../catalog/).

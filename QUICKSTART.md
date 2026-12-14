@@ -6,7 +6,7 @@ nothing is published to the internet and no model files are downloaded.
 
 This page is a hands-on tour without Docker. To run a real node, follow
 [Run a node](docs/run-a-node.md) instead. What OMI is, in plain words:
-[docs/what-is-omi.md](docs/what-is-omi.md).
+[How it works](docs/how-it-works.md).
 
 ## Honest timing
 

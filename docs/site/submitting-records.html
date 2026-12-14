@@ -7,17 +7,18 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a></p>
-<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search</a> <a href="how-it-works.html">How it works</a> <a href="faq.html">FAQ</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
-<main>
+<main id="main">
 <h1 id="submitting-records-listings-labels-corrections-and-withdrawals">Submitting records: listings, labels, corrections and withdrawals</h1>
 <p>This guide shows how to add a model to an OMI node, how to comment on other people's listings, and how to fix or withdraw your own. The field reference is <a href="metadata-format.html">metadata-format.md</a>.</p>
 <p>In the pilot there is no public submission form. You publish to your own node with the <code>omi</code> command, and your record spreads to the nodes that sync with yours and accept it. Other operators decide whether to keep it.</p>
 <h2 id="before-you-list-a-model">Before you list a model</h2>
 <p>Ask yourself:</p>
-<ol><li><strong>May it be redistributed?</strong> "Open weights" is not the same as permission to share copies. Read the license. If it forbids redistribution or the terms are unclear, do not list it on a node meant for the public. See <a href="listing-policy.html">listing-policy.md</a>.</li><li><strong>Do you know exactly which files you are describing?</strong> A listing describes one concrete package. A different quantization, format or set of config files is a different listing.</li><li><strong>Do you have a real locator?</strong> A torrent infohash, an IPFS CID or an HTTPS download for that exact package. Do not make one up. If you only know the upstream page, you do not yet have a listing.</li><li><strong>Do you have the digests?</strong> SHA-256 of each file is optional but makes the listing much more useful: it lets people and nodes find related packages and check downloads. Compute it with <code>sha256sum FILE</code> (Linux) or <code>shasum -a 256 FILE</code> (macOS) on files you already have. OMI never downloads files for you.</li></ol>
+<ol><li><strong>What does the license say, and what does your node accept?</strong> Record the publisher's declared license accurately. A listing is not permission to share copies. Automatic import can admit restrictive or unknown licenses under its <a href="https://github.com/openmodelindex/openmodelindex/blob/main/catalog/ADMISSION.md">metadata admission rules</a>. Operators may choose stricter local rules; the redistribution-only <a href="listing-policy.html">listing policy</a> is a proposal, not a protocol-wide prohibition.</li><li><strong>Do you know exactly which files you are describing?</strong> A listing describes one concrete package. A different quantization, format or set of config files is a different listing.</li><li><strong>Do you have a real locator?</strong> A torrent infohash, an IPFS CID or an HTTPS download for that exact package. Do not make one up. If you only know the upstream page, you do not yet have a listing.</li><li><strong>Do you have the digests?</strong> SHA-256 of each file is optional but makes the listing much more useful: it lets people and nodes find related packages and check downloads. Compute it with <code>sha256sum FILE</code> (Linux) or <code>shasum -a 256 FILE</code> (macOS) on files you already have. OMI never downloads files for you.</li></ol>
 <h2 id="1-set-up-a-signing-key">1. Set up a signing key</h2>
 <pre><code>omi key new          # creates keys/author.key and prints your public key
 omi key show         # prints the public key again later</code></pre>
@@ -89,7 +90,7 @@ omi publish withdraw.json</code></pre>
 omi show &lt;id&gt;</code></pre>
 <p>If it is missing there, that node may have refused it. Its operator can check <code>logs/rejected.log</code> for the id. See <a href="troubleshooting.html">troubleshooting.md</a>.</p>
 <h2 id="importing-many-records-from-existing-catalogs">Importing many records from existing catalogs</h2>
-<p>Bulk importers for existing model catalogs are being developed in <a href="https://github.com/openmodelindex/openmodelindex/tree/main/node/importers">../node/importers/</a> with source data notes in <a href="https://github.com/openmodelindex/openmodelindex/tree/main/catalog">../catalog/</a> (when present). Imported records are still ordinary templates signed by the importing operator's key: they state what that operator observed, not what the upstream publisher said.</p>
+<p>Optional <a href="operator-guide.html#automatic-catalog-import-optional">automatic catalog import</a> can publish eligible packages from 6529 and OpenFace without routine manual review. Import is off by default. Pirate Face and NostrFace are not active publishing sources; their access or catalog-permission questions remain unresolved. Imported listings are signed by the importing operator's key, not the model publisher's. Upstream metadata checks are not checks of the bytes served by download sources. See the <a href="https://github.com/openmodelindex/openmodelindex/blob/main/catalog/ADMISSION.md">admission rules</a> and <a href="https://github.com/openmodelindex/openmodelindex/tree/main/catalog">source data notes</a>.</p>
 </main>
 <footer>
 <p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.

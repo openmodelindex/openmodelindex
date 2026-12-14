@@ -5,15 +5,20 @@
 > legal advice. Every node operator remains free to adopt a different policy for their own
 > node; OMI's protocol does not enforce any of this.
 
+**Current behavior:** automatic import uses the implemented
+[metadata admission rules](../catalog/ADMISSION.md), not the redistribution-only criteria
+proposed below. Those rules can admit restrictive or unknown model licenses. This document
+is an optional editorial proposal, not a description of a network-wide or deployed policy.
+
 Each section ends with **Decision needed** where a choice is open.
 
 ---
 
 ## 1. Scope
 
-This policy covers what a public OMI node run by the project (for example the
-documentation node behind openmodelindex.org, or piraitebay.com) accepts, keeps and
-displays. It does not cover what other people's nodes do.
+This proposal describes a policy a public OMI node could adopt for what it accepts, keeps
+and displays. It does not cover other operators' nodes or claim to describe pirAItebay's
+deployed policy. openmodelindex.org is a documentation website, not an index node.
 
 An OMI node lists metadata only. It does not host, copy, seed or transmit model files.
 That does not remove responsibility for what the listing points to, so the node lists only

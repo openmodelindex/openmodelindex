@@ -22,13 +22,14 @@ REPO_URL = "https://github.com/openmodelindex/openmodelindex/blob/main/"
 TREE_URL = "https://github.com/openmodelindex/openmodelindex/tree/main/"
 
 # (source path relative to the repository root, output page, menu section). The menu has
-# four entries (see MENU); every page belongs to one of them. Pages not listed here are not
+# local sections (see MENU); every page belongs to one of them. Pages not listed here are not
 # published: links to them point to GitHub.
 PAGES = [
     ("docs/home.md", "index.html", "home"),
+    ("docs/how-it-works.md", "how-it-works.html", "how"),
+    ("docs/faq.md", "faq.html", "faq"),
     ("docs/run-a-node.md", "run-a-node.html", "run"),
     ("docs/README.md", "documentation.html", "docs"),
-    ("docs/what-is-omi.md", "what-is-omi.html", "docs"),
     ("docs/why-open-weights.md", "why-open-weights.html", "docs"),
     ("QUICKSTART.md", "quickstart.html", "docs"),
     ("docs/operator-guide.md", "operator-guide.html", "docs"),
@@ -51,6 +52,7 @@ PAGES = [
 # Pages that were merged into others. Cloudflare serves these redirects from _redirects, so
 # old links keep working.
 REDIRECTS = [
+    ("/what-is-omi.html", "/how-it-works.html"),
     ("/support.html", "/run-a-node.html#other-ways-to-help"),
     ("/hosting-providers.html", "/run-a-node.html#1-with-a-hosting-provider"),
     ("/hostinger.html", "/run-a-node.html#hostinger-deploy-link"),
@@ -62,7 +64,8 @@ REDIRECTS = [
 
 SEARCH_NODE = "https://piraitebay.com/"
 SOURCE = "https://github.com/openmodelindex/openmodelindex"
-MENU = [("home", "index.html", "Home"), (None, SEARCH_NODE, "Search the index"),
+MENU = [("home", "index.html", "Home"), (None, SEARCH_NODE, "Search"),
+        ("how", "how-it-works.html", "How it works"), ("faq", "faq.html", "FAQ"),
         ("run", "run-a-node.html", "Run a node"), ("docs", "documentation.html", "Documentation"),
         (None, SOURCE, "Source code")]
 
@@ -70,6 +73,7 @@ MENU = [("home", "index.html", "Home"), (None, SEARCH_NODE, "Search the index"),
 # Files published byte for byte, for machines: (source, served path). agent.md is the deployment
 # guide people hand to their AI agents, so it must stay plain Markdown at a stable URL.
 RAW_FILES = [("docs/agent.md", "agent.md")]
+ASSET_FILES = [("docs/style.css", "style.css")]
 
 
 def present_pages():
@@ -89,6 +93,7 @@ class Linker:
     def __init__(self, pages):
         self.map = {os.path.normpath(src): out for src, out, _ in pages}
         self.map.update({os.path.normpath(src): out for src, out in RAW_FILES})
+        self.map["docs/what-is-omi.md"] = "how-it-works.html"
 
     def __call__(self, src_file, target):
         if re.match(r"^[a-z]+:", target) or target.startswith("#"):
@@ -113,7 +118,8 @@ def local_image(src, alt, target):
     full = os.path.normpath(os.path.join(os.path.dirname(src), target))
     if re.match(r"^[a-z]+:", target) or not full.startswith(IMAGES + "/") or not os.path.isfile(os.path.join(ROOT, full)):
         return alt
-    return '<img src="images/%s" alt="%s" loading="lazy">' % (html.escape(full[len(IMAGES) + 1:]), alt)
+    cls = ' class="diagram"' if full.endswith(".svg") else ""
+    return '<img%s src="images/%s" alt="%s" loading="lazy">' % (cls, html.escape(full[len(IMAGES) + 1:]), alt)
 
 
 def inline(text, src, link):
@@ -242,11 +248,12 @@ TEMPLATE = """<!DOCTYPE html>
 <link rel="stylesheet" href="{prefix}style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
 <p class="site"><a href="{prefix}index.html">Open Model Index</a></p>
 <nav aria-label="Site">{nav}</nav>
 </header>
-<main>
+<main id="main">
 {body}
 </main>
 <footer>
@@ -331,7 +338,7 @@ def main():
         shutil.rmtree(img_out)
     if os.path.isdir(os.path.join(ROOT, IMAGES)):
         shutil.copytree(os.path.join(ROOT, IMAGES), img_out)
-    for src, out in RAW_FILES:
+    for src, out in RAW_FILES + ASSET_FILES:
         shutil.copyfile(os.path.join(ROOT, src), os.path.join(OUT, out))
     print("wrote %d pages and examples to %s" % (len(pages), os.path.relpath(OUT, ROOT)))
 

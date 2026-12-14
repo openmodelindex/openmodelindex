@@ -31,3 +31,5 @@ jobs:
       - name: No scripts or third-party resources
         run: |
           ! grep -rlE '<script|src="https?:|href="https?://[^"]*\.(css|js)"' docs/site --include='*.html'
+      - name: Links, navigation and accessible diagrams
+        run: python3 docs/test-site.py

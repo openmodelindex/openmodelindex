@@ -3,34 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Publishing the docs site with Cloudflare Pages - Open Model Index</title>
+<title>Publishing the documentation website - Open Model Index</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
 <p class="site"><a href="index.html">Open Model Index</a></p>
-<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search the index</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
+<nav aria-label="Site"><a href="index.html">Home</a> <a href="https://piraitebay.com/">Search</a> <a href="how-it-works.html">How it works</a> <a href="faq.html">FAQ</a> <a href="run-a-node.html">Run a node</a> <a href="documentation.html" aria-current="page">Documentation</a> <a href="https://github.com/openmodelindex/openmodelindex">Source code</a></nav>
 </header>
-<main>
-<h1 id="publishing-the-docs-site-with-cloudflare-pages">Publishing the docs site with Cloudflare Pages</h1>
-<p><code>openmodelindex.org</code> is the documentation site in <code>docs/site/</code>: plain HTML and one CSS file, no scripts, no build step on the host. It is generated from the Markdown files by <code>python3 docs/build-site.py</code> and committed, so any static host (or a browser opening the files from disk) shows the same site. Cloudflare Pages is one such host; GitHub Pages, Codeberg Pages or any web server would work the same.</p>
-<p>A CI check (<code>.github/workflows/docs-site.yml</code>) fails if <code>docs/site/</code> is out of date with the Markdown, so what is committed is what is published.</p>
-<h2 id="one-time-setup-cloudflare-dashboard">One-time setup (Cloudflare dashboard)</h2>
-<ol><li><strong>Workers &amp; Pages</strong> → <strong>Create</strong> → <strong>Pages</strong> → <strong>Connect to Git</strong>.</li><li>Authorize GitHub for the <code>openmodelindex</code> organization (only the <code>openmodelindex</code> repository is needed) and pick <code>openmodelindex/openmodelindex</code>.</li><li>Build settings:</li></ol>
-<table>
-<tr><th>Field</th><th>Value</th></tr>
-<tr><td>Project name</td><td><code>openmodelindex</code></td></tr>
-<tr><td>Production branch</td><td><code>main</code></td></tr>
-<tr><td>Framework preset</td><td>None</td></tr>
-<tr><td>Build command</td><td><em>(leave empty)</em></td></tr>
-<tr><td>Build output directory</td><td><code>docs/site</code></td></tr>
-<tr><td>Root directory</td><td><em>(leave empty)</em></td></tr>
-</table>
-<ol><li><strong>Save and Deploy</strong>. The site appears at <code>https://openmodelindex.pages.dev</code>.</li><li><strong>Custom domains</strong> → <strong>Set up a custom domain</strong> → <code>openmodelindex.org</code>, then again for <code>www.openmodelindex.org</code> if wanted. If the domain's DNS is on Cloudflare, it adds the records itself; otherwise it shows the <code>CNAME</code> to create at the DNS provider.</li><li>Optional: <strong>Settings</strong> → <strong>Builds</strong> → turn off preview deployments for pull requests, if you do not want unreviewed branches to get public preview URLs.</li></ol>
-<p>From then on, every push to <code>main</code> that changes <code>docs/site/</code> is live within a minute. Headers come from <code>docs/site/_headers</code> (strict content security policy, no referrer).</p>
-<h2 id="updating-the-site">Updating the site</h2>
+<main id="main">
+<h1 id="publishing-the-documentation-website">Publishing the documentation website</h1>
+<p><code>openmodelindex.org</code> serves the static files in <code>docs/site/</code>: HTML, CSS and local images, with no client-side scripts or third-party assets. The existing deployment is the GitHub-connected Cloudflare Worker named <code>openmodelindex</code>, configured by <code>wrangler.jsonc</code>. It uses Workers Builds, not a separate Pages project. Keep using this existing service; do not create a second project or switch to direct uploads.</p>
+<p>The historical filename of this guide is <code>cloudflare-pages.md</code>; its URL stays unchanged. The generated files also work on other static hosts. Running an OMI node does not require this website or Cloudflare.</p>
+<h2 id="source-and-build">Source and build</h2>
+<p>Edit the Markdown sources, <code>docs/style.css</code>, the SVGs in <code>docs/images/</code> or <code>docs/build-site.py</code>. Do not edit generated HTML or the generated stylesheet.</p>
 <pre><code>python3 docs/build-site.py
-git add docs/site &amp;&amp; git commit -m &quot;Rebuild docs site&quot; &amp;&amp; git push</code></pre>
+python3 docs/test-site.py</code></pre>
+<p>The build copies the stylesheet, local images and plain Markdown agent guide, and writes all HTML, redirects and security headers. <code>docs/site/</code> is committed so it can be copied to any static host. The docs CI workflow tests internal links and checks that a rebuild does not change the committed output.</p>
+<h2 id="local-preview">Local preview</h2>
+<pre><code>python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/site</code></pre>
+<p>Open <code>http://127.0.0.1:8000/</code>. Inspect the homepage, How it works and FAQ on desktop and mobile, including both diagrams and dark mode. Local Python preview does not apply Cloudflare's <code>_headers</code> or <code>_redirects</code>.</p>
+<h2 id="publish-and-verify">Publish and verify</h2>
+<p>Only publish when the project owner authorizes the website update. Commit the sources, tests and generated output together, then push to the existing repository's <code>main</code> branch. The connected Cloudflare build deploys the existing Worker; no node release or VPS change is involved.</p>
+<p>Check the commit's <strong>Workers Builds: openmodelindex</strong> result on GitHub, as well as docs CI. Then verify the actual content at <code>https://openmodelindex.org/</code>, the new page URLs, the legacy redirect, SVGs and security headers. A successful push alone does not verify that the deployment completed.</p>
 </main>
 <footer>
 <p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.

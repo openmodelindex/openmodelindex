@@ -1,35 +1,59 @@
 # Open Model Index
 
-Open Model Index is a decentralized index of [open-weight](what-is-omi.md#open-weight-and-open-source-models)
-AI models that may be freely redistributed. Anyone can run a node, share records and help keep
-models discoverable without relying on a single platform. [Why open weights matter](why-open-weights.md).
+**Keeping information available and keeping information discoverable are two different
+problems. Open Model Index exists to solve the second.**
 
-## Search the index
+A model's files can still exist on many computers after the website that helped people find
+them disappears. Keeping those copies is not the same as keeping a useful way to find them.
 
-[piraitebay.com](https://piraitebay.com/) is the first public node. Other nodes run their own
-search pages, each over its own copy of the index.
+Open Model Index (OMI) is an open-source, decentralized index of AI models with published
+weights: the files needed to run them. It records what a model is, which version it is, its
+declared license and where copies can be downloaded. Anyone can operate a node, a computer
+that keeps its own searchable copy of these records and exchanges them with other nodes.
 
-To get a model, search for it and use the Get column of its row: Magnet (opens your BitTorrent
-app), IPFS (downloads in the browser through a public gateway), Torrent file or Direct. When a
-method has one plain option it is a direct link; otherwise it opens a small menu with the
-choices and any warnings. The model's name opens its page with every option and detail. A dash
-in the Published column means the publication date is unknown. Not sure which method to use?
-Every node has a page called [How to download a model](https://piraitebay.com/help/download).
-Nodes list files; they do not host them, so a link can fail. Then try another method.
+## A shared index, not another storage system
 
-## Run a node
+BitTorrent, IPFS, Filecoin and on-chain storage address distribution or preservation in
+different ways. OMI complements that work by making copies discoverable across sources,
+without requiring one particular storage system.
 
-Each node keeps a full copy of the index and shares it with other nodes. The more independent
-nodes there are, the harder the index is to lose. [How to run a node](run-a-node.md): with a
-hosting provider, with your AI agent, or by hand.
+OMI nodes exchange small, signed records, not model files. You download files from the
+external sources a record points to. The current software supports BitTorrent, IPFS and
+HTTPS download locations; it has no dedicated Filecoin or on-chain storage integration.
 
-## Documentation
+Once independent nodes hold copies of the records, losing one index need not mean losing
+the way to find those models. This depends on people actually running and maintaining
+independent copies. OMI cannot keep a download alive if nobody keeps the files.
 
-[Technical specifications and operator guides](README.md), starting with
-[What is Open Model Index?](what-is-omi.md)
+[How it works, with diagrams](how-it-works.md) · [Frequently asked questions](faq.md)
 
-## Status
+## Find a model
 
-The protocol and record format are draft 0.2. Release v0.2.7 of the node software is public. The
-listing kind 7864 is provisional and not yet registered, and the [listing policy](listing-policy.md)
-is a proposal. See the [roadmap](../ROADMAP.md).
+[Search pirAItebay](https://piraitebay.com/), the first public OMI node. It is one interface
+to the index, not an official or authoritative catalog. Its
+[download guide](https://piraitebay.com/help/download) explains the available download methods.
+
+A listing is not a safety check or permission to redistribute. Automatic import checks
+package metadata and records the publisher's declared license, including restrictive or
+unknown licenses. You still need to check the terms and the files yourself.
+
+## Help keep discovery independent
+
+[Run a node](run-a-node.md) to keep an independent index and offer your own search page.
+Nodes can synchronize records automatically; optional catalog import can find and list new
+packages without routine manual curation.
+
+You can also [keep a snapshot, improve the documentation or contribute code](run-a-node.md#other-ways-to-help).
+No token, wallet, blockchain, GPU or model storage is required.
+
+## Current status
+
+The reference node release is v0.2.7; the protocol and record format remain draft 0.2.
+pirAItebay is the first public node. A separately operated production network has not yet
+been verified. Replication is implemented and tested, including copying from the public
+node in CI; contribution back from a separately administered host remains unverified.
+
+NostrFace and Pirate Face are not active publishing sources. Their catalog permission or
+access restrictions remain unresolved. The listing kind 7864 is provisional, and the broader
+[listing policy](listing-policy.md) is still a proposal.
+[Documentation](README.md) · [Roadmap and remaining tests](../ROADMAP.md)

@@ -144,8 +144,10 @@ anything from a record automatically. Whatever happens after a person opens a ma
 - **No terminal tricks**: control characters and Unicode direction-override characters
   are refused in tags and escaped in all output, so a title cannot rewrite your terminal
   or disguise a file name.
-- **No automatic fetching**: the node never downloads URLs, torrents, IPFS content or
-  manifests named in records.
+- **No fetching from accepted records**: relay, synchronization and search do not download
+  model URLs, torrents, IPFS content or manifests named in records. Optional catalog ingestion
+  separately fetches catalog and upstream metadata, plus bounded small non-LFS ancillary files
+  to compare hashes. It never downloads model weights or verifies torrent/IPFS file contents.
 - **Loopback by default**: the relay listens only on `127.0.0.1` until you put a proxy in
   front of it. Peers on other hosts must use `wss://` with normal certificate checks.
 - **Bounded imports**: snapshot size, record count and line length are limited, and a

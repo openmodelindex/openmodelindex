@@ -1,8 +1,9 @@
 # Run a node
 
-A node keeps a full copy of the Open Model Index, shares it with other nodes and serves a search
-page. It stores signed metadata only, never model files. Once it has synced, it keeps working even
-if every other node disappears.
+A node keeps its own index of accepted records, exchanges them with chosen peers and serves
+a search page. It stores signed metadata only, never model files. Local policies can produce
+different catalogs. Once synchronized, its existing records remain searchable even if its
+peers disappear; that does not keep the external downloads alive.
 
 You need an always-on Linux server (amd64 or arm64) with 1 GB of memory (2 GB is more
 comfortable), about 10 GB of disk, a public IPv4 address and inbound TCP ports 80 and 443. A small
@@ -144,8 +145,8 @@ say whether anything else is needed.
 
 ### Automatic catalog import
 
-Import is off by default, and most nodes can leave it off: they receive every record from their
-peers. Turn it on if you want your node to find new packages in public catalogs and publish
+Import is off by default, and most nodes can leave it off: they receive accepted records from
+compatible peers. Turn it on if you want your node to find new packages in public catalogs and publish
 listings signed with its own key. It then runs every hour with nobody involved. With the
 v0.2.7 Compose file and image, put `OMI_INGEST=publish` in `.env` and run
 `docker compose up -d`. The container creates a signing key on its data volume if it has none;
@@ -212,7 +213,7 @@ A node also runs directly on Linux or macOS with Python 3. Try it on your own co
 
 - **Keep a copy.** Every node offers its whole index as one download (for example
   [piraitebay.com/snapshot](https://piraitebay.com/snapshot)). Keep it, or share it.
-- **Add good records** of open-weight models that may be redistributed: [Submitting records](submitting-records.md).
+- **Add accurate records and labels**, keeping license claims separate from redistribution permission: [Submitting records](submitting-records.md).
 - **Improve the code or documentation** on [GitHub](https://github.com/openmodelindex/openmodelindex).
 
 ### Donations

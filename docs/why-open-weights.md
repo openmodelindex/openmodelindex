@@ -1,7 +1,8 @@
 # Why open weights matter
 
-An [open-weight](what-is-omi.md#open-weight-and-open-source-models) model can be downloaded, run,
-studied and built on by anyone. This page explains why it matters that such models stay available.
+An [open-weight](how-it-works.md#open-weight-and-open-source-models) model has published files
+that people can download and run, subject to its terms. This page explains why keeping models
+available and discoverable matters. Published weights do not guarantee unrestricted use.
 
 ![Hands Off My Open Model, an artwork by Kevin Abosch: the words HANDS OFF MY OPEN MODEL in yellow capitals behind rows of slashes, on black with a yellow border](images/hands-off-my-open-model.jpg)
 *Hands Off My Open Model* (2026) by [Kevin Abosch](https://kevinabosch.com/).
@@ -36,12 +37,13 @@ Most open-weight models are downloaded from a few large hosting platforms. If a 
 model, changes its terms or shuts down, the model can become hard to find, even when its license
 allows sharing and copies exist elsewhere.
 
-That is the motivation for Open Model Index. Knowledge that may lawfully be shared should stay
-findable, and finding it should not depend on one company's decisions. OMI does not host models. It
-keeps a shared list of signed records saying which releases exist and where copies can be found,
-and independent nodes each keep a full copy. No single platform can quietly remove an entry from
-every copy or put access to the list behind an account. The list lasts as long as people keep
-running nodes and keeping copies.
+That is the motivation for Open Model Index. Keeping copies available and keeping them
+discoverable are different problems. OMI does not host models; it keeps signed records saying
+which releases exist and where copies can be found. Each operator can keep an independent
+index of the records they accept, without requiring a central account or catalog.
+No single operator can remove an entry from somebody else's copy. This resilience depends on
+independent copies actually existing and surviving; a multi-operator production network has
+not yet been verified. [How it works](how-it-works.md).
 
 ## Is publishing model weights protected speech?
 
