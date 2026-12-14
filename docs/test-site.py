@@ -60,7 +60,7 @@ class SiteTests(unittest.TestCase):
 
     def test_all_registered_pages_exist(self):
         for src, out, _ in build.PAGES:
-            self.assertTrue((build.ROOT and Path(build.ROOT) / src).is_file(), src)
+            self.assertTrue((Path(build.ROOT) / src).is_file(), src)
             self.assertIn(SITE / out, self.pages)
 
     def test_local_links_and_fragments(self):
@@ -106,6 +106,15 @@ class SiteTests(unittest.TestCase):
             self.assertIsNotNone(root.find(ns + "desc"))
             self.assertEqual((SITE / "images" / name).read_bytes(), path.read_bytes())
             self.assertIsNone(root.find(".//" + ns + "script"))
+            transfers = [p for p in root.findall(ns + "path")
+                         if p.get("class") == "transfer"]
+            self.assertEqual(len(transfers), 3)
+            self.assertTrue(all(p.get("marker-end") == "url(#arrow)" for p in transfers))
+            if name == "decentralized-discovery.svg":
+                syncs = [p for p in root.findall(ns + "path") if p.get("class") == "sync"]
+                self.assertEqual(len(syncs), 2)
+                self.assertTrue(all(p.get("marker-start") == p.get("marker-end") == "url(#arrow)"
+                                    for p in syncs))
         page = self.pages[SITE / "how-it-works.html"]
         self.assertEqual(len(page.images), 2)
         self.assertTrue(all(img.get("class") == "diagram" for img in page.images))

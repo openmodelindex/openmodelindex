@@ -32,7 +32,8 @@
   <text class="small" x="60" y="115">Own index</text>
   <text class="small" x="180" y="115">Own index</text>
   <text class="small" x="300" y="115">Own index</text>
-  <path class="sync" d="M111 96H129M231 96H249" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path class="sync" d="M111 96H129" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path class="sync" d="M231 96H249" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
   <path class="reference" d="M60 132V146M180 132V146M300 132V146M60 185V210M180 185V210M300 185V210M60 198H300"/>
   <text class="small" x="180" y="168">Download-location references</text>
   <rect class="box" x="12" y="210" width="96" height="62"/>
@@ -42,7 +43,9 @@
   <text x="180" y="246">IPFS</text>
   <text x="300" y="237">Web /</text>
   <text x="300" y="257">archive</text>
-  <path class="transfer" d="M60 272V290L142 351M180 272V351M300 272V290L218 351" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M60 272V290L142 351" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M180 272V351" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M300 272V290L218 351" marker-end="url(#arrow)"/>
   <rect class="box" x="22" y="305" width="316" height="24"/>
   <text class="small" x="180" y="321">Model files: sources → reader</text>
   <rect class="box" x="120" y="352" width="120" height="48"/>

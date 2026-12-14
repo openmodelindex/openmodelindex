@@ -33,7 +33,9 @@
   <text x="180" y="246">IPFS</text>
   <text x="300" y="237">Web /</text>
   <text x="300" y="257">archive</text>
-  <path class="transfer" d="M60 272V290L142 351M180 272V351M300 272V290L218 351" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M60 272V290L142 351" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M180 272V351" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M300 272V290L218 351" marker-end="url(#arrow)"/>
   <rect x="22" y="305" width="316" height="24" fill="#fff" class="box"/>
   <text class="small" x="180" y="321">Model files: sources → reader</text>
   <rect class="box" x="120" y="352" width="120" height="48"/>
