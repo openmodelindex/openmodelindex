@@ -30,16 +30,16 @@ public upstream metadata, including Hugging Face, to check package details.
 
 ## Is pirAItebay the official index?
 
-No. [pirAItebay](https://piraitebay.com/) is the first public OMI node, not an authoritative
-catalog. OMI is the software and record format; a node is one operator's searchable copy.
+No. [pirAItebay](https://piraitebay.com/) is OMI's deployed flagship public node, with an
+existing searchable catalog, not an authoritative index. OMI is the software and record format; a node is one operator's searchable copy.
 The default setup starts from pirAItebay, but operators can choose other peers.
 
 ## What happens if pirAItebay or openmodelindex.org disappears?
 
 Existing independent replicas can keep serving the records they hold. A new node can use
 another reachable peer or a saved snapshot. This website is documentation, not required
-infrastructure. But if no independent copies survive, discovery can be lost. A separately
-operated production replica has not yet been verified.
+infrastructure. But if no independent copies survive, discovery can be lost. Additional independently operated production replicas have not yet been verified.
+New nodes can already replicate the flagship's catalog; doing so helps prevent that loss.
 
 ## Can someone remove a model from the network?
 

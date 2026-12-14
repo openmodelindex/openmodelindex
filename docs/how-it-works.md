@@ -31,10 +31,12 @@ No individual node is essential once independent replicas hold the records you n
 Different admission rules can produce different catalogs; there is no guaranteed complete
 global index. If every copy of a record is lost, OMI cannot recover it from nothing.
 
-**These diagrams compare architectures, not a map of today's network.** pirAItebay is the
-first public OMI node. Independently operated production replicas have not yet been
-verified. Replication is implemented and tested; contribution back from a separately
-administered internet host remains unverified. See the [roadmap](../ROADMAP.md).
+**These diagrams compare architectures, not a map of today's network.**
+[pirAItebay](https://piraitebay.com/) is OMI's deployed flagship public node and a working
+bootstrap source for new nodes. Replication from it has been tested in CI. Additional
+independently operated production replicas have not yet been verified, which is why
+running a node matters. Contribution back from a separately administered internet host
+remains unverified. See the [roadmap](../ROADMAP.md).
 
 ## What happens to a record?
 

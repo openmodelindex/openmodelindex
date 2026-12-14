@@ -45,7 +45,7 @@ docker compose up -d</code></pre>
 OMI_NAME=my-omi-node</code></pre>
 <p>The certificate is fetched and renewed automatically. Your search page is at <code>https://omi.example.org/</code>, and other nodes connect to <code>wss://omi.example.org</code> (the address other nodes use to connect).</p>
 <h3 id="peers">Peers</h3>
-<p>A new node starts from <code>wss://piraitebay.com</code>, the first public node. It is only a starting point and has no special role. To start from other nodes, list them in <code>.env</code>, separated by spaces, or leave the list empty to start with none:</p>
+<p>A new node starts from <code>wss://piraitebay.com</code>, OMI's deployed flagship public node. Replication from its existing catalog has been tested. Running another node adds an independent copy; no additional public peer is required. The flagship is only a starting point and has no special authority. To start from other nodes, list them in <code>.env</code>, separated by spaces, or leave the list empty to start with none:</p>
 <pre><code>OMI_PEERS=wss://omi.example.net wss://omi.example.com</code></pre>
 <p>Add a peer at any time with <code>docker compose exec omi omi peer add wss://another-node.example.org</code>.</p>
 <p>Every record is signed by its author and checked by your node, so a peer cannot forge or alter records. A peer can only offer records; your node decides what to keep.</p>

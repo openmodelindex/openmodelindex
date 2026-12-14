@@ -4,8 +4,9 @@ An OMI "network" is simply a set of nodes whose operators have added each other 
 peers. There is no registry, no sign-up and no central list. To join, you need the address
 of at least one node that is willing to sync with you.
 
-The first public node is `wss://piraitebay.com`; any node you or your friends run works
-the same way. With Docker, peers are set as described in
+OMI's deployed flagship public node is `wss://piraitebay.com`, and replication from it
+has been tested. It can bootstrap a new node with existing records. Any node you or your
+friends run works the same way. With Docker, peers are set as described in
 [Run a node](run-a-node.md#peers); this page covers an install without Docker.
 
 ## 1. Find a peer

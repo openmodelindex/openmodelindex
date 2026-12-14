@@ -15,7 +15,7 @@
 <main id="main">
 <h1 id="joining-an-existing-omi-network">Joining an existing OMI network</h1>
 <p>An OMI "network" is simply a set of nodes whose operators have added each other as peers. There is no registry, no sign-up and no central list. To join, you need the address of at least one node that is willing to sync with you.</p>
-<p>The first public node is <code>wss://piraitebay.com</code>; any node you or your friends run works the same way. With Docker, peers are set as described in <a href="run-a-node.html#peers">Run a node</a>; this page covers an install without Docker.</p>
+<p>OMI's deployed flagship public node is <code>wss://piraitebay.com</code>, and replication from it has been tested. It can bootstrap a new node with existing records. Any node you or your friends run works the same way. With Docker, peers are set as described in <a href="run-a-node.html#peers">Run a node</a>; this page covers an install without Docker.</p>
 <h2 id="1-find-a-peer">1. Find a peer</h2>
 <p>You need a <code>wss://</code> address such as <code>wss://omi.example.org</code>. Ways to get one:</p>
 <ul><li>from someone you know who runs a node;</li><li>from a list published by a node operator (planned). Such lists are hints, not authorities: check who runs a node before you rely on it;</li><li>later, possibly from signed relay advertisements (NIP-66). The pilot never connects to advertised addresses automatically.</li></ul>

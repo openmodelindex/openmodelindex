@@ -29,7 +29,8 @@ independent copies. OMI cannot keep a download alive if nobody keeps the files.
 
 ## Find a model
 
-[Search pirAItebay](https://piraitebay.com/), the first public OMI node. It is one interface
+[Search pirAItebay](https://piraitebay.com/), OMI's flagship public node, already deployed
+with a populated, searchable catalog. It is one interface
 to the index, not an official or authoritative catalog. Its
 [download guide](https://piraitebay.com/help/download) explains the available download methods.
 
@@ -49,9 +50,10 @@ No token, wallet, blockchain, GPU or model storage is required.
 ## Current status
 
 The reference node release is v0.2.7; the protocol and record format remain draft 0.2.
-pirAItebay is the first public node. A separately operated production network has not yet
-been verified. Replication is implemented and tested, including copying from the public
-node in CI; contribution back from a separately administered host remains unverified.
+pirAItebay is deployed in production and serves as the default bootstrap peer
+(`wss://piraitebay.com`). Replication from it has been tested in CI. Additional independently
+operated production nodes have not yet been verified; running one helps build redundancy.
+Contribution back from a separately administered host remains unverified.
 
 NostrFace and Pirate Face are not active publishing sources. Their catalog permission or
 access restrictions remain unresolved. The listing kind 7864 is provisional, and the broader

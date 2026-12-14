@@ -12,7 +12,7 @@ Nodes exchange signed metadata about models: versions, licenses, files, and wher
 downloaded through BitTorrent, IPFS or the web. No node stores model weights.
 
 - Website and documentation: [openmodelindex.org](https://openmodelindex.org/)
-- Search the index: [piraitebay.com](https://piraitebay.com/), the first public node
+- Search the index: [piraitebay.com](https://piraitebay.com/), the deployed flagship public node
 - Run a node: [openmodelindex.org/run-a-node.html](https://openmodelindex.org/run-a-node.html)
   (source: [docs/run-a-node.md](docs/run-a-node.md))
 
@@ -47,7 +47,7 @@ strfry nor a specific programming language, and a second compatible implementati
 
 The protocol and record format are draft 0.2. The reference node software (release v0.2.7) is
 public and tested in CI on Linux amd64 and arm64 ([node/TESTING.md](node/TESTING.md)).
-piraitebay.com is the first public node. Still open: registration of the provisional listing kind
+piraitebay.com is the deployed flagship public node and default bootstrap peer (`wss://piraitebay.com`). Additional independently operated production replicas are encouraged. Still open: registration of the provisional listing kind
 7864, a decision on the [listing policy](docs/listing-policy.md) (a proposal), testing records
 flowing back from a separately administered host (copying the index from piraitebay.com to a
 separate host is tested in CI), and a real Raspberry Pi test. See [ROADMAP.md](ROADMAP.md).

@@ -98,8 +98,10 @@ other nodes use to connect).
 
 ### Peers
 
-A new node starts from `wss://piraitebay.com`, the first public node. It is only a starting point
-and has no special role. To start from other nodes, list them in `.env`, separated by spaces, or
+A new node starts from `wss://piraitebay.com`, OMI's deployed flagship public node.
+Replication from its existing catalog has been tested. Running another node adds an
+independent copy; no additional public peer is required. The flagship is only a starting
+point and has no special authority. To start from other nodes, list them in `.env`, separated by spaces, or
 leave the list empty to start with none:
 
 ```sh

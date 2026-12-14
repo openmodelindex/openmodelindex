@@ -14,6 +14,38 @@ What you will produce: a running node in Docker on a server the user controls, r
 `https://<their domain>/` (or `http://<server address>/` without a domain), syncing with at least
 one peer, with a short report to the user.
 
+## Public network and bootstrap
+
+pirAItebay is OMI's flagship and first deployed public node, not a mock or proposed
+deployment. Its operator confirmed the v0.2.7 production upgrade on 2026-12-13;
+public search and replication from this node have been tested. New nodes can copy its
+existing catalog and serve their own independent search page.
+
+- Public search: https://piraitebay.com/
+- Default replication peer: `wss://piraitebay.com`
+- Portable index snapshot: https://piraitebay.com/snapshot
+
+Check current reachability from the intended deployment host before reporting the peer
+offline:
+
+```sh
+curl -fsS --max-time 15 -o /dev/null -w '%{http_code}\n' https://piraitebay.com/
+curl -fsS --max-time 15 -H 'Accept: application/nostr+json' https://piraitebay.com/
+```
+
+These are read-only checks of the search endpoint and relay information. Successful
+metadata replication must still be verified in section 10. A failed check from a
+restricted agent environment is not proof of an outage; retry from the intended host
+and explain what could not be verified. If the peer really is unreachable, report
+that limitation and discuss retrying, another known peer or a saved snapshot.
+
+A separately operated production replica has not yet been verified. That is a
+statement about additional operators, not the existence of pirAItebay. Running a
+second independent node is useful precisely because it adds redundancy. Do not treat
+the absence of verified additional peers or a global node registry as a deployment
+blocker. If the user wants to run a node, help them do so with the normal approvals
+and verification below. The initial node is a bootstrap peer, not a mandatory authority.
+
 ## 1. Rules you must follow
 
 Ask the user and wait for an explicit "yes" before you:
@@ -54,7 +86,7 @@ Ask only what you cannot find out yourself. Suggested wording in brackets.
 2. **Domain (optional but recommended).** [Do you have a domain or subdomain for the node, such as
    omi.example.org? Without one it works over plain HTTP at the server's IP address.]
 3. **Node name** shown on its pages. Default: a short form of the domain, or `omi-node`.
-4. **Peers.** Default: `wss://piraitebay.com`, the first public node. Any OMI node works; none is
+4. **Peers.** Default: `wss://piraitebay.com`, the deployed flagship public node. Any OMI node works; none is
    privileged. Keep the default unless the user names others.
 5. **Email for certificate notices** (optional, only with a domain).
 
@@ -249,8 +281,8 @@ If the event count stays 0 after 10 minutes, see section 12.
 
 - Upgrade: download the newest release's `docker-compose.yml` as in section 7 (check its SHA256SUMS
   line), keep `.env`, then `sudo docker compose pull && sudo docker compose up -d`. Data stays.
-- Backups: the node snapshots itself daily (newest 14 kept, inside the `omi-data` volume). Any other
-  node holds the same signed records, so the index itself is not lost if this server is. A copy off
+- Backups: the node snapshots itself daily (newest 14 kept, inside the `omi-data` volume). Independent
+  nodes or saved snapshots preserve the signed records they actually hold; keep an off-server backup. A copy off
   the server: download the newest snapshot from `https://<domain>/snapshot` elsewhere.
 - Security: only ports 80 and 443 are exposed. Caddy keeps no access log; the relay keeps client IP
   addresses in its log for 7 days. Keep the server's OS updated (offer, with approval, to enable
