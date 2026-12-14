@@ -1,43 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="430" viewBox="0 0 300 430" role="img" aria-labelledby="title desc">
-  <title id="title">Decentralized storage, centralized discovery</title>
-  <desc id="desc">One central index points to BitTorrent, IPFS and web or archive sources. Model files go from the sources directly to the reader. Losing the index can make surviving files hard to find.</desc>
-  <style>
-    svg { background: #fff; color: #111; font: 16px Verdana, Arial, sans-serif; }
-    .box { fill: #fff; stroke: #555; }
-    .reference { fill: none; stroke: #888; }
-    .transfer { fill: none; stroke: #111; stroke-width: 1.5; }
-    text { fill: currentColor; text-anchor: middle; }
-    .small { font-size: 14px; }
-    @media (prefers-color-scheme: dark) {
-      svg { background: #111; color: #ddd; }
-      .box { fill: #111; stroke: #aaa; }
-      .reference { stroke: #777; }
-      .transfer { stroke: #ddd; }
-    }
-  </style>
-  <defs>
-    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
-      <path d="M0 0 6 3 0 6Z" fill="context-stroke"/>
-    </marker>
-  </defs>
-  <text x="150" y="24">One way to find the files</text>
-  <rect class="box" x="66" y="82" width="168" height="70"/>
-  <text x="150" y="112">Central index</text>
-  <text class="small" x="150" y="135">Searchable records</text>
-  <path class="reference" d="M150 152V166M50 202V224M150 202V224M250 202V224M50 212H250"/>
-  <text class="small" x="150" y="188">Download-location references</text>
-  <rect class="box" x="6" y="224" width="88" height="62"/>
-  <rect class="box" x="106" y="224" width="88" height="62"/>
-  <rect class="box" x="206" y="224" width="88" height="62"/>
-  <text x="50" y="260">BitTorrent</text>
-  <text x="150" y="260">IPFS</text>
-  <text x="250" y="251">Web /</text>
-  <text x="250" y="271">archive</text>
-  <path class="transfer" d="M50 286V304L126 365" marker-end="url(#arrow)"/>
-  <path class="transfer" d="M150 286V365" marker-end="url(#arrow)"/>
-  <path class="transfer" d="M250 286V304L174 365" marker-end="url(#arrow)"/>
-  <rect class="box" x="14" y="314" width="272" height="26"/>
-  <text class="small" x="150" y="332">Model files: sources → reader</text>
-  <rect class="box" x="90" y="366" width="120" height="48"/>
-  <text x="150" y="396">Reader</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 186" width="340" height="186" role="img" aria-labelledby="title desc">
+<title id="title">Decentralized storage, centralized discovery</title>
+<desc id="desc">Three users rely on one centralized index, a single point of failure. The index points to BitTorrent, IPFS and Filecoin sources. Users obtain files from the sources, not through the index.</desc>
+<style>
+  svg { color: #202020; font-family: Verdana, Arial, sans-serif; }
+  .box { fill: none; stroke: currentColor; stroke-width: 1; }
+  .node { fill: #f3f3f3; stroke: currentColor; stroke-width: 1; }
+  .reference { fill: none; stroke: currentColor; stroke-width: .85; opacity: .42; }
+  .sync { fill: none; stroke: currentColor; stroke-width: 1.25; stroke-dasharray: 3 2; }
+  text { fill: currentColor; text-anchor: middle; font-size: 11px; }
+  .small { font-size: 9px; }
+  .strong { font-weight: 600; font-size: 12px; }
+  .failure { fill: #fdf0f0; stroke: #b91c1c; }
+  .failure-text { fill: #b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    svg { color: #ddd; }
+    .node { fill: #222; }
+    .failure { fill: #2c1515; stroke: #e66b6b; }
+    .failure-text { fill: #ff9090; }
+  }
+</style>
+  <path class="reference" d="M72 36L170 68 M170 36V68 M268 36L170 68"/>
+  <rect class="box" x="28" y="4" width="88" height="32" rx="3"/>
+  <text x="72" y="24">User</text>
+  <rect class="box" x="126" y="4" width="88" height="32" rx="3"/>
+  <text x="170" y="24">User</text>
+  <rect class="box" x="224" y="4" width="88" height="32" rx="3"/>
+  <text x="268" y="24">User</text>
+  <rect class="failure" x="103" y="68" width="134" height="42" rx="3"/>
+  <text class="strong failure-text" x="170" y="85">Centralized index</text>
+  <text class="small failure-text" x="170" y="100">Single point of failure</text>
+  <path class="reference" d="M170 110L58 146 M170 110V146 M170 110L282 146"/>
+  <rect class="box" x="8" y="146" width="100" height="32" rx="3"/>
+  <text x="58" y="166">BitTorrent</text>
+  <rect class="box" x="120" y="146" width="100" height="32" rx="3"/>
+  <text x="170" y="166">IPFS</text>
+  <rect class="box" x="232" y="146" width="100" height="32" rx="3"/>
+  <text x="282" y="166">Filecoin</text>
 </svg>

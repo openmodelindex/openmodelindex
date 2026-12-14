@@ -10,7 +10,7 @@ Copies of a model can be spread across many computers, yet most people may still
 one website to find them. If that index disappears, the files may survive while the model
 becomes difficult to discover.
 
-![One central index points to three external distribution sources. Those sources send model files directly to the reader, not through the index.](images/centralized-discovery.svg)
+![Three users rely on one centralized index, which points to three external distribution sources. The index is a single point of failure.](images/centralized-discovery.svg)
 
 The single index is the discovery bottleneck. Having several places to download a file
 does not, by itself, provide several independent ways to find it.
@@ -21,11 +21,11 @@ With OMI, independent nodes keep their own indexes and exchange signed metadata:
 records describing models, files and download locations. Each operator decides which
 records to accept. You search a node, then get the files from an external source.
 
-![Three independent OMI indexes exchange signed metadata along dashed arrows and point to external distribution sources. Solid arrows show model files going from those sources directly to the reader.](images/decentralized-discovery.svg)
+![Three users search independent OMI nodes. The nodes exchange signed metadata and reference external distribution sources.](images/decentralized-discovery.svg)
 
-Dashed arrows show **metadata synchronization between nodes**. Solid arrows show **model
-file transfers from sources to the reader**. The thin lines are download-location references,
-not transfers. A download does not pass through an OMI node.
+Dashed lines show **metadata synchronization between nodes**. Thin solid lines show
+search connections and references to download locations. Model files are transferred directly
+from their distribution sources to the user, not through an OMI node.
 
 No individual node is essential once independent replicas hold the records you need.
 Different admission rules can produce different catalogs; there is no guaranteed complete

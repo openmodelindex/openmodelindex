@@ -1,54 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="430" viewBox="0 0 300 430" role="img" aria-labelledby="title desc">
-  <title id="title">Decentralized storage, decentralized discovery</title>
-  <desc id="desc">Three independent OMI nodes keep local indexes and exchange signed metadata using dashed bidirectional arrows. They point to external distribution sources. Solid arrows show model files going directly from sources to the reader, not through OMI.</desc>
-  <style>
-    svg { background: #fff; color: #111; font: 16px Verdana, Arial, sans-serif; }
-    .box { fill: #fff; stroke: #555; }
-    .reference { fill: none; stroke: #888; }
-    .sync { fill: none; stroke: #111; stroke-width: 1.5; stroke-dasharray: 3 3; }
-    .transfer { fill: none; stroke: #111; stroke-width: 1.5; }
-    text { fill: currentColor; text-anchor: middle; }
-    .small { font-size: 14px; }
-    .node { font-size: 14px; }
-    @media (prefers-color-scheme: dark) {
-      svg { background: #111; color: #ddd; }
-      .box { fill: #111; stroke: #aaa; }
-      .reference { stroke: #777; }
-      .sync, .transfer { stroke: #ddd; }
-    }
-  </style>
-  <defs>
-    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
-      <path d="M0 0 6 3 0 6Z" fill="context-stroke"/>
-    </marker>
-  </defs>
-  <text x="150" y="24">Independent ways to find the files</text>
-  <text class="small" x="150" y="48">Dashed arrows: signed metadata sync</text>
-  <rect class="box" x="6" y="82" width="88" height="70"/>
-  <rect class="box" x="106" y="82" width="88" height="70"/>
-  <rect class="box" x="206" y="82" width="88" height="70"/>
-  <text class="node" x="50" y="112">OMI node A</text>
-  <text class="node" x="150" y="112">OMI node B</text>
-  <text class="node" x="250" y="112">OMI node C</text>
-  <text class="small" x="50" y="135">Own index</text>
-  <text class="small" x="150" y="135">Own index</text>
-  <text class="small" x="250" y="135">Own index</text>
-  <path class="sync" d="M50 82V68H150V82" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <path class="sync" d="M150 82V68H250V82" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <path class="reference" d="M50 152V166M150 152V166M250 152V166M50 202V224M150 202V224M250 202V224M50 212H250"/>
-  <text class="small" x="150" y="188">Download-location references</text>
-  <rect class="box" x="6" y="224" width="88" height="62"/>
-  <rect class="box" x="106" y="224" width="88" height="62"/>
-  <rect class="box" x="206" y="224" width="88" height="62"/>
-  <text x="50" y="260">BitTorrent</text>
-  <text x="150" y="260">IPFS</text>
-  <text x="250" y="251">Web /</text>
-  <text x="250" y="271">archive</text>
-  <path class="transfer" d="M50 286V304L126 365" marker-end="url(#arrow)"/>
-  <path class="transfer" d="M150 286V365" marker-end="url(#arrow)"/>
-  <path class="transfer" d="M250 286V304L174 365" marker-end="url(#arrow)"/>
-  <rect class="box" x="14" y="314" width="272" height="26"/>
-  <text class="small" x="150" y="332">Model files: sources → reader</text>
-  <rect class="box" x="90" y="366" width="120" height="48"/>
-  <text x="150" y="396">Reader</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 208" width="340" height="208" role="img" aria-labelledby="title desc">
+<title id="title">Decentralized discovery with OMI</title>
+<desc id="desc">Three users search independently operated OMI nodes. Dashed lines connect nodes that exchange signed metadata. Thin lines connect the indexes to external BitTorrent, IPFS and HTTPS distribution sources. Users download directly from those sources.</desc>
+<style>
+  svg { color: #202020; font-family: Verdana, Arial, sans-serif; }
+  .box { fill: none; stroke: currentColor; stroke-width: 1; }
+  .node { fill: #f3f3f3; stroke: currentColor; stroke-width: 1; }
+  .reference { fill: none; stroke: currentColor; stroke-width: .85; opacity: .42; }
+  .sync { fill: none; stroke: currentColor; stroke-width: 1.25; stroke-dasharray: 3 2; }
+  text { fill: currentColor; text-anchor: middle; font-size: 11px; }
+  .small { font-size: 9px; }
+  .strong { font-weight: 600; font-size: 12px; }
+  .failure { fill: #fdf0f0; stroke: #b91c1c; }
+  .failure-text { fill: #b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    svg { color: #ddd; }
+    .node { fill: #222; }
+    .failure { fill: #2c1515; stroke: #e66b6b; }
+    .failure-text { fill: #ff9090; }
+  }
+</style>
+  <path class="reference" d="M62 36V64 M170 36V64 M278 36V64"/>
+  <rect class="box" x="18" y="4" width="88" height="32" rx="3"/>
+  <text x="62" y="24">User</text>
+  <rect class="box" x="126" y="4" width="88" height="32" rx="3"/>
+  <text x="170" y="24">User</text>
+  <rect class="box" x="234" y="4" width="88" height="32" rx="3"/>
+  <text x="278" y="24">User</text>
+  <path class="sync" d="M106 87H126 M214 87H234 M62 110Q170 154 278 110"/>
+  <rect class="node" x="18" y="64" width="88" height="46" rx="3"/>
+  <text class="strong" x="62" y="82">OMI Node 1</text>
+  <text class="small" x="62" y="97">Local index</text>
+  <rect class="node" x="126" y="64" width="88" height="46" rx="3"/>
+  <text class="strong" x="170" y="82">OMI Node 2</text>
+  <text class="small" x="170" y="97">Local index</text>
+  <rect class="node" x="234" y="64" width="88" height="46" rx="3"/>
+  <text class="strong" x="278" y="82">OMI Node 3</text>
+  <text class="small" x="278" y="97">Local index</text>
+  <text class="small" x="170" y="146">Exchange signed metadata</text>
+  <path class="reference" d="M62 110V122H3V159H337V122H278V110 M170 150V159 M58 159V175 M170 159V175 M282 159V175"/>
+  <rect class="box" x="8" y="175" width="100" height="32" rx="3"/>
+  <text x="58" y="195">BitTorrent</text>
+  <rect class="box" x="120" y="175" width="100" height="32" rx="3"/>
+  <text x="170" y="195">IPFS</text>
+  <rect class="box" x="232" y="175" width="100" height="32" rx="3"/>
+  <text x="282" y="195">HTTPS</text>
 </svg>
