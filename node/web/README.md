@@ -40,7 +40,8 @@ strfry is found through `$OMI_STRFRY`, `<prefix>/bin/strfry` or `PATH`.
 - A model's date is the earliest known date among its visible listings, so a later copy, mirror or rediscovery
   of an old model is not new. Shown as "Published YYYY-MM-DD" on the model page and in a Published column on
   wide screens. An unknown date is "date unknown" on the model page and an en dash (with the hidden words "date
-  unknown" for screen readers) in result rows.
+  unknown" for screen readers) in result rows; the narrow layout leaves it out, and the Published column is left
+  out when no model in the result set has a known date.
 - Latest models, Browse, the Get filter and the Newest sort all use one order: known dates newest first, then
   unknown dates, then by name. Search keeps relevance as its default, with the same date as the tiebreak.
 
@@ -108,16 +109,25 @@ signed listing; nothing is republished, and `/listing/<id>` and `/api/search` st
   The model name opens the model page. One rule decides each entry (`row_options`): the options are the method's
   choices after merging equal complete content addresses (the same rule as the model page). The entry is a
   direct link only when there is exactly one option, no security warning or signer's note applies to it, it is
-  not an IPFS gateway download over 5 GiB, and every signer of the model carries it. Direct links: the canonical
-  magnet link (content address only, plus `dn`; no signer-supplied `tr` or `ws`), the first configured IPFS
-  gateway (the main file when the folder declares one weights file, else the folder as one `.tar`, or the CID
-  itself), or the validated HTTPS URL. A direct IPFS link has a small menu beside it with the other gateways and
-  the IPFS app link. With `ipfs_gateways = none` IPFS links are native `ipfs://` links.
+  not an IPFS gateway download over 5 GiB, every signer of the model carries it, and the group is not truncated
+  (over 200 listings). For IPFS it also needs a package with exactly one file needed to run it (every declared
+  file except documentation and licence texts; config, tokenizer and mmproj files count as needed) and the same
+  declared file list in every listing that carries the CID. Direct links: the canonical magnet link (content
+  address only, plus `dn`; no signer-supplied `tr` or `ws`), that one file on the first configured IPFS gateway
+  (or the CID itself), or the validated HTTPS URL. Every link text and menu button shows its size ("Magnet 15.8
+  GB", " · very large" above 5 GiB); the Size column keeps the model's range. A direct IPFS link has a small menu
+  beside it with the other gateways and "IPFS app (if installed)". With `ipfs_gateways = none` IPFS links are
+  native `ipfs://` links. The Get column header links to `/help/download`, whose "From the search results"
+  section explains the column. After a magnet link is clicked, `copy.js` adds a line to that row: "Nothing
+  happened? You need a BitTorrent app: How to download".
 - Otherwise the entry is a menu: a native `<details>` that opens in place without a page load (click, Enter or
-  Space; `copy.js` adds Escape and click-outside closing). Its panel floats over the rows below, anchored right on
+  Space; `copy.js` adds Escape, and a press outside an open menu closes it without activating what is underneath).
+  Its panel floats over the rows below, anchored right on
   wide screens and spanning the row on narrow ones. A third-party warning puts a bordered note at the top of the
   panel, before every link. Then one line per option (first 10; the rest are counted and left to the model page):
-  its grounded name, size, signers when the model has several, any warning or note, then its links; last, "All
+  its grounded name, size, signers when the model has several, any warning or note, then its links (for an IPFS
+  folder with several needed files: the whole package as `.tar` first, then "Main file only", per signer when
+  the signers declare different file lists, with the largest declared size shown); last, "All
   details" opens that method's section of the model page.
 - On the model page each method has its own section of choices, numbered from 1 within the section. Options are
   one choice only when their complete content addresses are equal (every BitTorrent `xt`, v1 and v2, or the CID);

@@ -146,16 +146,17 @@ say whether anything else is needed.
 
 Import is off by default, and most nodes can leave it off: they receive every record from their
 peers. Turn it on if you want your node to find new packages in public catalogs and publish
-listings signed with its own key. It then runs every hour with nobody involved. Once:
+listings signed with its own key. It then runs every hour with nobody involved. With the
+v0.2.7 Compose file and image, put `OMI_INGEST=publish` in `.env` and run
+`docker compose up -d`. The container creates a signing key on its data volume if it has none;
+an existing key is always kept. Back it up privately:
 
 ```sh
-docker compose exec omi omi key new     # the node's signing key
-docker compose cp omi:/data/node/keys/author.key ./author.key.backup   # keep this copy private
+docker compose cp omi:/data/node/keys/author.key ./author.key.backup
 ```
 
-Then put `OMI_INGEST=publish` in `.env` and run `docker compose up -d`. Without a key, every run
-fails with `publish mode needs an author key`. If you set `OMI_ALLOW_AUTHORS`, include this
-key (`docker compose exec omi omi key show`). Check on it with
+Snapshots contain public records only, never the key. If you set `OMI_ALLOW_AUTHORS`, include
+this key (`docker compose exec omi omi key show`). Check on import with
 `docker compose exec omi omi ingest status`. Details, the rules a record must meet and how to
 stop a run: [Automatic catalog import](operator-guide.md#automatic-catalog-import-optional).
 
@@ -183,17 +184,16 @@ Put any of these in `.env`. None is required.
 | `OMI_WEB_DONATE_ENABLED` | `false` | Show your donation addresses (see [Donations](#donations)). |
 | `OMI_IMAGE` | `ghcr.io/openmodelindex/omi-node:0.2` | Node image. |
 
-More search page settings: [node/web/README.md](../node/web/README.md). The Compose file passes
-only the settings it names (those above, the donation settings and `OMI_TLS`) to the node. Others,
-such as `OMI_INGEST_MAX_REQUESTS`, need a
-`docker-compose.override.yml` next to `docker-compose.yml`:
+The v0.2.7 Compose file also passes the import limits (`OMI_INGEST_MAX_REQUESTS`,
+`OMI_INGEST_TIMEOUT`, `OMI_INGEST_CACHE_MB`, `OMI_INGEST_KEEP_RUNS`, `OMI_INGEST_QUEUE_MAX`,
+`OMI_INGEST_FIRST_DELAY`, `OMI_INGEST_OFFLINE`), the `OMI_NOSTRFACE_*` settings,
+`OMI_PROGRESS`, `OMI_PROGRESS_INTERVAL` and `OMI_STOP_TIMEOUT` from `.env`. Empty values use
+the node's defaults. See the [operator guide](operator-guide.md#automatic-catalog-import-optional).
+On v0.2.6, these additional settings require a Compose override; upgrade the Compose file as
+well as the image to use them from `.env`.
 
-```yaml
-services:
-  omi:
-    environment:
-      OMI_INGEST_MAX_REQUESTS: "1200"
-```
+More search page settings: [node/web/README.md](../node/web/README.md). Settings not named in
+the Compose file need a `docker-compose.override.yml` beside it.
 
 ### Which Compose file
 

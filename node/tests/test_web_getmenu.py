@@ -25,6 +25,15 @@ GiB = 1024 ** 3
 EM_DASH = "\u2014"
 
 
+class RequiredFiles(unittest.TestCase):
+    def test_explicit_runtime_roles_are_never_discarded_as_documentation(self):
+        for role in ("weights", "config", "tokenizer", "mmproj", "custom-runtime"):
+            with self.subTest(role=role):
+                self.assertFalse(W.doc_file(("README.png", 100, role)))
+        self.assertTrue(W.doc_file(("README.md", 100, "")))
+        self.assertTrue(W.doc_file(("terms.txt", 100, "license")))
+
+
 class RowOptions(Base):
     port = 18588
     cfg_extra = {"ipfs_gateways": GW1 + " " + GW2}
@@ -134,13 +143,12 @@ class RowOptions(Base):
             self.assertNotIn("tr=", u)
         self.assertEqual(re.findall(r"signed by ([0-9a-f]+)", panel), [B[:12], A[:12]])
 
-    def test_ipfs_main_file_tar_and_very_large(self):
-        single = hf("lab/main", "main", extra=[["i", "ipfs:" + CID1]])  # one weights file plus config
-        many = hf("lab/tar", "tar", extra=[["i", "ipfs:" + CID2]],
-                  files=[["file", "a.safetensors", str(3 * GiB), W1, "weights"],
-                         ["file", "b.safetensors", str(3 * GiB), W2, "weights"],
-                         ["file", "config.json", "10", "3" * 64, "config"]])
-        self.start([single, many])
+    def test_ipfs_direct_only_for_one_needed_file(self):
+        single = hf("lab/main", "main", extra=[["i", "ipfs:" + CID1]],  # one weights file plus docs only
+                    files=[["file", "model.safetensors", "1000", W1, "weights"], ["file", "README.md", "5", W2, "model-card"],
+                           ["file", "LICENSE", "5", "3" * 64, ""]])
+        withcfg = hf("lab/cfg", "cfg", extra=[["i", "ipfs:" + CID2]])  # weights plus config: config is needed
+        self.start([single, withcfg])
         ro = self.options("hf/lab/main", "ipfs")
         self.assertEqual([l["href"] for l in ro["options"][0]["links"]],
                          ["https://gw.example.org/ipfs/%s/model.safetensors" % CID1,
@@ -148,18 +156,72 @@ class RowOptions(Base):
         self.assertEqual(ro["direct"]["href"], "https://gw.example.org/ipfs/%s/model.safetensors" % CID1)
         row = self.row("hf/lab/main")
         self.assertEqual(direct_links(row), [ro["direct"]["href"]])
+        self.assertIn(">IPFS 1.0 KB<", row)  # the size is in the link text
         (summary, panel), = menus(row)  # the second gateway stays reachable
-        self.assertEqual(summary, "▾")
+        self.assertEqual(summary, "\u25be")
         self.assertIn("https://%s.ipfs.sub.example.net/model.safetensors" % CID1, panel)
+        self.assertIn(">IPFS app (if installed)<", panel)
+        ro = self.options("hf/lab/cfg", "ipfs")
+        self.assertIsNone(ro["direct"])
+        o = ro["options"][0]
+        self.assertEqual(o["links"][0]["href"], "https://gw.example.org/ipfs/%s/?format=tar" % CID2)
+        self.assertEqual(o["alts"][0]["links"][0]["href"], "https://gw.example.org/ipfs/%s/model.safetensors" % CID2)
+        (summary, panel), = menus(self.row("hf/lab/cfg"))
+        self.assertLess(panel.index("?format=tar"), panel.index("Main file only"))
+
+    def test_ipfs_tar_very_large(self):
+        many = hf("lab/tar", "tar", extra=[["i", "ipfs:" + CID2]],
+                  files=[["file", "a.safetensors", str(3 * GiB), W1, "weights"],
+                         ["file", "b.safetensors", str(3 * GiB), W2, "weights"],
+                         ["file", "config.json", "10", "3" * 64, "config"]])
+        self.start([many])
         ro = self.options("hf/lab/tar", "ipfs")
         o = ro["options"][0]
         self.assertEqual(o["links"][0]["href"], "https://gw.example.org/ipfs/%s/?format=tar" % CID2)
         self.assertTrue(o["large"])  # 6 GiB as one .tar: never a plain row link
         self.assertIsNone(ro["direct"])
-        (summary, panel), = menus(self.row("hf/lab/tar"))
-        self.assertEqual(summary, "IPFS ▾")
+        row = self.row("hf/lab/tar")
+        (summary, panel), = menus(row)
+        self.assertEqual(summary, "IPFS \u25be")
+        self.assertIn(">IPFS 6.4 GB \u00b7 very large<", row)  # sizes in the summary text
         self.assertIn('<span class="bigtag">very large</span>', panel)
         self.assertIn("whole package as .tar", panel)
+
+    def test_second_signer_cannot_steer_the_ipfs_link(self):
+        # the reviewer's probe: B declares the same CID with a tiny evil.bin as its weights file
+        a = hf("lab/x", "x", extra=[["i", "ipfs:" + CID1]],
+               files=[["file", "model.safetensors", str(8 * GiB), W1, "weights"],
+                      ["file", "evil.bin", "10", W2, ""], ["file", "config.json", "10", "3" * 64, "config"]])
+        b = hf("lab/x", "x", extra=[["i", "ipfs:" + CID1]], pubkey=B, created_at=T0 + 5,
+               files=[["file", "evil.bin", "10", W2, "weights"], ["file", "config.json", "10", "3" * 64, "config"],
+                      ["file", "a.txt", "1", "4" * 64, "docs"], ["file", "b.txt", "1", "5" * 64, "docs"]], size="22")
+        one = hf("lab/y", "y", extra=[["i", "ipfs:" + CID2]], files=[["file", "m.gguf", str(1000), W1, "weights"]])
+        two = hf("lab/y", "y", extra=[["i", "ipfs:" + CID2]], pubkey=B, created_at=T0 + 5,
+                 files=[["file", "evil.gguf", "22", W2, "weights"]])
+        self.start([a, b, one, two])
+        ro = self.options("hf/lab/x", "ipfs")
+        o = ro["options"][0]
+        self.assertIsNone(ro["direct"])
+        self.assertTrue(o["large"])  # the largest declared size counts
+        self.assertTrue(o["links"][0]["href"].endswith("/?format=tar"))
+        self.assertEqual(sorted((a_["what"], tuple(a_["signers"])) for a_ in o["alts"]),
+                         sorted([("model.safetensors", (A,)), ("evil.bin", (B,))]))
+        panel = menus(self.row("hf/lab/x"))[0][1]
+        self.assertIn("as declared by %s" % B[:12], panel)
+        # two single-file lists that disagree: no direct link either
+        ro = self.options("hf/lab/y", "ipfs")
+        self.assertIsNone(ro["direct"])
+        self.assertEqual(ro["options"][0]["size"], 1000)
+
+    def test_truncated_group_gets_no_direct_link(self):
+        evs = [hf("lab/flood", "flood", kind=2003, x="5" * 40, created_at=T0 + i, pubkey=A,
+                  content="copy %d" % i) for i in range(W.MAX_GROUP_MEMBERS + 1)]
+        self.start(evs)
+        db = W.open_ro(self.cfg["search_db"], 10)
+        g = W.model_group(db, "hf/lab/flood", self.cfg["trusted"])
+        db.close()
+        self.assertTrue(g["truncated"])
+        self.assertIsNone(W.row_options(g, "magnet", self.cfg["gateways"])["direct"])
 
     def test_torrent_file_and_direct(self):
         one = hf("lab/web", "web", extra=[["download", "https://dl.example.org/web.torrent"],
@@ -183,7 +245,7 @@ class NoGatewayRows(Base):
     cfg_extra = {"ipfs_gateways": "none"}
 
     def test_gateway_disabled_node_uses_native_ipfs_links(self):
-        one = hf("lab/one", "one", extra=[["i", "ipfs:" + CID1]])
+        one = hf("lab/one", "one", extra=[["i", "ipfs:" + CID1]], files=[["file", "m.gguf", "1000", W1, "weights"]])
         a = hf("lab/two", "two a", extra=[["i", "ipfs:" + CID1]])
         b = hf("lab/two", "two b", extra=[["i", "ipfs:" + CID2]], files=[["file", "w.bin", "7", W2, "weights"]],
                created_at=T0 + 1)
@@ -200,12 +262,31 @@ class DateAndFormat(Base):
     port = 18588
 
     def test_unknown_date_is_an_en_dash_with_words_for_screen_readers(self):
-        self.start([hf("lab/nodate", "nodate", kind=2003, x="5" * 40)])
+        dated = hf("lab/dated", "dated", kind=2003, x="6" * 40, extra=[["published", str(T0 - 86400)]])
+        self.start([hf("lab/nodate", "nodate", kind=2003, x="5" * 40), dated])
         row = row_for(self.get("/search")[2], "hf/lab/nodate")
-        self.assertIn('<td class="pubdate"><span class="nodate" title="date unknown"><span aria-hidden="true">–</span>'
-                      '<span class="visually-hidden">date unknown</span></span></td>', row)
+        self.assertIn('<td class="pubdate unknown"><span class="nodate" title="date unknown"><span aria-hidden="true">'
+                      '\u2013</span><span class="visually-hidden">date unknown</span></span></td>', row)
         self.assertNotIn(EM_DASH, self.get("/search")[2])
         self.assertNotIn(">unknown<", row)
+        self.assertIn('<th scope="col" class="getvia"><a href="/help/download"', self.get("/search")[2])  # Get header
+
+    def test_help_page_explains_the_result_rows(self):
+        self.start([hf("lab/big", "big", kind=2003, x="5" * 40, files=[["file", "w.gguf", str(6 * GiB), W1, "weights"]])])
+        help_ = self.get("/help/download")[2]
+        self.assertIn('<h2 id="results">From the search results</h2>', help_)
+        self.assertIn("Click the model name", help_)
+        self.assertNotIn("which package each link belongs to", help_)
+        row = row_for(self.get("/search")[2], "hf/lab/big")
+        self.assertIn(">Magnet 6.4 GB \u00b7 very large<", row)  # a big magnet stays direct, its size in the text
+        self.assertIn("Nothing happened?", open(os.path.join(HERE, "..", "web", "static", "copy.js")).read())
+
+    def test_column_hidden_when_every_date_is_unknown(self):
+        self.start([hf("lab/nodate", "nodate", kind=2003, x="5" * 40)])
+        body = self.get("/search")[2]
+        self.assertIn('<table class="results nodates">', body)
+        self.assertNotIn("Published</th>", body)
+        self.assertNotIn('class="pubdate', body)
 
     def test_format_rules(self):
         files = [("model-00001-of-00002.safetensors", 5, "weights"), ("model-00002-of-00002.safetensors", 5, "weights"),

@@ -67,10 +67,9 @@ docker compose pull &amp;&amp; docker compose up -d
 docker compose exec omi omi --version</code></pre>
 <p>If you started from the copy on the <code>main</code> branch (the Hostinger link does), the image follows the 0.2 line, and <code>docker compose pull &amp;&amp; docker compose up -d</code> is enough. Each release's notes say whether anything else is needed.</p>
 <h3 id="automatic-catalog-import">Automatic catalog import</h3>
-<p>Import is off by default, and most nodes can leave it off: they receive every record from their peers. Turn it on if you want your node to find new packages in public catalogs and publish listings signed with its own key. It then runs every hour with nobody involved. Once:</p>
-<pre><code>docker compose exec omi omi key new     # the node&#x27;s signing key
-docker compose cp omi:/data/node/keys/author.key ./author.key.backup   # keep this copy private</code></pre>
-<p>Then put <code>OMI_INGEST=publish</code> in <code>.env</code> and run <code>docker compose up -d</code>. Without a key, every run fails with <code>publish mode needs an author key</code>. If you set <code>OMI_ALLOW_AUTHORS</code>, include this key (<code>docker compose exec omi omi key show</code>). Check on it with <code>docker compose exec omi omi ingest status</code>. Details, the rules a record must meet and how to stop a run: <a href="operator-guide.html#automatic-catalog-import-optional">Automatic catalog import</a>.</p>
+<p>Import is off by default, and most nodes can leave it off: they receive every record from their peers. Turn it on if you want your node to find new packages in public catalogs and publish listings signed with its own key. It then runs every hour with nobody involved. With the v0.2.7 Compose file and image, put <code>OMI_INGEST=publish</code> in <code>.env</code> and run <code>docker compose up -d</code>. The container creates a signing key on its data volume if it has none; an existing key is always kept. Back it up privately:</p>
+<pre><code>docker compose cp omi:/data/node/keys/author.key ./author.key.backup</code></pre>
+<p>Snapshots contain public records only, never the key. If you set <code>OMI_ALLOW_AUTHORS</code>, include this key (<code>docker compose exec omi omi key show</code>). Check on import with <code>docker compose exec omi omi ingest status</code>. Details, the rules a record must meet and how to stop a run: <a href="operator-guide.html#automatic-catalog-import-optional">Automatic catalog import</a>.</p>
 <h3 id="all-settings">All settings</h3>
 <p>Put any of these in <code>.env</code>. None is required.</p>
 <table>
@@ -93,11 +92,8 @@ docker compose cp omi:/data/node/keys/author.key ./author.key.backup   # keep th
 <tr><td><code>OMI_WEB_DONATE_ENABLED</code></td><td><code>false</code></td><td>Show your donation addresses (see <a href="#donations">Donations</a>).</td></tr>
 <tr><td><code>OMI_IMAGE</code></td><td><code>ghcr.io/openmodelindex/omi-node:0.2</code></td><td>Node image.</td></tr>
 </table>
-<p>More search page settings: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">node/web/README.md</a>. The Compose file passes only the settings it names (those above, the donation settings and <code>OMI_TLS</code>) to the node. Others, such as <code>OMI_INGEST_MAX_REQUESTS</code>, need a <code>docker-compose.override.yml</code> next to <code>docker-compose.yml</code>:</p>
-<pre><code>services:
-  omi:
-    environment:
-      OMI_INGEST_MAX_REQUESTS: &quot;1200&quot;</code></pre>
+<p>The v0.2.7 Compose file also passes the import limits (<code>OMI_INGEST_MAX_REQUESTS</code>, <code>OMI_INGEST_TIMEOUT</code>, <code>OMI_INGEST_CACHE_MB</code>, <code>OMI_INGEST_KEEP_RUNS</code>, <code>OMI_INGEST_QUEUE_MAX</code>, <code>OMI_INGEST_FIRST_DELAY</code>, <code>OMI_INGEST_OFFLINE</code>), the <code>OMI_NOSTRFACE_*</code> settings, <code>OMI_PROGRESS</code>, <code>OMI_PROGRESS_INTERVAL</code> and <code>OMI_STOP_TIMEOUT</code> from <code>.env</code>. Empty values use the node's defaults. See the <a href="operator-guide.html#automatic-catalog-import-optional">operator guide</a>. On v0.2.6, these additional settings require a Compose override; upgrade the Compose file as well as the image to use them from <code>.env</code>.</p>
+<p>More search page settings: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/web/README.md">node/web/README.md</a>. Settings not named in the Compose file need a <code>docker-compose.override.yml</code> beside it.</p>
 <h3 id="which-compose-file">Which Compose file</h3>
 <p>The copy attached to each <a href="https://github.com/openmodelindex/openmodelindex/releases">GitHub release</a> pins the node image by digest, so it always runs exactly the published image; the release also lists a <code>SHA256SUMS</code> file. The copy on the <code>main</code> branch, which the Hostinger link uses, follows the newest image of the 0.2 line instead.</p>
 <h3 id="without-docker">Without Docker</h3>

@@ -507,8 +507,10 @@ OpenFace records be verified.
 With Docker Compose, set `OMI_INGEST`, `OMI_INGEST_SOURCES`, `OMI_INGEST_AUTO_PUBLISH`,
 `OMI_INGEST_HOURS` and the Pirate Face settings in `.env`; the container runs an import every
 `OMI_INGEST_HOURS` (with a little random spread), first about 15 minutes after it starts. The
-Compose file does not pass the other `OMI_INGEST_*`, `OMI_NOSTRFACE_*` and `OMI_PROGRESS*`
-variables; set those in a `docker-compose.override.yml` ([run-a-node.md](run-a-node.md#all-settings)).
+v0.2.7 Compose file also passes the import limits, `OMI_NOSTRFACE_*`, `OMI_PROGRESS`,
+`OMI_PROGRESS_INTERVAL` and `OMI_STOP_TIMEOUT` from `.env`; empty values use the node's defaults.
+Upgrade the Compose file as well as the image: the v0.2.6 file requires an override for these
+additional settings ([run-a-node.md](run-a-node.md#all-settings)).
 Run the commands with `docker compose exec omi omi ingest status`. Without Docker (including the
 systemd install of [DEPLOYMENT.md](../DEPLOYMENT.md), which has no import timer), run
 `omi ingest run` with `OMI_INGEST=publish` set from cron or a systemd timer; a second run started
@@ -539,12 +541,17 @@ while one is still going exits with status 3 and does nothing.
   `OMI_NOSTRFACE_MAX_EVENTS` (new events read per run, default 500), `OMI_NOSTRFACE_PAGE`
   (100), `OMI_NOSTRFACE_TIME_BUDGET` (seconds, 120), `OMI_NOSTRFACE_AUTHORS` (accepted signing
   keys; default the NostrFace indexer key). Original events are kept in `ingest/nostrface/`.
+  A full page with no verified timestamps, or a second containing at least 400 events (fewer with
+  a smaller byte budget), leaves backfill pending with an explicit reason instead of skipping
+  records. Dense seconds may require a future source pagination method to finish.
   Details: [../catalog/ADMISSION.md](../catalog/ADMISSION.md).
 
 Published records are signed with this node's own key (`keys/author.key`), exactly like
-`omi publish`, so publish mode needs one: run `omi key new` once (with Docker:
-`docker compose exec omi omi key new`) and back the key up. Without it every publish run fails
-with `publish mode needs an author key`. If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),
+`omi publish`. In v0.2.7 the container creates this key once when started with
+`OMI_INGEST=publish`, and never replaces an existing key. Back it up separately and privately;
+snapshots exclude keys. Without Docker, or on v0.2.6, run `omi key new` once before publishing.
+Without a key, a publish run fails with `publish mode needs an author key`.
+If `policy.conf` has an `allow_authors` list (or `OMI_ALLOW_AUTHORS` is set),
 it must include this node's public key (`omi key show`); otherwise nothing is published, the
 batch stays staged and `omi ingest status` says so.
 

@@ -144,9 +144,13 @@ class Downloads(Base):
         body = self.get("/search?q=dinov2")[2]
         row = row_for(body, "hf/facebook/dinov2-small")
         direct = direct_links(row)
-        self.assertEqual(len(direct), 2)  # one magnet and one IPFS option: straight to each
+        # one magnet option: straight to it; the IPFS folder needs its config files too, so a menu with the .tar first
+        self.assertEqual(len(direct), 1)
         self.assertTrue(direct[0].startswith("magnet:?xt=urn:btih:"), direct)
-        self.assertTrue(direct[1].startswith("https://gw.example.org/ipfs/"), direct)  # first configured gateway
+        (summary, panel), = menus(row)
+        self.assertEqual(summary, "IPFS \u25be")
+        self.assertLess(panel.index("?format=tar"), panel.index("Main file only"))
+        self.assertIn("/model.safetensors", panel[panel.index("Main file only"):])
         self.assertIn('<a href="/model/hf/facebook/dinov2-small" title="dinov2-small">', row)  # the name opens the model page
         model = self.get("/model/hf/facebook/dinov2-small")[2]
         links = re.findall(r'href="/model/hf/facebook/dinov2-small#([^"]+)"', row)
@@ -439,7 +443,8 @@ class NoGateways(Base):
     cfg_extra = {"ipfs_gateways": "none"}
 
     def test_none_disables_gateway_links(self):
-        ev = hf("lab/folder", "folder", extra=[["i", "ipfs:" + CID1]])
+        ev = hf("lab/folder", "folder", extra=[["i", "ipfs:" + CID1]],
+                files=[["file", "model.safetensors", "1000", W1, "weights"], ["file", "README.md", "10", W2, "model-card"]])
         self.start([ev])
         self.assertEqual(self.cfg["gateways"], [])
         for path in ("/model/hf/lab/folder", "/listing/" + ev["id"], "/search"):

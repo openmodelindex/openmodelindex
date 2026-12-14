@@ -29,8 +29,10 @@ Rules for a template:
 Links are built only from CIDs that pass the validator (CIDv1 base32) and file paths that pass the
 file-path check (no `..`, `.`, empty segments, backslashes or control characters). For a folder CID
 (a UnixFS CID whose listing declares more than one file, as with the 6529 AI packages) the model page
-links the main file first, then every declared file, then the folder itself, which the gateway shows
-as a file list. Otherwise it links the CID itself.
+offers the whole package as one `.tar` file first, then the main file alone. Under "More ways" it
+lists every declared file and the folder itself. A direct result-row link opens a single file only
+when every listing agrees on the file list and it declares exactly one file needed to run the
+model; other packages open the selection menu first. Otherwise the CID itself is linked.
 
 ## What was tested
 

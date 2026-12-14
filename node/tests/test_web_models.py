@@ -113,12 +113,14 @@ class RealCatalog(Base):
         self.assertIn("1 model for", body)
         row = row_for(body, "hf/facebook/dinov2-small")
         self.assertNotIn("6529, openface", row)
-        # One content address per method (the listings carry the same infohash and CID): one direct link per method,
-        # separate links, never one combined link; the model name still opens the model page.
+        # One content address per method (the listings carry the same infohash and CID). Magnet: one direct link.
+        # IPFS: the folder holds config files besides the weights, so a menu with the whole package as .tar first.
         direct = direct_links(row)
-        self.assertEqual(len(direct), 2)
+        self.assertEqual(len(direct), 1)
         self.assertTrue(direct[0].startswith("magnet:?xt=urn:btih:") and "&amp;dn=" in direct[0] and "tr=" not in direct[0])
-        self.assertTrue(direct[1].startswith("https://") and "bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm" in direct[1])
+        (summary, panel), = menus(row)
+        self.assertEqual(summary, "IPFS \u25be")
+        self.assertIn("bafybeigkvuv23ijea5qvjcdai74jwxiewuhqm4lr46lfngoaoveftuo5hm/?format=tar", panel)
         self.assertNotIn("\u00b7", row[:row.index('<td class="getvia">')])
         self.assertNotIn("several formats", row)
         self.assertIn('<td class="fmt" title="bin, safetensors">', row)  # derived from the declared weights files
@@ -219,12 +221,12 @@ class Synthetic(Base):
         self.assertIn("interchangeable on the basis of identical complete declared file lists (claims by their signers, "
                       "not verified bytes)", body)
         row = row_for(self.get("/search")[2], "hf/lab/tiny")
-        # one interchangeable package: one plain option per method, so each row link goes straight to it
-        self.assertEqual(direct_links(row), ["magnet:?xt=urn:btih:%s&amp;dn=tiny%%20torrent" % ("5" * 40),
-                                             "https://ipfs.orbitor.dev/ipfs/%s/model.safetensors" % CID1])
-        # the second gateway and the IPFS app stay one click away
+        # one interchangeable package: one plain magnet option goes straight to it; the IPFS folder also holds a
+        # config file, so its menu offers the whole package as .tar first and the main file only second
+        self.assertEqual(direct_links(row), ["magnet:?xt=urn:btih:%s&amp;dn=tiny%%20torrent" % ("5" * 40)])
         (_, panel), = menus(row)
-        self.assertIn("https://ipfs.filebase.io/ipfs/%s/model.safetensors" % CID1, panel)
+        self.assertLess(panel.index("https://ipfs.orbitor.dev/ipfs/%s/?format=tar" % CID1),
+                        panel.index("https://ipfs.orbitor.dev/ipfs/%s/model.safetensors" % CID1))
         self.assertIn('href="ipfs://%s"' % CID1, panel)
         self.assertNotIn("distinct packages", row)
 

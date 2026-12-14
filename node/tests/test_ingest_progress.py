@@ -319,7 +319,7 @@ class Commands(unittest.TestCase):
     def test_finished_sources_are_kept(self):
         d = self.fresh("kept")
         # Stop while the second source (openface) is read: 6529's results are saved.
-        p = self.drive(d, RUN + ["--json"], popen=True, OMI_INGEST_TEST_SLOW="0.3")
+        p = self.drive(d, RUN + ["--json"], popen=True, DRIVER_SLOW="0.3")
         err = ""
         deadline = time.time() + 60
         while time.time() < deadline:
@@ -342,7 +342,7 @@ class Commands(unittest.TestCase):
 
     def test_ctrl_c_during_a_slow_run_stops_promptly(self):
         d = self.fresh("prompt")
-        p = self.drive(d, RUN, popen=True, OMI_INGEST_TEST_SLOW="5")
+        p = self.drive(d, RUN, popen=True, DRIVER_SLOW="5")
         line = p.stderr.readline()
         self.assertIn("omi ingest run:", line)
         time.sleep(0.5)
@@ -385,7 +385,7 @@ class Commands(unittest.TestCase):
         d = self.fresh("tty")
         os.makedirs(d)
         master, slave = pty.openpty()
-        env = self.env(OMI_PROGRESS="auto", OMI_INGEST_TEST_SLOW="0.05")
+        env = self.env(OMI_PROGRESS="auto", DRIVER_SLOW="0.05")
         p = subprocess.Popen([sys.executable, DRIVER, os.path.join(d, "node"), os.path.join(d, "store.jsonl")] + RUN,
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=slave, env=env)
         os.close(slave)
@@ -416,7 +416,7 @@ class Commands(unittest.TestCase):
         d = self.fresh("lock")
         r = self.drive(d, ["run", "--mode", "review", "--quiet"])    # node directory exists
         self.assertEqual(r.returncode, 0, r.stderr)
-        first = self.drive(d, RUN, popen=True, OMI_INGEST_TEST_SLOW="0.5")
+        first = self.drive(d, RUN, popen=True, DRIVER_SLOW="0.5")
         try:
             self.assertIn("omi ingest run:", first.stderr.readline())
             r = self.drive(d, ["run", "--mode", "review"])
@@ -510,7 +510,7 @@ class RealRelayStop(unittest.TestCase):
 
     def test_ctrl_c_mid_publish_then_resume(self):
         run = ["ingest", "run", "--mode", "publish", "--auto-publish", "6529", "--offline"]
-        p = self.omi(*run, popen=True, OMI_INGEST_TEST_SLOW="0.7")
+        p = self.omi(*run, popen=True, OMI_TEST_SLOW="0.7", PYTHONPATH=os.path.join(HERE, "slow_hook"))
         err = ""
         deadline = time.time() + 120
         while time.time() < deadline:

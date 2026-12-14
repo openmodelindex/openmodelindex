@@ -14,6 +14,7 @@ Test controls (environment):
   DRIVER_KILL_SIG    INT (default) or TERM
   DRIVER_KILL_TWICE  1: send the signal a second time once the first has been seen (forced exit)
   DRIVER_COMMIT      6529 fixture commit that commits/main answers (default COMMIT_A)
+  DRIVER_SLOW        seconds to pause at every safe point (sets Ingest._slow)
 """
 import json
 import os
@@ -104,6 +105,7 @@ def stage(self, name, total=None, source=None, unit="records"):
         fire()
 
 
+G.Ingest._slow = float(os.environ.get("DRIVER_SLOW") or 0)
 G.LocalRelay = FileRelay
 G.Signer = lambda node: T.FakeSigner()
 G.make_fetcher = make_fetcher

@@ -14,9 +14,10 @@
 # progress lines on stderr, pure JSON on stdout), `exec` with a pseudo-terminal from `script`
 # (one updating progress line; Ctrl+C typed into it stops the run with exit 130), SIGINT sent to
 # the docker CLI of an `exec -T` run, the run lock against a second run, and `docker compose stop`
-# while the scheduled run is in progress (slowed down with OMI_INGEST_TEST_SLOW): it stops within
+# while the scheduled run is in progress (slowed down with OMI_TEST_SLOW and node/tests/slow_hook): it stops within
 # the grace period and the next start continues cleanly.
 # Stack D (OMI_DOMAIN set): Caddy accepts the domain configuration and redirects HTTP to HTTPS.
+# Then a fresh stack D in publish mode: the author key is created once and kept across a restart.
 # Peering (stack B syncing with stack A through A's Caddy over wss with `tls internal`) runs only
 # when the compose file supports OMI_TLS=internal; otherwise it is reported as SKIP.
 # Uses only loopback host ports BASE_PORT..BASE_PORT+9. Removes its stacks and volumes at the end.
@@ -42,8 +43,13 @@ services:
       OMI_INGEST_TEST_INTERVAL: "20"
       OMI_INGEST_OFFLINE: "1"
       OMI_INGEST_SOURCES: "6529 openface"
-      OMI_INGEST_TEST_SLOW: "${OMI_INGEST_TEST_SLOW:-}"
+      # Test-only slowdown: node/tests/slow_hook (mounted below) reads OMI_TEST_SLOW; omi itself has no such setting.
+      OMI_TEST_SLOW: "${OMI_TEST_SLOW:-}"
+      PYTHONPATH: /opt/omi-test-hook
+    volumes:
+      - REPO_SLOW_HOOK:/opt/omi-test-hook:ro
 EOF
+sed -i.bak "s#REPO_SLOW_HOOK#$REPO/node/tests/slow_hook#" "$WORK/override.yml" && rm -f "$WORK/override.yml.bak"
 dc() { local p="$1"; shift; docker compose -p "$p" -f "$COMPOSE" -f "$WORK/override.yml" "$@"; }
 cleanup() {
   for p in omia omib omid; do dc "$p" down -v --remove-orphans >/dev/null 2>&1; done
@@ -142,19 +148,19 @@ check "exec -T: timestamped progress lines on stderr" "$(grep -cE '^[0-9]{4}-[0-
 check "exec -T: final summary on stderr" "$(grep -c 'omi ingest run: done' "$WORK/run.err" | awk '{print ($1>0)?"yes":"no"}')" yes
 check "exec -T: no carriage returns without a terminal" "$(has "$WORK/run.err" $'\r')" no
 if command -v script >/dev/null && command -v timeout >/dev/null; then
-  script -qec "$DCX -e OMI_INGEST_TEST_SLOW=0.2 omi $RUNARGS" /dev/null > "$WORK/tty.out" 2>&1; RC=$?
+  script -qec "$DCX -e OMI_TEST_SLOW=0.2 omi $RUNARGS" /dev/null > "$WORK/tty.out" 2>&1; RC=$?
   check "exec with a terminal: run exits 0" "$RC" 0
   check "exec with a terminal: one progress line, redrawn in place" "$(has "$WORK/tty.out" $'\r\033[2Komi ingest run: source 6529')" yes
   check "exec with a terminal: per-source summary" "$(has "$WORK/tty.out" 'omi ingest run: source 6529 done in')" yes
   # Ctrl+C typed into the terminal: docker passes it to the container's terminal, which sends SIGINT.
-  { sleep 8; printf '\003'; } | script -qec "$DCX -e OMI_INGEST_TEST_SLOW=2 omi $RUNARGS" /dev/null > "$WORK/ttyint.out" 2>&1
+  { sleep 8; printf '\003'; } | script -qec "$DCX -e OMI_TEST_SLOW=2 omi $RUNARGS" /dev/null > "$WORK/ttyint.out" 2>&1
   RC=${PIPESTATUS[1]}
   check "Ctrl+C in an exec terminal: exit 130" "$RC" 130
   check "Ctrl+C in an exec terminal: Stopped message" "$(has "$WORK/ttyint.out" 'Stopped. ')" yes
   check "Ctrl+C in an exec terminal: run summary says stopped" "$(dc omia exec -T omi omi ingest status --json | python3 -c 'import json,sys; print(any(r.get("stopped") == "SIGINT" for r in json.load(sys.stdin)["runs"]))' 2>/dev/null)" True
   # SIGINT to the docker CLI of an exec -T run (what Ctrl+C does in a terminal without -t).
   # shellcheck disable=SC2086
-  timeout --preserve-status -s INT 8 $DCX -T -e OMI_INGEST_TEST_SLOW=2 omi $RUNARGS > "$WORK/int.out" 2> "$WORK/int.err"; RC=$?
+  timeout --preserve-status -s INT 8 $DCX -T -e OMI_TEST_SLOW=2 omi $RUNARGS > "$WORK/int.out" 2> "$WORK/int.err"; RC=$?
   if grep -q '^Stopped\. ' "$WORK/int.err"; then
     check "exec -T: SIGINT to the docker CLI stops the run (exit 130)" "$RC" 130
     check "exec -T: the run announced the stop on stderr" "$(grep -c 'SIGINT received: stopping after the current step' "$WORK/int.err" | awk '{print ($1>0)?"yes":"no"}')" yes
@@ -170,7 +176,7 @@ fi
 # a second run is refused, and docker compose stop (SIGTERM) ends it within the grace period with
 # its work saved.
 OMI_PEERS= OMI_NAME=omi-ci-a OMI_DOMAIN= OMI_HTTP_PORT=$HA OMI_HTTPS_PORT=$SA OMI_WEB_BRAND=piraitebay \
-  OMI_WEB_DONATE_ENABLED=true OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | $BTC" OMI_INGEST=review OMI_INGEST_TEST_SLOW=5 \
+  OMI_WEB_DONATE_ENABLED=true OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | $BTC" OMI_INGEST=review OMI_TEST_SLOW=5 \
   dc omia up -d --force-recreate >/dev/null 2>&1
 lock_held() { dc omia exec -T omi python3 -c 'import fcntl, os, sys
 fd = os.open("/data/node/ingest/lock", os.O_RDWR)
@@ -210,6 +216,17 @@ OMI_PEERS= OMI_NAME=omi-ci-d OMI_DOMAIN=node-d.test OMI_HTTP_PORT=$HD OMI_HTTPS_
 check "unknown OMI_INGEST value is reported and treated as off" "$(wait_for 60 sh -c "docker compose -p omid -f '$COMPOSE' logs omi 2>&1 | grep -q \"OMI_INGEST='sometimes' is not off, review or publish\"")" yes
 check "Caddy runs with the domain configuration" "$(wait_for 60 sh -c "docker compose -p omid -f '$COMPOSE' logs caddy 2>&1 | grep -q 'serving initial configuration'")" yes
 check "HTTP on the domain redirects to HTTPS" "$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: node-d.test' "http://127.0.0.1:$HD/")" "308 https://node-d.test/"
+check "import off: no author key is created" "$(dc omid exec -T omi sh -c 'test -e /data/node/keys/author.key && echo yes || echo no' 2>/dev/null)" no
+dc omid down -v >/dev/null 2>&1
+
+echo "== D: publish mode on a fresh volume creates the author key once"
+OMI_PEERS= OMI_NAME=omi-ci-d OMI_DOMAIN= OMI_HTTP_PORT=$HD OMI_HTTPS_PORT=$SD OMI_INGEST=publish dc omid up -d >/dev/null 2>&1
+check "publish mode: author key created, npub logged" "$(wait_for 60 sh -c "docker compose -p omid -f '$COMPOSE' logs omi 2>&1 | grep -q \"created this node's author key for publish mode: npub1\"")" yes
+check "publish mode: key file is private (600)" "$(dc omid exec -T omi stat -c %a /data/node/keys/author.key 2>/dev/null)" 600
+PK_D="$(dc omid exec -T omi omi key show 2>/dev/null)"
+OMI_PEERS= OMI_NAME=omi-ci-d OMI_DOMAIN= OMI_HTTP_PORT=$HD OMI_HTTPS_PORT=$SD OMI_INGEST=publish dc omid up -d --force-recreate >/dev/null 2>&1
+check "publish mode: a restart keeps the same author key" "$(wait_for 60 sh -c "[ \"\$(docker compose -p omid -f '$COMPOSE' -f '$WORK/override.yml' exec -T omi omi key show 2>/dev/null)\" = '$PK_D' ] && [ -n '$PK_D' ]")" yes
+check "publish mode: the restarted container creates no new key" "$(docker compose -p omid -f "$COMPOSE" logs omi 2>&1 | grep -c "created this node's author key" | tr -d ' ')" 0
 dc omid down -v >/dev/null 2>&1
 
 echo "== B: second stack peering with A over wss (tls internal)"

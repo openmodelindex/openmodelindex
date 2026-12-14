@@ -53,7 +53,7 @@ PAGES = [
 REDIRECTS = [
     ("/support.html", "/run-a-node.html#other-ways-to-help"),
     ("/hosting-providers.html", "/run-a-node.html#1-with-a-hosting-provider"),
-    ("/hostinger.html", "/run-a-node.html#one-click-on-hostinger"),
+    ("/hostinger.html", "/run-a-node.html#hostinger-deploy-link"),
     ("/project-readme.html", "/"),
     ("/node-readme.html", "/documentation.html"),
     ("/pilot-notes.html", "/documentation.html"),

@@ -344,6 +344,7 @@ def run_lock(path, wait=False, cancel=None, progress=None):
     Held: raises Locked, or with wait=True waits (Ctrl+C still stops the wait)."""
     _mkdir(os.path.dirname(path))
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    held = False
     try:
         announced = False
         while True:
@@ -364,10 +365,15 @@ def run_lock(path, wait=False, cancel=None, progress=None):
                     else:
                         print("omi ingest: " + msg, file=sys.stderr, flush=True)
                 (cancel or P.CANCEL).sleep(1)
+        held = True
         os.ftruncate(fd, 0)
         os.pwrite(fd, ("%d %d\n" % (os.getpid(), int(time.time()))).encode(), 0)
         yield
     finally:
+        if held:
+            # Clear the process id while the lock is still held, so `omi ingest stop` never reads a stale one.
+            with contextlib.suppress(OSError):
+                os.ftruncate(fd, 0)
         os.close(fd)
 
 
@@ -810,6 +816,8 @@ class Ingest:
             return self.cancel.code, {"stopped": P.SIGNAL_NAMES.get(self.cancel.requested, "signal"),
                                       "saved_records": 0, "ok": False}
 
+    _slow = 0.0   # seconds to pause at every safe point; only tests set it (node/tests/slow_hook)
+
     def _checkpoint(self):
         """A safe point to stop at: between records and before each event is published."""
         if self._slow:
@@ -837,7 +845,6 @@ class Ingest:
         with contextlib.suppress(AttributeError):
             self.fetcher.progress, self.fetcher.cancel = self.progress, self.cancel
         self._saved = 0          # records whose result is saved (finished sources, earlier batches published)
-        self._slow = test_slow()
         # Requests: per source against its budget while a source is read, else the run's total.
         self._req_run = self._req_base = self.fetcher.requests
         self._req_budget = None
@@ -1536,7 +1543,15 @@ class Ingest:
         wanted = []
         targets = [it["event_id"] for it in batch["items"] if it.get("labels_only")]
         held = self.relay.present(targets) if targets else set()
+        kept = []   # items of a source whose permission hold applies again: stay staged, unpublished
         for it in batch["items"]:
+            it.pop("held", None)
+            if source_hold(it.get("source")):
+                it["held"] = True
+                kept.append(it)
+                sm["warnings"].append("%s: staged listing %s is not published: %s" % (
+                    it["key"], it["event_id"][:16], source_hold(it.get("source"))))
+                continue
             if it.get("labels_only") and (it.get("listing_pubkey") != self.pubkey or it["event_id"] not in held):
                 sm["warnings"].append("%s: labels for listing %s dropped: the listing is gone or not signed by "
                                       "this node's key" % (it["key"], it["event_id"][:16]))
@@ -1557,7 +1572,7 @@ class Ingest:
         P_ = self.progress
         P_.set_total(len(wanted))
         for it in batch["items"]:
-            if it.get("dropped"):
+            if it.get("dropped") or it.get("held"):
                 continue
             if not it.get("labels_only"):
                 self._checkpoint()
@@ -1588,15 +1603,18 @@ class Ingest:
         now = int(time.time())
         pub = self.state["published"]
         for it in batch["items"]:
-            if not it.get("dropped") and not it.get("labels_only"):
+            if not it.get("dropped") and not it.get("held") and not it.get("labels_only"):
                 pub[it["event_id"]] = {"key": it["key"], "identity": it["identity"], "at": now, "batch": name}
         if len(pub) > MAX_PUBLISHED_STATE:
             for k in sorted(pub, key=lambda k: pub[k].get("at", 0))[:len(pub) - MAX_PUBLISHED_STATE]:
                 del pub[k]
-        self._drop_batch(name)
+        if kept:
+            write_json(path, dict(batch, items=kept))
+        else:
+            self._drop_batch(name)
         self._save_state()
         if getattr(self, "_publishing_earlier", False):
-            self._saved += sum(1 for it in batch["items"] if not it.get("dropped"))
+            self._saved += sum(1 for it in batch["items"] if not it.get("dropped") and not it.get("held"))
 
     def _label_known_elsewhere(self, batch, eid):
         for it in batch["items"]:
@@ -1662,15 +1680,6 @@ def append_log(path, line, max_bytes):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as fh:
         fh.write(line[:4000] + "\n")
-
-
-def test_slow(env=None):
-    """OMI_INGEST_TEST_SLOW: seconds to pause at every safe point (tests of stopping only; default 0)."""
-    env = os.environ if env is None else env
-    try:
-        return max(0.0, float((env.get("OMI_INGEST_TEST_SLOW") or "").strip() or 0))
-    except ValueError:
-        return 0.0
 
 
 def source_tally(items, requests):
@@ -2023,7 +2032,7 @@ class DryIngest(Ingest):
     def _stage(self, items, backfill=()):
         pass
 
-    def _publish_staged(self):
+    def _publish_staged(self, earlier=False):
         pass
 
     def _finish(self, sm):
@@ -2214,6 +2223,11 @@ def cmd_stop(node, a):
         if not pid:
             print("omi ingest: a run holds the lock but its process id is unknown", file=sys.stderr)
             return EXIT_FAIL
+        # The id must still belong to the run holding the lock: the lock is still held and names the same id.
+        if free() or lock_holder(path)[0] != pid:
+            print("omi ingest: the run holding the lock changed while reading it; nothing was signalled "
+                  "(try again)", file=sys.stderr)
+            return EXIT_FAIL
         try:
             os.kill(pid, signal.SIGINT)
         except OSError as e:
@@ -2242,8 +2256,8 @@ def build_parser():
     s.add_argument("--mode", choices=["review", "publish"], help="override OMI_INGEST")
     s.add_argument("--source", action="append", choices=SOURCES, help="override OMI_INGEST_SOURCES (repeatable)")
     s.add_argument("--auto-publish", action="append", choices=SOURCES,
-                   help="override OMI_INGEST_AUTO_PUBLISH (repeatable; review-only sources such as openface "
-                        "are always refused)")
+                   help="override OMI_INGEST_AUTO_PUBLISH (repeatable). pirateface is review-only and always "
+                        "refused; nostrface records stay held until OMI_NOSTRFACE_PERMISSION=granted")
     s.add_argument("--offline", action="store_true", help="use only cached source data")
     s.add_argument("--json", action="store_true", help="print the run summary as JSON (progress stays on stderr)")
     add_long_options(s)

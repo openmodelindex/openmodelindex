@@ -12,7 +12,9 @@
 //   2. a direct IPFS link goes to the first configured HTTPS gateway (recorded, not fetched);
 //   3. a row menu opens by mouse and by keyboard (Enter, Space, Escape), and an option in it can be picked;
 //   4. in a warned menu the warning is visible and comes before every link;
-//   5. the model name still opens the model page;
+//   5. the model name still opens the model page; sizes are in the link text; a magnet click shows a "Nothing
+//      happened?" line in its row; the Get header links to the help; a click outside an open menu only closes it;
+//      a result set without dates has no Published column;
 //   6. at 1280, 820, 390 and 320 px a menu opens by mouse and nothing overflows sideways, with one or every menu
 //      open; screenshots go to SHOT_DIR.
 // Prints one JSON report; exit 1 when a check fails.
@@ -77,6 +79,13 @@ try {
   await settle(page);
   check('clicking it asks the browser to open magnet:', external.some(u => u === mhref), JSON.stringify(external));
   check('the page stays put after the magnet click', page.url() === before, page.url());
+  check('the direct link shows its size', /^Magnet \d/.test((await magnet.innerText()).trim()), await magnet.innerText());
+  const hint = page.locator('tr', { has: magnet }).locator('.maghint');
+  check('after the magnet click the row says what to do if nothing happened', await hint.isVisible() &&
+    (await hint.innerText()).startsWith('Nothing happened? You need a BitTorrent app') &&
+    await hint.locator('a').getAttribute('href') === '/help/download#magnet', await hint.count() ? await hint.innerText() : 'none');
+  check('the Get column header links to the download help',
+    await page.locator('th.getvia a').getAttribute('href') === '/help/download');
 
   await ctx.close();
 
@@ -94,6 +103,8 @@ try {
   check('clicking it requests that gateway URL (intercepted, 204)', report.intercepted.slice(n0).includes(ihref), ihref);
   check('the page stays put after the IPFS click', page.url() === before, page.url());
   check('the direct IPFS link uses the first configured gateway', ihref.startsWith('https://ipfs.orbitor.dev/ipfs/'), ihref);
+  check('a direct IPFS link is a single file, never a .tar', !ihref.includes('format=tar'), ihref);
+  check('the direct IPFS link shows its size', /^IPFS \d/.test((await ipfs.innerText()).trim()), await ipfs.innerText());
   report.direct_ipfs = ihref;
 
   await ctx.close();
@@ -107,9 +118,13 @@ try {
   await menu.locator('summary').click();
   check('the menu opens on click', await menu.evaluate(d => d.open));
   check('its panel is visible', await menu.locator('.menupanel').isVisible());
-  await page.mouse.click(5, 5);  // a click elsewhere closes it (copy.js)
+  // a click elsewhere only closes it: here a click on another row's model name must not open that page
+  const other = page.locator('td.modelname a').first();
+  const at = page.url();
+  await other.click({ noWaitAfter: true });
   await settle(page);
   check('a click elsewhere closes the menu', !(await menu.evaluate(d => d.open)));
+  check('that click does not activate what is underneath', page.url() === at, page.url());
   await menu.locator('summary').click();
   const opt = menu.locator('.menuopts a.get[href^="https://"]').nth(1);
   const ohref = await opt.getAttribute('href');
@@ -180,6 +195,10 @@ try {
     report.screenshots.push(f);
   }
 
+  // 4b. a result set with no known date has no Published column
+  await page.goto(BASE + '/search?q=date-malformed');
+  check('no Published column when every date is unknown', await page.locator('th.pubdate').count() === 0 &&
+    await page.locator('table.results.nodates').count() === 1);
   await ctx.close();
 
   // 5. the model name opens the model page

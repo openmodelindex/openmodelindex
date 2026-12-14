@@ -39,6 +39,10 @@
 #   OMI_INGEST_AUTO_PUBLISH  empty or all: every enabled source whose collection terms are resolved; a
 #                    list limits it; none: approved items only (pirateface never publishes on its own)
 #   OMI_INGEST_HOURS hours between import runs (default 1; 0 disables)
+#   OMI_INGEST_MAX_REQUESTS, _TIMEOUT, _CACHE_MB, _KEEP_RUNS, _QUEUE_MAX, _FIRST_DELAY, _OFFLINE, OMI_PROGRESS,
+#   OMI_PROGRESS_INTERVAL, OMI_STOP_TIMEOUT and OMI_NOSTRFACE_*  import limits, progress and the NostrFace
+#                    source (held until OMI_NOSTRFACE_PERMISSION=granted); empty uses the built-in default
+#   In publish mode the container creates the node's author key once (on the data volume) if it has none.
 #   OMI_PIRATEFACE_REPOS / OMI_PIRATEFACE_QUERIES  Hugging Face repo ids / search words to look up on
 #                    Pirate Face (it has no supported way to list its whole catalog; review-only)
 #   OMI_WEB_DONATE_ENABLED=true, OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | bc1...; Monero | Monero | 4..." and
@@ -77,6 +81,26 @@ services:
       OMI_INGEST_HOURS: ${OMI_INGEST_HOURS:-1}
       OMI_PIRATEFACE_REPOS: ${OMI_PIRATEFACE_REPOS:-}
       OMI_PIRATEFACE_QUERIES: ${OMI_PIRATEFACE_QUERIES:-}
+      # Import limits and progress; empty uses the built-in default (see docs/operator-guide.md).
+      OMI_INGEST_MAX_REQUESTS: ${OMI_INGEST_MAX_REQUESTS:-}
+      OMI_INGEST_TIMEOUT: ${OMI_INGEST_TIMEOUT:-}
+      OMI_INGEST_CACHE_MB: ${OMI_INGEST_CACHE_MB:-}
+      OMI_INGEST_KEEP_RUNS: ${OMI_INGEST_KEEP_RUNS:-}
+      OMI_INGEST_QUEUE_MAX: ${OMI_INGEST_QUEUE_MAX:-}
+      OMI_INGEST_FIRST_DELAY: ${OMI_INGEST_FIRST_DELAY:-}
+      OMI_INGEST_OFFLINE: ${OMI_INGEST_OFFLINE:-}
+      OMI_PROGRESS: ${OMI_PROGRESS:-}
+      OMI_PROGRESS_INTERVAL: ${OMI_PROGRESS_INTERVAL:-}
+      OMI_STOP_TIMEOUT: ${OMI_STOP_TIMEOUT:-}
+      # NostrFace (off by default; records are held until OMI_NOSTRFACE_PERMISSION=granted).
+      OMI_NOSTRFACE_PERMISSION: ${OMI_NOSTRFACE_PERMISSION:-}
+      OMI_NOSTRFACE_RELAY: ${OMI_NOSTRFACE_RELAY:-}
+      OMI_NOSTRFACE_AUTHORS: ${OMI_NOSTRFACE_AUTHORS:-}
+      OMI_NOSTRFACE_MAX_EVENTS: ${OMI_NOSTRFACE_MAX_EVENTS:-}
+      OMI_NOSTRFACE_PAGE: ${OMI_NOSTRFACE_PAGE:-}
+      OMI_NOSTRFACE_TIME_BUDGET: ${OMI_NOSTRFACE_TIME_BUDGET:-}
+      OMI_NOSTRFACE_MAX_MB: ${OMI_NOSTRFACE_MAX_MB:-}
+      OMI_NOSTRFACE_STORE: ${OMI_NOSTRFACE_STORE:-}
     volumes:
       - omi-data:/data
     # Relay (7777) and search page (8090) are reachable only by Caddy on the internal network.

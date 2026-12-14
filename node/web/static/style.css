@@ -103,11 +103,12 @@ ul.plain { padding-left: 1.1rem; }
 /* search results: one line per model. Model gets the room; the short columns are fixed, clipped with a title. */
 .results { table-layout: fixed; }
 .results th:nth-child(1) { width: auto; }
-.results .pub { width: 7.5rem; }
-.results .fmt { width: 9rem; }
-.results .num { width: 8rem; }
-.results .getvia { width: 10.5rem; }
+.results .pub { width: 7rem; }
+.results .fmt { width: 8rem; }
+.results .num { width: 7.5rem; }
+.results .getvia { width: 13.5rem; }
 .results .pubdate { width: 6rem; }
+.results thead th.getvia a { color: inherit; }
 .results td { padding: .42rem .5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: baseline; }
 .results td.pub, .results td.fmt, .results td.modelsize, .results td.pubdate { font-size: .9rem; }
 .results tbody tr:hover { background: var(--head); }
@@ -122,10 +123,11 @@ ul.plain { padding-left: 1.1rem; }
 
 /* Row download menus: a native <details> that opens in place, its panel over the rows below: anchored to the right
    edge of its menu on wide screens, the full width of its row on narrow ones. */
-.getmenu { display: inline-block; position: relative; margin: 0 .7rem 0 0; vertical-align: baseline; }
+.getmenu { display: inline-block; position: relative; margin: 0 .7rem 0 0; vertical-align: baseline; max-width: 100%; }
 .getmenu:last-child { margin-right: 0; }
-.getmenu > summary { list-style: none; color: var(--link); text-decoration: underline; text-underline-offset: .15em;
-                     white-space: nowrap; }
+.getmenu > summary { list-style: none; color: var(--link); text-decoration: underline; text-underline-offset: .15em; }
+/* a method name with its size: wraps inside the Get cell when long, never wider than it */
+.results td.getvia > a.get { white-space: normal; display: inline-block; max-width: 100%; }
 .getmenu > summary::-webkit-details-marker { display: none; }
 .getmenu[open] > summary { text-decoration-thickness: 2px; }
 .getvia a.get + .getmenu.split { margin-left: -.55rem; }
@@ -145,6 +147,9 @@ ul.plain { padding-left: 1.1rem; }
 .menuwarn { margin: 0 0 .3rem; border: 2px solid var(--strong-line); padding: .2rem .4rem; }
 .menupanel a.alldetails { display: inline-block; margin-top: .35rem; }
 .nodate { color: var(--muted); }
+.menuopts .optalt { display: block; margin-top: .15rem; color: var(--muted); }
+/* shown by copy.js after a magnet link is clicked: a way out when no BitTorrent app is set up */
+.maghint { display: block; white-space: normal; text-align: left; font-size: .85rem; color: var(--muted); margin-top: .2rem; }
 
 /* download options on detail pages */
 .getrow a.get { display: inline-block; margin: .1rem .4rem .1rem 0; padding: .2rem .7rem; border: 1px solid var(--strong-line);
@@ -231,6 +236,8 @@ footer a { color: inherit; }
   .results td.modelname { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
   .results td.fmt, .results td.modelsize { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: .9rem; }
   .results td.pubdate { display: block; flex: 0 1 auto; font-size: .9rem; }
+  .results td.pubdate.unknown { display: none; }
+  .maghint { flex-basis: 100%; }
   .results td.getvia { flex: 1 1 auto; text-align: right; }
   /* Narrow screens: the open panel spans the whole row, right under it, over the rows below. */
   .results tr { position: relative; }

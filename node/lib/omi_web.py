@@ -1760,6 +1760,27 @@ def content_group_count(packages):
     return len(set(find(i) for i in range(len(packages))))
 
 
+# Files a model does not need to run: documentation and licence texts, by declared role or by name. Everything else
+# (weights, config, tokenizer, mmproj, unknown files) counts as needed, so a one-click link never leaves one out.
+DOC_ROLES = {"model-card", "license", "licence", "docs", "documentation"}
+DOC_STEMS = ("readme", "license", "licence", "notice", "copying", "changelog", "citation", "usage_policy", "use_policy")
+DOC_EXT = {"md", "rst", "pdf", "html", "htm", "png", "jpg", "jpeg", "gif", "svg", "webp", "gitattributes", "gitignore"}
+
+
+def doc_file(f):
+    """True for a declared (path, size, role) file that only documents the package (see DOC_ROLES)."""
+    role = (f[2] or "").lower()
+    if role:
+        return role in DOC_ROLES
+    base = clean(f[0]).rsplit("/", 1)[-1].lower().lstrip(".")
+    return base.startswith(DOC_STEMS) or base.rpartition(".")[2] in DOC_EXT and "." in base
+
+
+def needed_files(files):
+    """The declared files needed to run the package: every file except documentation and licence texts."""
+    return [f for f in files if not doc_file(f)]
+
+
 def host_of(url):
     return urllib.parse.urlsplit(url).hostname or ""
 
@@ -1770,12 +1791,14 @@ def row_options(g, kind, gateways):
     separate). Each option has a name (Pages.purpose_names, else its signed description), the size of what its
     link downloads, its signers, every security warning or signer's note about its listings, and its links:
       magnet: the canonical magnet link (content address only, no signer-supplied trackers) with a display name;
-      IPFS: one HTTPS link per configured gateway, to the main file when the folder declares exactly one weights
-            file, else to the whole folder as one .tar file (or the CID itself for a single file), then the native
-            ipfs:// link for an IPFS app; with no gateways only the native link;
+      IPFS: one HTTPS link per configured gateway: to the file itself when the package declares one file needed
+            to run it (needed_files: everything but documentation and licence texts), else to the whole folder as
+            one .tar file, with the main file only as a second choice ("alt"); then the native ipfs:// link for
+            an IPFS app; with no gateways only the native link;
       torrent file and direct: the validated HTTPS URL.
     "direct" is the link a row may open at once: only when the method has exactly one option, with no warning or
-    note from any signer, not a very large IPFS gateway download (over 5 GiB, where browser downloads often fail;
+    note from any signer, the group not truncated (a flood of listings could hide a signer), for IPFS a package
+    with one needed file whose listings all declare the same file list, not a very large IPFS gateway download (over 5 GiB, where browser downloads often fail;
     marked "very large" in the menu, where the IPFS app link stays), and carried by every
     signer of the model (so a second signer can never put its own content behind a plain row link: when signers
     differ, the menu names them). Otherwise None and the row shows a menu."""
@@ -1800,19 +1823,44 @@ def row_options(g, kind, gateways):
                      "third_party": w["author"] != mm["row"]["pubkey"],
                      "text": clip(w["explanation"] or "(no explanation given)", 300)}
                     for mm in ms for w in mm["warnings"]]
-        links, what = [], ""
+        links, what, alts, single = [], "", [], True
         if kind == "ipfs":
             cid = c["loc"][len("ipfs://"):]
-            ev = max((mm["event"] for mm in ms), key=lambda e: len(listing_files(e)))
-            folder, files = ipfs_files(ev, cid)
+            # Each listing's own declared file list, never one signer's list standing in for another's.
+            lists = {}
+            for mm in ms:
+                fl = ipfs_files(mm["event"], cid)
+                lists.setdefault((fl[0], tuple(fl[1])), []).append(mm["row"]["pubkey"])
+            agree = len(lists) == 1
+            views = [(folder, list(files), sorted(set(keys))) for (folder, files), keys in lists.items()]
+            any_folder = any(v[0] for v in views)
             path, tar, what = None, False, "the package"
-            if folder:
-                if weights_count(files) == 1:
-                    path, size, what = files[0][0], files[0][1], "main file " + files[0][0]
-                else:
-                    tar, size, what = True, sum(f[1] for f in files), "whole package as .tar"
-            elif len(files) == 1:
+            if agree:
+                folder, files, _ = views[0]
+                need = needed_files(files)
+                single = len(need) <= 1
+            else:  # signers declare different files under one CID: no direct link, the whole CID, each list shown
+                single, folder, files, need = False, any_folder, [], []
+            totals = [sum(f[1] for f in v[1]) for v in views]
+            if agree and folder and single:  # one needed file in the folder (the rest is documentation): that file
+                f = need[0] if need else files[0]
+                path, size, what = f[0], f[1], f[0]
+            elif folder:  # several needed files (or disagreeing lists): the whole folder as one .tar first
+                tar, what = True, "whole package as .tar"
+                size = max(totals + [size])
+                for v_folder, v_files, keys in views:  # then each declared main file on its own, by its signers
+                    if not v_folder:
+                        continue
+                    main = v_files[0]
+                    alt_links = [{"href": u, "text": gw["name"], "gateway": gw["name"], "tar": False}
+                                 for gw in gateways for u in [gateway_url(gw, cid, main[0])] if u]
+                    if alt_links:
+                        alts.append({"what": main[0], "size": main[1], "links": alt_links,
+                                     "signers": keys if not agree else []})
+            elif agree and len(files) == 1:
                 size, what = files[0][1], files[0][0]
+            else:
+                size = max(totals + [size])
             for gw in gateways:
                 url = gateway_url(gw, cid, path)
                 if url and tar:
@@ -1820,17 +1868,18 @@ def row_options(g, kind, gateways):
                     url = url if V.check_https(url) is None else None
                 if url:
                     links.append({"href": url, "text": gw["name"], "gateway": gw["name"], "tar": tar})
-            links.append({"href": c["loc"], "text": "IPFS app", "gateway": None, "tar": False})
+            links.append({"href": c["loc"], "text": "IPFS app (if installed)", "gateway": None, "tar": False})
         elif kind == "magnet":
             links.append({"href": magnet_named(c["loc"], title), "text": "Magnet"})
         else:
             links.append({"href": c["loc"], "text": "Torrent file" if kind == "torrent" else "Download"})
         # very large matters only for a download in the browser (an IPFS gateway link); BitTorrent copes
         large = size > LARGE_FILE and any(lk.get("gateway") for lk in links)
-        opts.append({"name": name, "size": size, "large": large, "signers": c["signers"],
-                     "warnings": warnings, "links": links, "what": what})
+        opts.append({"name": name, "size": size, "large": large, "signers": c["signers"], "single": single,
+                     "warnings": warnings, "links": links, "what": what, "alts": alts})
     one = opts[0]
-    plain = len(opts) == 1 and not one["warnings"] and not one["large"] and set(one["signers"]) >= set(g["signers"])
+    plain = (len(opts) == 1 and not one["warnings"] and not one["large"] and one["single"] and
+             set(one["signers"]) >= set(g["signers"]) and not g["truncated"])
     direct = one["links"][0] if plain else None
     return {"kind": kind, "options": opts, "direct": direct,
             "signers": sorted(set(k for o in opts for k in o["signers"]))}
@@ -1892,6 +1941,11 @@ def human_size(n):
         if n < 1000 or unit == "PB":
             return ("%d %s" % (n, unit)) if unit == "B" else ("%.1f %s" % (n, unit))
         n /= 1000
+
+
+def size_text(n):
+    """A size for link text: "2.5 GB", with " \u00b7 very large" above 5 GiB."""
+    return human_size(n) + (" \u00b7 very large" if n and n > LARGE_FILE else "")
 
 
 def size_range(lo, hi):
@@ -2194,7 +2248,8 @@ class Pages:
             o = ro["options"][0]
             extra = "".join([", %s" % human_size(o["size"]) if o["size"] else "",
                              ", signed by %s" % ", ".join(short(k) for k in o["signers"]) if multi_signer else ""])
-            link = self.option_link(kind, dict(ro["direct"], text=label), '<span class="visually-hidden"> for %s</span>' % b(g["name"]),
+            text = label + (" " + size_text(o["size"]) if o["size"] else "")
+            link = self.option_link(kind, dict(ro["direct"], text=text), '<span class="visually-hidden"> for %s</span>' % b(g["name"]),
                                     extra)
             if len(o["links"]) < 2:
                 return link
@@ -2218,9 +2273,12 @@ class Pages:
                      "%d of the options below and %d listed on the model page" % (shown, warned - shown) if shown else
                      "%d option%s listed on the model page" % (warned, "" if warned == 1 else "s"))
             head = '<p class="menuwarn"><strong>Security warning</strong> on %s. Read it before downloading.</p>' % where
+        sizes = [o["size"] for o in opts if o["size"]]
+        text = label + ((" " + size_range(min(sizes), max(sizes)) + (" \u00b7 very large" if max(sizes) > LARGE_FILE else ""))
+                        if sizes else "")
         return ('<details class="getmenu"><summary title="%s">%s<span class="visually-hidden"> options for %s</span>'
                 '<span aria-hidden="true"> \u25be</span></summary><div class="menupanel">%s%s%s</div></details>') % (
-            h(", ".join(why)), h(label), b(g["name"]), head, self.menu_lines(ro, multi_signer, g), details)
+            h(", ".join(why)), h(text), b(g["name"]), head, self.menu_lines(ro, multi_signer, g), details)
 
     def menu_lines(self, ro, multi_signer, g):
         """The options of a row menu, one line each: name, size, signers when the model has several, then any warning
@@ -2242,6 +2300,12 @@ class Pages:
                 for w in o["warnings"])
             sr = '<span class="visually-hidden">, %s%s</span>' % (("option %d, " % n) if len(opts) > 1 else "", b(o["name"]))
             links = " ".join(self.option_link(kind, lk, sr) for lk in o["links"])
+            for a in o.get("alts") or []:
+                links += ('<span class="optalt">Main file only%s (<bdi>%s</bdi>, %s): %s</span>' % (
+                    (", as declared by %s" % h(", ".join(short(k) for k in a["signers"]))) if a["signers"] else "",
+                    h(clip(a["what"], 60)), h(size_text(a["size"]) if a["size"] else "size not declared"),
+                    " ".join(self.option_link(kind, lk, '<span class="visually-hidden">, main file only, %s</span>' % b(o["name"]))
+                             for lk in a["links"])))
             items.append('<li><span class="optname">%s</span> <span class="optmeta">%s%s</span>%s<span class="optlinks">%s</span></li>' % (
                 b(o["name"]), h(", ".join(meta)), ' <span class="bigtag">very large</span>' if o["large"] else "", warn, links))
         if len(opts) > FOLD:
@@ -2273,10 +2337,11 @@ class Pages:
     def results_table(self, groups):
         if not groups:
             return '<p class="empty">No models found.</p>'
-        out = ['<table class="results"><thead><tr><th scope="col">Model</th><th scope="col" class="pub">Publisher</th>'
-               '<th scope="col" class="fmt">Format</th><th scope="col" class="num">Size</th>'
-               '<th scope="col" class="pubdate">Published</th>'
-               '<th scope="col" class="getvia">Get</th></tr></thead><tbody>']
+        dated = any(g["published"] is not None for g in groups)  # no column of dashes when no date is known
+        out = ['<table class="results%s"><thead><tr><th scope="col">Model</th><th scope="col" class="pub">Publisher</th>'
+               '<th scope="col" class="fmt">Format</th><th scope="col" class="num">Size</th>%s'
+               '<th scope="col" class="getvia"><a href="/help/download" title="How to download a model">Get</a></th></tr></thead><tbody>'
+               % ("" if dated else " nodates", '<th scope="col" class="pubdate">Published</th>' if dated else "")]
         for g in groups:
             marks = []
             if g["withdrawn"]:
@@ -2289,12 +2354,14 @@ class Pages:
                 marks.append("%d signers" % len(g["signers"]))
             mark = "".join(' <span class="mark">%s</span>' % h(m) for m in marks)
             fmt = format_list(g["weight_formats"])
+            date = ('<td class="pubdate%s">%s</td>' % (" unknown" if g["published"] is None else "",
+                                                       self.published_cell(g["published"]))) if dated else ""
             out.append('<tr><td class="modelname"><a href="/model/%s" title="%s">%s</a>%s</td>'
                        '<td class="pub" title="%s">%s</td><td class="fmt" title="%s">%s</td><td class="num modelsize" title="%s">%s</td>'
-                       '<td class="pubdate">%s</td><td class="getvia">%s</td></tr>' % (
+                       '%s<td class="getvia">%s</td></tr>' % (
                            h(g["id"]), h(g["name"]), b(g["name"]), mark, h(g["owner"]), b(clip(g["owner"], 40)), h(fmt),
                            b(clip(fmt, 40)), h(size_range(g["size_min"], g["size_max"])),
-                           h(size_range(g["size_min"], g["size_max"])), self.published_cell(g["published"]), self.get_via(g)))
+                           h(size_range(g["size_min"], g["size_max"])), date, self.get_via(g)))
         out.append("</tbody></table>")
         out.append('<p class="howto small">Magnet, IPFS and the other methods explained: <a href="/help/download">How to download</a></p>')
         return "".join(out)
@@ -2981,16 +3048,20 @@ anyone who has it can pass it on. Gateway links download a file over normal HTTP
 extra software is needed. A gateway is a website run by a third party, not by this node{names}. It fetches the file
 from IPFS and passes it on, and its operator can see which file you download. If a gateway is slow or fails, try
 another one listed next to the file, or another method.</p>
-<p>A package on IPFS is often a folder of several files, and most models need all of them. The model page offers
-the whole folder as one <code>.tar</code> file (open it with your system's archive tool), the main file, and under
-"More ways" every file on its own.</p>""".format(
+<p>A package on IPFS is often a folder of several files, and most models need all of them. So the first link is
+the whole folder as one <code>.tar</code> file (open it with your system's archive tool); the main file alone is
+the second choice, and on the model page "More ways" lists every file on its own.</p>""".format(
             names=" (here: %s)" % ", ".join(h(g["name"]) for g in gws) if gws else "") if gws else
             """<p>IPFS is a way to share files where each file is found by a fingerprint of its content (the CID). This
 node lists no IPFS gateways, so IPFS downloads need an IPFS app.</p>""")
         body = """<h1>How to download a model</h1>
 <p class="lead">This site lists where model files can be found. It does not host or check them, and a listed
-link is no guarantee the files are still available. Each model offers one or more of the methods below, and
-the model page says which package each link belongs to.</p>
+link is no guarantee the files are still available. Each model offers one or more of the methods below.</p>
+<h2 id="results">From the search results</h2>
+<p>In the Get column, a method name with a size, such as <q>Magnet 2.5 GB</q>, downloads at once: a magnet link
+opens your BitTorrent app, an IPFS or Direct link downloads in your browser. A method name with <q>\u25be</q>
+opens a short list of choices first (different packages, signers, sizes or a warning to read); pick one there.
+Click the model name to see every package, its files and its details.</p>
 <p><strong>Which should I try first?</strong> Magnet, if you have a BitTorrent app or are willing to install one,
 especially for anything over 5 GB. Otherwise the IPFS link that downloads in your browser.</p>
 <h2 id="magnet">Magnet</h2>

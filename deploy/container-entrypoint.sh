@@ -33,6 +33,9 @@
 #   OMI_INGEST_TEST_INTERVAL  seconds between runs, overriding OMI_INGEST_HOURS (tests only)
 #   OMI_INGEST_OFFLINE  1: runs use only source data already in the import cache, no network
 #                     (tests and machines without internet access)
+#   With OMI_INGEST=publish and no author key, one is created once (`omi key new`) in
+#   $OMI_HOME/keys/author.key on the data volume; an existing key is never replaced. Snapshots
+#   hold only public events, never the key: back that file up yourself.
 #
 # The relay listens on 0.0.0.0:7777 inside the container. Do not publish that port
 # directly; put Caddy in front (the Compose file does). Any arguments are run as an omi
@@ -84,6 +87,44 @@ for p in ${OMI_PEERS:-}; do
   fi
   $OMI peer add "$p" || echo "omi: skipping peer '$p' (see the message above)" >&2
 done
+# Publish mode signs with the node's author key: create it once if the node has none.
+if [ "${OMI_INGEST:-off}" = publish ] && [ ! -e "$OMI_HOME/keys/author.key" ]; then
+  if $OMI key new >/dev/null; then
+    pk="$($OMI key show 2>/dev/null || true)"
+    np="$(python3 - "$pk" <<'PY'
+import sys
+CH = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+def polymod(v):
+    g = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
+    c = 1
+    for x in v:
+        b = c >> 25
+        c = (c & 0x1ffffff) << 5 ^ x
+        for i in range(5):
+            c ^= g[i] if (b >> i) & 1 else 0
+    return c
+try:
+    data, acc, bits = [], 0, 0
+    for byte in bytes.fromhex(sys.argv[1]):
+        acc, bits = acc << 8 | byte, bits + 8
+        while bits >= 5:
+            bits -= 5
+            data.append(acc >> bits & 31)
+    if bits:
+        data.append(acc << (5 - bits) & 31)
+    hrp = "npub"
+    v = [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + data
+    m = polymod(v + [0] * 6) ^ 1
+    print(hrp + "1" + "".join(CH[d] for d in data + [m >> 5 * (5 - i) & 31 for i in range(6)]))
+except ValueError:
+    print(sys.argv[1])
+PY
+)"
+    echo "omi: created this node's author key for publish mode: $np. Back up $OMI_HOME/keys/author.key (on the omi-data volume); snapshots do not include it, and records signed with it can only be corrected or withdrawn with it" >&2
+  else
+    echo "omi: WARNING: could not create an author key; publish-mode import runs will fail until one exists (omi key new)" >&2
+  fi
+fi
 if [ -z "${OMI_WEB_RELAY_URL:-}" ] && [ -n "${OMI_DOMAIN:-}" ]; then
   export OMI_WEB_RELAY_URL="wss://${OMI_DOMAIN}"
 fi
@@ -154,7 +195,11 @@ ingest() {
   # loop then ends. Waits run in the background so the signal is handled at once.
   child=""; stopping=""
   trap 'stopping=1; [ -z "$child" ] || kill -TERM "$child" 2>/dev/null || true' TERM
-  pause() { sleep "$1" & child=$!; wait "$child" 2>/dev/null || true; child=""; }
+  pause() {
+    sleep "$1" & child=$!
+    [ -z "$stopping" ] || kill -TERM "$child" 2>/dev/null || true   # TERM before child was set
+    wait "$child" 2>/dev/null || true; child=""
+  }
   pause $((first + $(rand_upto $((interval / 10)))))
   while [ -z "$stopping" ]; do
     rc=0

@@ -52,7 +52,7 @@ def check_relay_url(url):
 class Connection:
     """One read-only connection. Use as a context manager."""
 
-    def __init__(self, url, timeout=20.0, deadline=None, max_message=2 * 1024 * 1024, sock_factory=None):
+    def __init__(self, url, timeout=20.0, deadline=None, max_message=128 * 1024, sock_factory=None):
         why = check_relay_url(url)
         if why:
             raise RelayError("refusing relay %s: %s" % (url[:120], why))
@@ -61,6 +61,8 @@ class Connection:
         self.deadline = deadline
         self.max_message = max_message
         self.bytes_read = 0
+        self.byte_limit = None      # set by req(): checked on every read, also inside a large frame
+        self.stop = None            # set by req(): a callable; true stops the read
         self._sock_factory = sock_factory
         self.sock = None
         self.buf = b""
@@ -137,16 +139,27 @@ class Connection:
     # ------------------------------------------------ frames
 
     def _recv(self):
-        self.sock.settimeout(self._left())
-        try:
-            d = self.sock.recv(65536)
-        except socket.timeout:
-            raise RelayError("relay did not answer within %.0fs" % self.timeout)
-        except (OSError, ssl.SSLError) as e:
-            raise RelayError("connection error: %s" % e)
+        # Short socket timeouts, so a stop request is seen within about a second even while waiting.
+        waited = 0.0
+        while True:
+            if self.stop is not None and self.stop():
+                raise RelayError("stop requested")
+            step = min(1.0, self._left())
+            self.sock.settimeout(step)
+            try:
+                d = self.sock.recv(65536)
+                break
+            except socket.timeout:
+                waited += step
+                if waited >= self.timeout:
+                    raise RelayError("relay did not answer within %.0fs" % self.timeout)
+            except (OSError, ssl.SSLError) as e:
+                raise RelayError("connection error: %s" % e)
         if not d:
             raise RelayError("relay closed the connection")
         self.bytes_read += len(d)
+        if self.byte_limit is not None and self.bytes_read > self.byte_limit:
+            raise RelayError("byte budget of %d bytes for reading the relay is used up" % self.byte_limit)
         self.buf += d
 
     def _need(self, n):
@@ -180,8 +193,10 @@ class Connection:
 
     def message(self):
         """The next text message (str). Answers pings, skips oversized messages (returns None)."""
-        parts, size, skip = [], 0, False
+        parts, size, skip, started = [], 0, False, False
         while True:
+            if self.stop is not None and self.stop():
+                raise RelayError("stop requested")
             b0, b1 = self._need(2)
             if b1 & 0x80:
                 raise RelayError("relay sent a masked frame")
@@ -200,6 +215,11 @@ class Connection:
                 if op == 0x9:
                     self._frame(0xA, data)
                 continue
+            if started and op != 0x0:
+                raise RelayError("relay interleaved a new message into a fragmented one")
+            if not started and op == 0x0:
+                raise RelayError("relay sent a continuation frame without a message")
+            started = True
             size += n
             if size > self.max_message:
                 skip = True
@@ -218,12 +238,17 @@ class Connection:
                 except UnicodeDecodeError:
                     raise RelayError("relay sent invalid UTF-8")
 
-    def req(self, filt, max_events):
+    def req(self, filt, max_events, max_bytes=None, stop=None):
         """Run one subscription to EOSE. Returns {"events": [(event text, parsed event)], "oversized": n,
         "over_cap": n, "notices": [...]}. The event text is the event object exactly as the relay
-        serialized it. Events past max_events are read and dropped (counted in over_cap)."""
+        serialized it. Events past max_events are read and dropped (counted in over_cap).
+        max_bytes: a limit on bytes_read (the whole connection); past it, RelayError("byte budget ...").
+        Kept memory is at most max_events x max_message. stop(): checked at every message; true raises
+        RelayError("stop requested")."""
         self._sub += 1
         sub = "omi%d" % self._sub
+        self.byte_limit = max_bytes
+        self.stop = stop
         self.send(["REQ", sub, filt])
         out, oversized, over_cap, notices = [], 0, 0, []
         try:

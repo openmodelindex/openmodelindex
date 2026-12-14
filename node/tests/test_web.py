@@ -127,11 +127,12 @@ def direct_links(html):
 
 
 def menus(html):
-    """The row menus of the Get cells: (summary text without markup, panel html)."""
+    """The row menus of the Get cells: (summary text without markup and sizes, panel html)."""
     out = []
     for summary, panel in re.findall(r'<details class="getmenu[^"]*"><summary[^>]*>(.*?)</summary>(.*?)</details>',
                                      get_cell(html), re.S):
-        out.append((re.sub(r"<[^>]+>", "", re.sub(r'<span class="visually-hidden">.*?</span>', "", summary)).strip(), panel))
+        text = re.sub(r"<[^>]+>", "", re.sub(r'<span class="visually-hidden">.*?</span>', "", summary)).strip()
+        out.append((re.sub(r" [0-9][^\u25be]*(?= \u25be)", "", text), panel))  # the method, without its sizes
     return out
 
 
@@ -379,11 +380,11 @@ class Semantics(Base):
         self.start([a, b])
         _, _, search = self.get("/search")
         self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Downloads a .torrent '
-                      'file from dl.example.invalid; open it in your BitTorrent app, 1.0 KB">Torrent file<', search)
+                      'file from dl.example.invalid; open it in your BitTorrent app, 1.0 KB">Torrent file 1.0 KB<', search)
         self.assertIn('href="https://dl.example.invalid/pkg.tar" rel="nofollow noopener noreferrer" title="Direct HTTPS download '
-                      'from dl.example.invalid, the website named in the listing, 1.0 KB">Direct<', search)
-        self.assertEqual(search[search.index('<main'):].count(">Torrent file<"), 1)
-        self.assertIn('href="magnet:?xt=urn:btih:%s&amp;dn=Magnet%%20only" title="Magnet link: opens your BitTorrent app, 1.0 KB">Magnet<'
+                      'from dl.example.invalid, the website named in the listing, 1.0 KB">Direct 1.0 KB<', search)
+        self.assertEqual(search[search.index('<main'):].count(">Torrent file 1.0 KB<"), 1)
+        self.assertIn('href="magnet:?xt=urn:btih:%s&amp;dn=Magnet%%20only" title="Magnet link: opens your BitTorrent app, 1.0 KB">Magnet 1.0 KB<'
                       % ("7" * 40), search)
         model = self.get("/model/id/" + a["id"])[2]
         self.assertIn('href="https://dl.example.invalid/pkg.torrent" rel="nofollow noopener noreferrer" title="Download a .torrent file, '

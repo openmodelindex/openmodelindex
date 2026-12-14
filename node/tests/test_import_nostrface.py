@@ -84,6 +84,8 @@ class FakeNostrRelay:
     def __init__(self, events=()):
         self.events = list(events)
         self.ignore_authors = False
+        self.on_req = None
+        self.forged_first = []      # (event) copies served before the real events, whatever the filter
         self.reqs = []
         self.connections = 0
 
@@ -98,8 +100,10 @@ class FakeNostrRelay:
             def __exit__(self, *a):
                 return False
 
-            def req(self, flt, max_events):
+            def req(self, flt, max_events, **kw):
                 relay.reqs.append(dict(flt))
+                if relay.on_req:
+                    relay.on_req(len(relay.reqs))
                 out = []
                 for e in sorted(relay.events, key=lambda e: -e["created_at"]):
                     if flt.get("kinds") and e["kind"] not in flt["kinds"]:
@@ -113,6 +117,7 @@ class FakeNostrRelay:
                     out.append((json.dumps(e, separators=(",", ":"), ensure_ascii=False), e))
                     if len(out) >= flt.get("limit", 10 ** 9):
                         break
+                out = [(json.dumps(e, separators=(",", ":")), e) for e in relay.forged_first] + out
                 return {"events": out[:max_events], "oversized": 0, "over_cap": max(0, len(out) - max_events),
                         "notices": []}
 
@@ -174,7 +179,11 @@ class FakeRelay:
     def ready(self):
         return True
 
+    fail = False
+
     def publish(self, ev):
+        if self.fail:
+            return False, "error: test relay refuses writes"
         if ev["id"] in self.store:
             return False, "duplicate"
         self.store[ev["id"]] = ev
@@ -208,7 +217,7 @@ FILES = [("config.json", 700, sha(1), None), ("model.safetensors", 5000000, sha(
 @unittest.skipUnless(NAK, "nak not found (set OMI_NAK)")
 class Base(unittest.TestCase):
     ENV = ("OMI_NOSTRFACE_PERMISSION", "OMI_NOSTRFACE_AUTHORS", "OMI_NOSTRFACE_PAGE", "OMI_NOSTRFACE_MAX_EVENTS",
-           "OMI_NOSTRFACE_STORE", "OMI_NOSTRFACE_RELAY")
+           "OMI_NOSTRFACE_STORE", "OMI_NOSTRFACE_RELAY", "OMI_NOSTRFACE_MAX_MB")
 
     @classmethod
     def setUpClass(cls):
@@ -298,7 +307,64 @@ class DisabledByDefault(Base):
         self.assertIn("source-permission", G.NOT_APPROVABLE)
 
 
+    def run_raw(self, mode="publish"):
+        s = G.Settings(mode=mode, sources=("nostrface",), auto_publish=G.ALL, min_interval=0, retries=0)
+        f = G.make_fetcher(os.path.join(self.home, "ingest", "cache"), timeout=5, retries=0, min_interval=0,
+                           opener=self.hf)
+        with contextlib.redirect_stderr(io.StringIO()):
+            return G.Ingest(self.node, s, fetcher=f, relay=self.relay, signer=self.signer).run()
+
+    def staged_items(self):
+        d = os.path.join(self.home, "ingest", "staged")
+        out = []
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            out += G.load_json(os.path.join(d, name, "batch.json"), {}).get("items", [])
+        return out
+
+    def test_revoked_permission_keeps_staged_batches_unpublished(self):
+        self.hf.add(REPO, REV, {p: (n, d) for p, n, d, _ in FILES})
+        self.nostr.events = [self.good_event()]
+        os.environ["OMI_NOSTRFACE_PERMISSION"] = "granted"
+        self.relay.fail = True                       # staged, but the local relay refuses: the batch stays
+        code, sm = self.run_raw()
+        self.assertNotEqual(code, 0)
+        self.assertEqual([it["source"] for it in self.staged_items()], ["nostrface"])
+        # Permission revoked: the staged batch is not published, and it stays staged.
+        os.environ["OMI_NOSTRFACE_PERMISSION"] = ""
+        self.relay.fail = False
+        code, sm = self.run_raw()
+        self.assertEqual(self.relay.listings(), [])
+        self.assertEqual(len(self.staged_items()), 1)
+        self.assertTrue(any("is not published" in w for w in sm["warnings"]), sm["warnings"])
+        # Granted again: published once.
+        os.environ["OMI_NOSTRFACE_PERMISSION"] = "granted"
+        code, sm = self.run_raw()
+        self.assertEqual(code, 0, sm["errors"])
+        self.assertEqual(len(self.relay.listings()), 1)
+        self.assertEqual(self.staged_items(), [])
+
+
 class Validation(Base):
+    def test_forged_copy_does_not_hide_the_real_event(self):
+        """A copy claiming the real event's id but altered (and dated far ahead) comes first: it is refused,
+        the real event is still stored, and the forged date moves no paging window."""
+        good = self.good_event()
+        forged = dict(good, content="altered", created_at=T0 + 10 ** 6)
+        self.nostr.forged_first = [forged]
+        self.nostr.events = [good]
+        self.run_ingest()
+        last = self.sync_last()
+        self.assertEqual(last["valid_signature"], 1, last)
+        self.assertEqual(last["duplicates"], 0, last)
+        p = os.path.join(self.home, "ingest", "nostrface", "events", good["id"][:2], good["id"] + ".json")
+        self.assertTrue(os.path.exists(p))
+        st = G.load_json(os.path.join(self.home, "ingest", "nostrface", "sync.json"), {})
+        self.assertEqual(st["newest"], T0)
+        # Second run: nothing new is stored and the forged date still moves nothing.
+        self.run_ingest()
+        self.assertEqual(self.sync_last()["stored"], 0)
+        self.assertEqual(G.load_json(os.path.join(self.home, "ingest", "nostrface", "sync.json"), {})["newest"], T0)
+
     def test_forged_and_wrong_author_refused(self):
         good = self.good_event()
         bad_id = dict(self.good_event(created_at=T0 + 3, x="4" * 40), content="changed after signing")
@@ -521,6 +587,46 @@ class Dedup(Base):
 
 
 class Pagination(Base):
+    def test_small_byte_budget_does_not_truncate_backfill(self):
+        os.environ["OMI_NOSTRFACE_PAGE"] = "100"
+        os.environ["OMI_NOSTRFACE_MAX_MB"] = "1"
+        self.nostr.events = [sign(SEC_A, 2003, model_tags("acme/b%02d" % i, REV, "%040x" % (i + 1), FILES),
+                                  "", T0 + i) for i in range(20)]
+        self.run_ingest()
+        last = self.sync_last()
+        self.assertEqual(last["stored"], 20)
+        self.assertTrue(last["complete"])
+        self.assertTrue(all(r["limit"] <= 8 for r in self.nostr.reqs))
+
+    def test_unverified_full_page_keeps_backfill_pending(self):
+        os.environ["OMI_NOSTRFACE_PAGE"] = "5"
+        bad = self.good_event()
+        bad["sig"] = "0" * 128
+        self.nostr.forged_first = [bad] * 5
+        self.run_ingest()
+        last = self.sync_last()
+        self.assertFalse(last["complete"])
+        self.assertEqual(last["stopped_by"], "page has no verified timestamps")
+        self.nostr.forged_first = []
+        self.nostr.events = [self.good_event()]
+        self.run_ingest()
+        self.assertEqual(self.sync_last()["stored"], 1)
+        self.assertTrue(self.sync_last()["complete"])
+
+    def test_same_second_cap_never_marks_omitted_events_complete(self):
+        from unittest import mock
+        os.environ["OMI_NOSTRFACE_PAGE"] = "2"
+        self.nostr.events = [sign(SEC_A, 2003, model_tags("acme/dense%02d" % i, REV, "%040x" % (i + 1), FILES),
+                                  "", T0) for i in range(6)]
+        with mock.patch.object(NF, "SECOND_CAP", 4):
+            self.run_ingest()
+        self.assertFalse(self.sync_last()["complete"])
+        self.assertEqual(self.sync_last()["stopped_by"], "same-second event cap")
+        self.run_ingest()
+        self.assertTrue(self.sync_last()["complete"])
+        store = NF.Store(os.path.join(self.home, "ingest", "nostrface"))
+        self.assertEqual(store.count(), 6)
+
     def test_same_second_pages_and_restart(self):
         os.environ["OMI_NOSTRFACE_PAGE"] = "5"
         os.environ["OMI_NOSTRFACE_MAX_EVENTS"] = "7"
@@ -545,6 +651,38 @@ class Pagination(Base):
         self.assertEqual(self.sync_last()["stored"], 1)
         self.run_ingest()
         self.assertEqual(self.sync_last()["stored"], 0)
+
+    def test_stop_request_between_pages_saves_progress(self):
+        import signal
+        os.environ["OMI_NOSTRFACE_PAGE"] = "5"
+        os.environ["OMI_NOSTRFACE_MAX_EVENTS"] = "100"
+        self.nostr.events = [sign(SEC_A, 2003, model_tags("acme/s%02d" % i, REV, "%040x" % (i + 1), FILES), "",
+                                  T0 + i) for i in range(20)]
+        s = G.Settings(mode="review", sources=("nostrface",), auto_publish=G.ALL, min_interval=0, retries=0)
+        f = G.make_fetcher(os.path.join(self.home, "ingest", "cache"), timeout=5, retries=0, min_interval=0,
+                           opener=self.hf)
+        eng = G.Ingest(self.node, s, fetcher=f, relay=self.relay, signer=self.signer)
+
+        def stop_after_first(n):
+            if n == 1:
+                eng.cancel.requested = signal.SIGINT      # what the signal handler records
+        self.nostr.on_req = stop_after_first
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                code, sm = eng.run()
+        finally:
+            eng.cancel.reset()                            # the stop flag is process-wide
+        self.assertEqual(code, 130)
+        self.assertEqual(len(self.nostr.reqs), 1)        # no page after the stop request
+        last = self.sync_last()
+        self.assertEqual(last["stopped_by"], "stop requested")
+        self.assertEqual(last["stored"], 5)
+        self.assertFalse(last["complete"])
+        # The next run continues below the saved point and finishes.
+        self.nostr.on_req = None
+        self.run_ingest()
+        stored = sum(len(fs) for _, _, fs in os.walk(os.path.join(self.home, "ingest", "nostrface", "events")))
+        self.assertEqual(stored, 20)
 
     def test_offline_reads_only_the_store(self):
         self.nostr.events = [self.good_event()]
@@ -630,6 +768,112 @@ class ReadOnlyClient(unittest.TestCase):
         self.assertEqual(res["oversized"], 1)
         self.assertEqual(json.loads(res["events"][0][0])["id"], "a" * 64)
         self.assertEqual(set(got), {"REQ", "CLOSE"})
+
+
+class HostileRelay(unittest.TestCase):
+    """The real client against hostile local servers (plain TCP via sock_factory): memory and bytes stay bounded."""
+    GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+    @staticmethod
+    def frame(op, data, fin=True, n=None):
+        import struct
+        n = len(data) if n is None else n
+        h = bytes([(0x80 if fin else 0) | op])
+        h += bytes([n]) if n < 126 else (bytes([126]) + struct.pack(">H", n) if n < 65536
+                                         else bytes([127]) + struct.pack(">Q", n))
+        return h + data
+
+    def serve(self, behaviour):
+        import base64
+        import hashlib
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        self.addCleanup(srv.close)
+
+        def run():
+            c, _ = srv.accept()
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                buf += c.recv(4096)
+            key = [ln.split(b":", 1)[1].strip() for ln in buf.split(b"\r\n")
+                   if ln.lower().startswith(b"sec-websocket-key")][0]
+            acc = base64.b64encode(hashlib.sha1(key + self.GUID.encode()).digest())
+            c.sendall(b"HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+                      + acc + b"\r\n\r\n")
+            c.recv(65536)   # the REQ
+            try:
+                behaviour(c)
+            except OSError:
+                pass
+            finally:
+                c.close()
+        threading.Thread(target=run, daemon=True).start()
+        port = srv.getsockname()[1]
+        return NR.Connection("wss://relay.test", timeout=5, max_message=NF.MAX_MESSAGE,
+                             sock_factory=lambda h, p, to: socket.create_connection(("127.0.0.1", port), timeout=to))
+
+    def test_large_events_stop_at_the_byte_budget(self):
+        big = json.dumps(["EVENT", "omi1", {"id": "x", "content": "a" * (NF.MAX_MESSAGE - 200)}]).encode()
+
+        def flood(c):
+            for _ in range(200):          # 25 MiB if read to the end
+                c.sendall(self.frame(0x1, big))
+        conn = self.serve(flood)
+        with conn, self.assertRaises(NR.RelayError) as cm:
+            conn.req({"kinds": [2003]}, 10, max_bytes=1 << 20)
+        self.assertIn("byte budget", str(cm.exception))
+        self.assertLess(conn.bytes_read, (1 << 20) + 65536 + 16)
+
+    def test_giant_frame_stops_at_the_byte_budget(self):
+        def giant(c):
+            c.sendall(self.frame(0x1, b"", n=1 << 62))
+            while True:
+                c.sendall(b"a" * 65536)
+        conn = self.serve(giant)
+        with conn, self.assertRaises(NR.RelayError) as cm:
+            conn.req({"kinds": [2003]}, 10, max_bytes=2 << 20)
+        self.assertIn("byte budget", str(cm.exception))
+
+    def test_kept_events_are_capped(self):
+        def many(c):
+            for i in range(30):
+                c.sendall(self.frame(0x1, json.dumps(["EVENT", "omi1", {"id": "%064x" % i}]).encode()))
+            c.sendall(self.frame(0x1, b'["EOSE","omi1"]'))
+            c.recv(65536)
+        conn = self.serve(many)
+        with conn:
+            res = conn.req({"kinds": [2003]}, 3, max_bytes=1 << 20)
+        self.assertEqual(len(res["events"]), 3)
+        self.assertEqual(res["over_cap"], 27)
+
+    def test_interleaved_fragments_refused(self):
+        def bad(c):
+            c.sendall(self.frame(0x1, b'["NOTICE",', fin=False) + self.frame(0x1, b'"hi"]'))
+            c.recv(65536)
+        conn = self.serve(bad)
+        with conn, self.assertRaises(NR.RelayError) as cm:
+            conn.req({"kinds": [2003]}, 3)
+        self.assertIn("interleaved", str(cm.exception))
+
+    def test_stop_request_ends_a_silent_wait(self):
+        import time
+        def silent(c):
+            time.sleep(8)
+        conn = self.serve(silent)
+        t0 = time.monotonic()
+        flag = []
+        threading.Timer(0.5, lambda: flag.append(1)).start()
+        with conn, self.assertRaises(NR.RelayError) as cm:
+            conn.req({"kinds": [2003]}, 3, stop=lambda: bool(flag))
+        self.assertIn("stop requested", str(cm.exception))
+        self.assertLess(time.monotonic() - t0, 3)
+
+    def test_limits_fit_the_byte_budget(self):
+        lim = NF.limits()
+        self.assertLessEqual(lim["max_message"], 256 * 1024)
+        self.assertLessEqual(NF.SECOND_CAP * lim["max_message"], lim["max_bytes"])
+        self.assertLessEqual(min(lim["page"], 500) * lim["max_message"], lim["max_bytes"])
 
 
 if __name__ == "__main__":

@@ -75,7 +75,9 @@ KIND_MODEL, KIND_DELETE = 2003, 5
 OVERLAP = 600                 # seconds re-read before the newest event seen (late events)
 MAX_WINDOWS = 20
 MAX_STORE = 20000             # events kept in the evidence store
-SECOND_CAP = 2000             # events read for one second that holds more than a page
+SECOND_CAP = 400              # events read for one second that holds more than a page (x MAX_MESSAGE fits the
+                              # byte budget)
+MAX_MESSAGE = 128 * 1024      # a relay message: the 64 KiB event limit of SCHEMA.md plus the envelope
 PIECE_BLOCK = 16384           # BEP-52 leaf size: a pieces root equals the file SHA-256 only up to this size
 PERMISSION_ENV = "OMI_NOSTRFACE_PERMISSION"
 PERMISSION_HOLD = ("NostrFace has not granted permission to reuse or republish its catalog (catalog/ADMISSION.md, "
@@ -129,7 +131,7 @@ def authors():
 def limits():
     return {"max_events": _num("OMI_NOSTRFACE_MAX_EVENTS", 500), "page": min(_num("OMI_NOSTRFACE_PAGE", 100), 500),
             "seconds": _num("OMI_NOSTRFACE_TIME_BUDGET", 120), "max_bytes": _num("OMI_NOSTRFACE_MAX_MB", 64) << 20,
-            "max_message": 2 << 20}
+            "max_message": MAX_MESSAGE}
 
 
 def permission_hold(env=None):
@@ -364,7 +366,7 @@ def sync(fetcher, store, now=None):
     budget = _Budget(fetcher, lim)
     windows = ([[st["newest"] - OVERLAP, None]] if st.get("newest") is not None else []) + \
         [list(w) for w in st.get("windows") or []]
-    seen = set()
+    seen = {}     # id -> created_at, of verified events only
     # SHA-256 of the exact text of refused events -> reason. Keyed by the text, never by the claimed id, so a
     # forged copy can never block the genuine event with the same id.
     refused = dict(st.get("refused") or {})
@@ -377,22 +379,31 @@ def sync(fetcher, store, now=None):
             stats["examples"].append({"id": eid[:64] if isinstance(eid, str) else "", "reason": reason})
 
     def take(page):
-        """Check, verify and store one page. Returns the created_at values seen (for paging)."""
+        """Check, verify and store one page. Returns the created_at values of verified events only (for paging):
+        an unverified event can neither hide a real one (ids count as seen only once verified) nor move a window."""
         good, stamps = [], []
         for text, raw in page:
             stats["received"] += 1
             stats["bytes"] += len(text)
             eid = raw.get("id") if isinstance(raw, dict) else None
-            if isinstance(raw, dict) and V._is_int(raw.get("created_at")):
-                stamps.append(raw["created_at"])
             if not isinstance(eid, str):
                 eid = ""
             if eid and eid in seen:
+                # Read before in this run and verified: its created_at still counts for paging (a copy with
+                # another created_at cannot have this id, so it moves nothing).
                 stats["duplicates"] += 1
+                if raw.get("created_at") == seen[eid]:
+                    stamps.append(seen[eid])
                 continue
-            seen.add(eid)
             if eid and store.has(eid):
+                # Verified in an earlier run. This copy's created_at counts only if it hashes to that same id.
                 stats["already_stored"] += 1
+                try:
+                    if event_id(raw) == eid and V._is_int(raw.get("created_at")):
+                        stamps.append(raw["created_at"])
+                        seen[eid] = raw["created_at"]
+                except (KeyError, TypeError, ValueError):
+                    pass
                 continue
             th = hashlib.sha256(text.encode("utf-8")).hexdigest()
             if th in refused:
@@ -412,6 +423,11 @@ def sync(fetcher, store, now=None):
                 invalid("the Schnorr signature does not verify (NIP-01)", ev["id"])
                 refused[th] = "signature"
                 continue
+            if ev["id"] in seen:
+                stats["duplicates"] += 1
+                continue
+            seen[ev["id"]] = ev["created_at"]
+            stamps.append(ev["created_at"])
             stats["valid_signature"] += 1
             k = str(ev["kind"])
             stats["by_kind"][k] = stats["by_kind"].get(k, 0) + 1
@@ -424,36 +440,57 @@ def sync(fetcher, store, now=None):
                 stats["stored"] += 1
         return stamps
 
+    cancel = getattr(fetcher, "cancel", None)
+
+    def stop():
+        return bool(cancel is not None and getattr(cancel, "requested", None))
+
+    # Memory: at most page (or SECOND_CAP) x max_message of kept text per request, and the byte budget
+    # bounds the whole connection (checked on every read, inside large frames too).
+    per_req = max(1, min(lim["page"], lim["max_bytes"] // lim["max_message"]))
+    second_cap = max(1, min(SECOND_CAP, lim["max_bytes"] // lim["max_message"]))
+    rq = {"max_bytes": lim["max_bytes"], "stop": stop}
+
     def walk(conn):
         while state["wi"] < len(windows):
+            if stop():
+                budget.stop = "stop requested"
+                return
             since, until = windows[state["wi"]]
             if state["cur"] is None:
                 state["cur"] = until if until is not None else "open"
             cur = None if state["cur"] == "open" else state["cur"]
             if not budget.request():
                 return
-            flt = {"kinds": [KIND_MODEL, KIND_DELETE], "authors": allowed, "limit": lim["page"]}
+            flt = {"kinds": [KIND_MODEL, KIND_DELETE], "authors": allowed, "limit": per_req}
             if since is not None:
                 flt["since"] = since
             if cur is not None:
                 flt["until"] = cur
-            res = conn.req(flt, lim["page"] * 2)
+            res = conn.req(flt, per_req, **rq)
             stats["requests"] += 1
             stats["oversized"] += res.get("oversized", 0)
             stats["over_cap"] += res.get("over_cap", 0)
             stamps = take(res["events"])
-            n = len(res["events"]) + res.get("oversized", 0)
-            if stamps and n >= lim["page"]:
+            n = len(res["events"]) + res.get("oversized", 0) + res.get("over_cap", 0)
+            if n >= per_req and not stamps:
+                # A full, unverified page says nothing about older events. Keep this window for retry.
+                budget.stop = "page has no verified timestamps"
+                return
+            if stamps and n >= per_req:
                 lo = min(stamps)
                 if cur is not None and lo >= cur:
                     # One second holds a whole page: read that second alone (bounded), then go below it.
                     if not budget.request():
                         return
-                    res = conn.req(dict(flt, since=cur, until=cur, limit=SECOND_CAP), SECOND_CAP)
+                    res = conn.req(dict(flt, since=cur, until=cur, limit=second_cap), second_cap, **rq)
                     stats["requests"] += 1
                     take(res["events"])
-                    if len(res["events"]) >= SECOND_CAP:
-                        invalid("more than %d events in one second; the rest of that second was not read" % SECOND_CAP)
+                    if len(res["events"]) + res.get("oversized", 0) + res.get("over_cap", 0) >= second_cap:
+                        # NIP-01 has no cursor within a second. Never silently skip events past the safe cap.
+                        invalid("at least %d events in one second; backfill remains pending" % second_cap)
+                        budget.stop = "same-second event cap"
+                        return
                     lo = cur - 1
                 if since is None or lo >= since:
                     state["cur"] = lo      # inclusive: events in the same second as the page end are read again
@@ -471,6 +508,10 @@ def sync(fetcher, store, now=None):
         msg = str(e)
         if "time budget" in msg:
             budget.stop = "time budget"
+        elif "stop requested" in msg:
+            budget.stop = "stop requested"
+        elif "byte budget" in msg:
+            budget.stop = "byte budget"
         elif stats["requests"] == 0:
             raise ImportError_("cannot read %s: %s" % (url, msg[:300]))
         else:
