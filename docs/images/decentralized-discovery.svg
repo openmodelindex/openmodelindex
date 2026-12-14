@@ -37,7 +37,7 @@
   <text class="strong" x="278" y="82">OMI Node 3</text>
   <text class="small" x="278" y="97">Local index</text>
   <text class="small" x="170" y="146">Exchange signed metadata</text>
-  <path class="reference" d="M62 110V122H3V159H337V122H278V110 M170 150V159 M58 159V175 M170 159V175 M282 159V175"/>
+  <path class="reference" d="M62 110V122H3V159H337V122H278V110 M170 110V136 M170 150V159 M58 159V175 M170 159V175 M282 159V175"/>
   <rect class="box" x="8" y="175" width="100" height="32" rx="3"/>
   <text x="58" y="195">BitTorrent</text>
   <rect class="box" x="120" y="175" width="100" height="32" rx="3"/>
