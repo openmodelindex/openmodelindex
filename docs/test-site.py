@@ -106,18 +106,43 @@ class SiteTests(unittest.TestCase):
             self.assertIsNotNone(root.find(ns + "desc"))
             self.assertEqual((SITE / "images" / name).read_bytes(), path.read_bytes())
             self.assertIsNone(root.find(".//" + ns + "script"))
-            transfers = [p for p in root.findall(ns + "path")
-                         if p.get("class") == "transfer"]
-            self.assertEqual(len(transfers), 3)
-            self.assertTrue(all(p.get("marker-end") == "url(#arrow)" for p in transfers))
+            # The compact comparison depicts discovery connections, not file
+            # transfers. File delivery is explicitly explained in the description
+            # and surrounding page, rather than routed through an index.
+            self.assertEqual(root.get("role"), "img")
+            self.assertEqual(root.get("aria-labelledby"), "title desc")
+            self.assertEqual(root.find(ns + "title").get("id"), "title")
+            self.assertEqual(root.find(ns + "desc").get("id"), "desc")
+            description = root.find(ns + "desc").text.lower()
+            self.assertIn("sources", description)
+            labels = ["".join(t.itertext()) for t in root.findall(ns + "text")]
+            self.assertEqual(labels.count("User"), 3)
+            self.assertIn("BitTorrent", labels)
+            self.assertIn("IPFS", labels)
+            paths = root.findall(ns + "path")
+            self.assertFalse(any(p.get("class") == "transfer" for p in paths))
+            references = [p for p in paths if p.get("class") == "reference"]
+            self.assertEqual(len(references), 2)
+            syncs = [p for p in paths if p.get("class") == "sync"]
             if name == "decentralized-discovery.svg":
-                syncs = [p for p in root.findall(ns + "path") if p.get("class") == "sync"]
-                self.assertEqual(len(syncs), 2)
-                self.assertTrue(all(p.get("marker-start") == p.get("marker-end") == "url(#arrow)"
-                                    for p in syncs))
+                self.assertIn("https", description)
+                self.assertIn("download directly", description)
+                self.assertEqual(labels.count("Local index"), 3)
+                self.assertIn("HTTPS", labels)
+                self.assertEqual(len(syncs), 1)
+                self.assertEqual(syncs[0].get("d").count("M"), 3)
+                self.assertIn("stroke-dasharray", root.find(ns + "style").text)
+                self.assertIn("Exchange signed metadata", labels)
+            else:
+                self.assertIn("not through the index", description)
+                self.assertIn("Centralized index", labels)
+                self.assertIn("Single point of failure", labels)
+                self.assertIn("Filecoin", labels)
+                self.assertEqual(len(syncs), 0)
         page = self.pages[SITE / "how-it-works.html"]
         self.assertEqual(len(page.images), 2)
         self.assertTrue(all(img.get("class") == "diagram" for img in page.images))
+        self.assertIn("not through an OMI node", (SITE / "how-it-works.html").read_text())
 
     def test_consolidated_explainer_redirect(self):
         redirects = (SITE / "_redirects").read_text()
