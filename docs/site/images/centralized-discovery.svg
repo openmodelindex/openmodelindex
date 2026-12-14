@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="414" viewBox="0 0 360 414" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="430" viewBox="0 0 300 430" role="img" aria-labelledby="title desc">
   <title id="title">Decentralized storage, centralized discovery</title>
   <desc id="desc">One central index points to BitTorrent, IPFS and web or archive sources. Model files go from the sources directly to the reader. Losing the index can make surviving files hard to find.</desc>
   <style>
-    svg { background: #fff; color: #111; font: 14px Verdana, Arial, sans-serif; }
+    svg { background: #fff; color: #111; font: 16px Verdana, Arial, sans-serif; }
     .box { fill: #fff; stroke: #555; }
-    .reference { fill: none; stroke: #999; }
+    .reference { fill: none; stroke: #888; }
     .transfer { fill: none; stroke: #111; stroke-width: 1.5; }
     text { fill: currentColor; text-anchor: middle; }
-    .small { font-size: 12px; }
+    .small { font-size: 14px; }
     @media (prefers-color-scheme: dark) {
       svg { background: #111; color: #ddd; }
       .box { fill: #111; stroke: #aaa; }
@@ -16,28 +16,28 @@
     }
   </style>
   <defs>
-    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse">
-      <path d="M0 0 7 3.5 0 7" fill="context-stroke"/>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
+      <path d="M0 0 6 3 0 6Z" fill="context-stroke"/>
     </marker>
   </defs>
-  <text x="180" y="24">One way to find the files</text>
-  <rect class="box" x="92" y="62" width="176" height="70"/>
-  <text x="180" y="92">Central index</text>
-  <text class="small" x="180" y="115">Searchable records</text>
-  <path class="reference" d="M180 132V146M60 185V210M180 185V210M300 185V210M60 198H300"/>
-  <text class="small" x="180" y="168">Download-location references</text>
-  <rect class="box" x="12" y="210" width="96" height="62"/>
-  <rect class="box" x="132" y="210" width="96" height="62"/>
-  <rect class="box" x="252" y="210" width="96" height="62"/>
-  <text x="60" y="246">BitTorrent</text>
-  <text x="180" y="246">IPFS</text>
-  <text x="300" y="237">Web /</text>
-  <text x="300" y="257">archive</text>
-  <path class="transfer" d="M60 272V290L142 351" marker-end="url(#arrow)"/>
-  <path class="transfer" d="M180 272V351" marker-end="url(#arrow)"/>
-  <path class="transfer" d="M300 272V290L218 351" marker-end="url(#arrow)"/>
-  <rect x="22" y="305" width="316" height="24" fill="#fff" class="box"/>
-  <text class="small" x="180" y="321">Model files: sources → reader</text>
-  <rect class="box" x="120" y="352" width="120" height="48"/>
-  <text x="180" y="382">Reader</text>
+  <text x="150" y="24">One way to find the files</text>
+  <rect class="box" x="66" y="82" width="168" height="70"/>
+  <text x="150" y="112">Central index</text>
+  <text class="small" x="150" y="135">Searchable records</text>
+  <path class="reference" d="M150 152V166M50 202V224M150 202V224M250 202V224M50 212H250"/>
+  <text class="small" x="150" y="188">Download-location references</text>
+  <rect class="box" x="6" y="224" width="88" height="62"/>
+  <rect class="box" x="106" y="224" width="88" height="62"/>
+  <rect class="box" x="206" y="224" width="88" height="62"/>
+  <text x="50" y="260">BitTorrent</text>
+  <text x="150" y="260">IPFS</text>
+  <text x="250" y="251">Web /</text>
+  <text x="250" y="271">archive</text>
+  <path class="transfer" d="M50 286V304L126 365" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M150 286V365" marker-end="url(#arrow)"/>
+  <path class="transfer" d="M250 286V304L174 365" marker-end="url(#arrow)"/>
+  <rect class="box" x="14" y="314" width="272" height="26"/>
+  <text class="small" x="150" y="332">Model files: sources → reader</text>
+  <rect class="box" x="90" y="366" width="120" height="48"/>
+  <text x="150" y="396">Reader</text>
 </svg>

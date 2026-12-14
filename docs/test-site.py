@@ -127,6 +127,29 @@ class SiteTests(unittest.TestCase):
                          "what-is-omi.md#open-weight-and-open-source-models"),
                          "how-it-works.html#open-weight-and-open-source-models")
 
+    def test_faq_covers_required_questions(self):
+        questions = (
+            "What is the difference between decentralized storage and decentralized indexing?",
+            "Why not just use IPFS or Filecoin?",
+            "Why doesn't OMI host model files?",
+            "Is OMI a replacement for Hugging Face?",
+            "Is pirAItebay the official index?",
+            "What happens if pirAItebay or openmodelindex.org disappears?",
+            "Can someone remove a model from the network?",
+            "Does OMI guarantee that indexed models remain downloadable?",
+            "Does OMI verify that models are safe?",
+            "Does indexing a model mean its license permits redistribution?",
+            "Who decides what gets indexed?",
+            "Why Nostr?",
+            "Does OMI require cryptocurrency?",
+            "How much does running a node cost?",
+            "How can I contribute?",
+        )
+        page = self.pages[SITE / "faq.html"]
+        for question in questions:
+            self.assertIn(build.slug(question), page.ids)
+        self.assertEqual((DOCS / "faq.md").read_text().count("\n## "), len(questions))
+
     def test_stylesheet_and_agent_guide_have_sources(self):
         for src, out in build.RAW_FILES + build.ASSET_FILES:
             self.assertEqual((Path(build.ROOT) / src).read_bytes(),

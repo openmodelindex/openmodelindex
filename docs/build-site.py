@@ -283,12 +283,10 @@ HEADERS = """/*
 def nav_html(section, prefix=""):
     items = []
     for key, href, label in MENU:
-        if key is None:
-            items.append('<a href="%s">%s</a>' % (href, html.escape(label)))
-        elif key == section:
-            items.append('<a href="%s%s" aria-current="page">%s</a>' % (prefix, href, html.escape(label)))
-        else:
-            items.append('<a href="%s%s">%s</a>' % (prefix, href, html.escape(label)))
+        target = href if key is None else prefix + href
+        current = ' aria-current="page"' if key is not None and key == section else ""
+        items.append('<a href="%s" data-label="%s"%s>%s</a>' %
+                     (html.escape(target), html.escape(label), current, html.escape(label)))
     return " ".join(items)
 
 
