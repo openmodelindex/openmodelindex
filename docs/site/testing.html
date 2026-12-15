@@ -132,6 +132,7 @@ bash node/tests/scale.sh ~/.local/omi /tmp/events.jsonl 17800</code></pre>
 <ul><li>Raspberry Pi 4 or 5 with 4 GiB or more running 64-bit Raspberry Pi OS should install and run like the <code>debian:12</code>/<code>debian:13</code> arm64 jobs, only slower (Cortex-A72/A76 cores are slower than the runners).</li><li>A 2 GiB Pi should build with <code>--jobs 1</code> (matches the 2 GiB limited job); a 1 GiB Pi will likely fail or thrash during the strfry build unless swap is added, but should run a node once built.</li><li>32-bit Raspberry Pi OS (armv7l, armhf) is not supported: strfry maps a 64 GiB LMDB region, which does not fit in a 32-bit address space, and nak has no 32-bit ARM release pinned in <code>VERSIONS</code>. <code>install.sh</code> refuses these systems with that message. This is reasoning from the configuration, not an emulated test; no armv7 QEMU build was attempted.</li><li>Pi Zero 2 W and Pi 3 (512 MiB to 1 GiB) can run 64-bit Raspberry Pi OS but are below the build minimum; building elsewhere on the same OS release and using <code>--strfry-binary</code> is the expected path.</li></ul>
 </main>
 <footer>
+<p><a href="https://piraitebay.com/support">Support</a> pirAItebay. OMI has no central donation address. For pirAItebay donations, use only the addresses on its support page.</p>
 <p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
 Page source: <a href="https://github.com/openmodelindex/openmodelindex/blob/main/node/TESTING.md">node/TESTING.md</a>.</p>
 </footer>

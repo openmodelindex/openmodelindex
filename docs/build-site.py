@@ -257,6 +257,7 @@ TEMPLATE = """<!DOCTYPE html>
 {body}
 </main>
 <footer>
+<p><a href="https://piraitebay.com/support">Support</a> pirAItebay. OMI has no central donation address. For pirAItebay donations, use only the addresses on its support page.</p>
 <p>Open Model Index code is MIT licensed. This site uses no scripts, cookies or third-party resources.
 Page source: <a href="{source_url}">{source}</a>.</p>
 </footer>

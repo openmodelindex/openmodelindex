@@ -90,6 +90,13 @@ class SiteTests(unittest.TestCase):
                          ["Home", "Search", "How it works", "FAQ", "Run a node",
                           "Documentation", "Source code"])
 
+    def test_support_link_in_every_footer(self):
+        for path in self.pages:
+            with self.subTest(page=path.name):
+                footer = path.read_text().split("<footer>", 1)[1].split("</footer>", 1)[0]
+                self.assertIn('<a href="https://piraitebay.com/support">Support</a>', footer)
+                self.assertIn("OMI has no central donation address.", footer)
+
     def test_no_scripts_or_external_resources(self):
         for path, page in self.pages.items():
             self.assertEqual(page.scripts, 0, path)
