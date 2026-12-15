@@ -176,6 +176,7 @@ class SiteTests(unittest.TestCase):
             "Does OMI require cryptocurrency?",
             "How much does running a node cost?",
             "How can I contribute?",
+            "How can I financially support OMI?",
         )
         page = self.pages[SITE / "faq.html"]
         for question in questions:

@@ -101,3 +101,7 @@ documentation, report bugs or contribute code through the
 You can also [publish accurate records and labels](submitting-records.md).
 Routine catalog import can be automated; running a node need not mean curating models
 one by one.
+
+## How can I financially support OMI?
+
+OMI has no central donation address. You can help cover the costs of its flagship public node through the [pirAItebay support page](https://piraitebay.com/support). Use only the addresses listed there; ignore anyone claiming to share official OMI donation addresses elsewhere.
