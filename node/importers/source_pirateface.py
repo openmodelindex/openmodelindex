@@ -1,4 +1,4 @@
-"""Pirate Face (https://pirateface.co) to OMI records: an optional third, review-only source.
+"""Pirate Face (https://pirateface.co) public metadata to OMI records.
 
 Pirate Face is a distribution source (an index of torrents of Hugging Face model repositories), not
 a publisher. Titles are the upstream publisher/model id; Pirate Face is recorded only in the
@@ -6,7 +6,7 @@ imported_from tag (archive "pirateface") and in the generated content.
 
 What Pirate Face offers, as checked on 2026-12-12 (catalog/LICENSING.md has the details and URLs):
 
-- No supported bulk enumeration. There is no catalog dump; the sitemap lists site pages only; the
+- No bulk catalog dump. The sitemap enumerates model pages; the
   RSS feed (/api/feeds/new-torrents.xml) holds the 50 newest torrents with at most one seeder. So
   discovery here is a BOUNDED, OPERATOR-CONFIGURED list: lead infohashes (LEADS, the issue #3 list by
   default), exact repository ids, and search queries. It is never treated as the whole catalog.
@@ -15,12 +15,10 @@ What Pirate Face offers, as checked on 2026-12-12 (catalog/LICENSING.md has the 
   sha256 but no sizes, quants, infohash, magnet; for accept-first licenses magnet is null and a
   "terms" object is returned). Packages with accept-first terms are held for review: the importer
   never accepts terms, never signs in, and never uses an infohash taken from anywhere else.
-- robots.txt disallows /api for every user agent. The importer always obeys robots.txt (there is
-  no switch to ignore it, and redirects are checked against it too), so it does not call /api
-  while that rule stands; it checks leads against the public search page and holds them for review, because
-  without the torrent's file list the package cannot be identified.
-- No metadata reuse license is stated (Terms of Use 2026-09-18). Records therefore always carry a
-  review reason, and AUTO_PUBLISH_PERMITTED is False.
+- Owner policy (2026-12-19): index public factual metadata by default. robots.txt and the absence
+  of a catalog reuse license do not hold records. The public API is read without signing in or
+  accepting terms, within the existing request budget and rate limits. Actual access failures
+  are handled when encountered; no account, access control or terms gate is bypassed.
 
 Upstream facts (file sizes, LFS SHA-256, license, base model relations) come from the Hugging Face
 API at the revision Pirate Face names. Locators are the v1 infohash and v2 multihash from Pirate
@@ -44,18 +42,14 @@ SEARCH_URL = SITE + "/s/%s"
 TORRENTS_URL = SITE + "/api/torrents?repo=%s"
 TERMS_URL = SITE + "/terms"
 
-AUTO_PUBLISH_PERMITTED = False
-SOURCE_POLICY_REASON = ("Pirate Face states no reuse license for its metadata (Terms of Use, 2026-09-18); "
-                        "Pirate Face records are review-only")
-ROBOTS_REASON = ("Pirate Face robots.txt disallows /api for automated clients, so the torrent's file list "
-                 "was not fetched and the package cannot be identified")
+AUTO_PUBLISH_PERMITTED = True
 
 # Upstream files that Pirate Face torrents commonly leave out and that do not change the package.
 IGNORED_UPSTREAM = (".gitattributes",)
 IGNORED_UPSTREAM_PREFIXES = (".eval_results/",)
 
-# The 11 discovery leads of issue #3 (from a post on X). They are leads, not metadata: every one is
-# looked up in Pirate Face's public metadata and checked upstream before anything is made of it.
+# The original 11 discovery leads of issue #3, followed by later supplied leads. They are leads,
+# not metadata: each is looked up in Pirate Face's public metadata and checked upstream before use.
 # "repo" and "quant" were resolved through https://pirateface.co/s/<query> and
 # /api/torrents?repo=<repo> on 2026-12-12; the importer verifies them again on every run.
 LEADS = [
@@ -81,6 +75,14 @@ LEADS = [
      "query": "DeepSeek-V4.1-Flash", "repo": "deepseek-ai/DeepSeek-V4.1-Flash"},
     {"label": "GLM-5.3-Flash", "btih": "d6ce0fe52e7d15a933d6e8f27e5f07291fc1c9fa", "query": "GLM-5.3-Flash",
      "repo": "zai-org/GLM-5.3-Flash"},
+    # Supplied 2026-12-18; both locators match the allowed public search page.
+    # The public API and pinned Hugging Face file manifest are checked before admission.
+    {"label": "Aesoteric DeepSeek V4.1 Flash 1214 Basalt STQ 2.7bpw",
+     "btih": "c82ee0eefdc42b2b44661533a267bb8b2ee3a61b",
+     "btmh": "1220a60aecfbe51c1fc9a7e89414bc3891c35f23993c95c3728cf6fbc143e20b5e74",
+     "query": "DeepSeek-V4.1-Flash-1214",
+     "repo": "aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt",
+     "source_url": "https://x.com/AesotericLabs/status/2134008267651293661"},
 ]
 
 QUANT_ID = re.compile(r"^[0-9a-f]{16,64}$")
@@ -268,15 +270,12 @@ def default_repos():
 
 
 def fetch_fresh(fetcher, queries=None):
-    """The mutable pointer: robots.txt plus the configured search pages. Returns (body, meta, changed).
+    """The mutable pointer: configured public search pages. Returns (body, meta, changed).
 
     Pirate Face has no catalog document, so the pointer is the concatenation of these answers;
     meta["sha256"] changes when any of them changes. Each is revalidated with a conditional GET.
     """
     parts, changed = [], False
-    data, _, ch = fetcher.get_fresh(ROBOTS_URL, max_bytes=256 * 1024)
-    parts.append(data)
-    changed |= ch
     for q in (default_queries() if queries is None else queries):
         data, _, ch = fetcher.get_fresh(search_url(q), max_bytes=4 * 1024 * 1024)
         parts.append(data)
@@ -299,12 +298,7 @@ def discover(fetcher, leads=None, repos=(), queries=(), max_repos=50, max_quants
     Mutable pointers are revalidated (conditional GET); see Fetcher.get_fresh.
     """
     leads = LEADS if leads is None else leads
-    rp = robots(fetcher)
-    allowed = api_allowed(rp)
-    # A redirect from an allowed page must not lead into a path robots.txt disallows.
-    fetcher.redirect_guard = lambda u: (None if urllib.parse.urlsplit(u).hostname != urllib.parse.urlsplit(SITE).hostname
-                                        or rp.can_fetch(u) else "robots.txt of pirateface.co disallows it")
-    info = {"api_allowed": allowed, "changed": False, "searched": []}
+    info = {"api_allowed": True, "changed": False, "searched": []}
     cands, holds = [], []
 
     def hold(ident, reason, btih=None):
@@ -338,24 +332,6 @@ def discover(fetcher, leads=None, repos=(), queries=(), max_repos=50, max_quants
             info["changed"] |= changed
             answers[url] = (ans, meta)
         return (url,) + answers[url]
-
-    if not allowed:
-        for ld in leads:
-            ident = _lead_id(ld)
-            rows = search(ld["query"]) if ld.get("query") else []
-            hit = [r for r in rows if r["btih"] == ld.get("btih")]
-            where = ("listed in Pirate Face search for %r as %s" % (ld["query"], hit[0]["repo"]) if hit else
-                     "not in the public search results for %r (search shows only some packages)" % ld.get("query"))
-            hold(ident, "%s; %s" % (where, ROBOTS_REASON), ld.get("btih"))
-        lead_hashes = {ld.get("btih") for ld in leads}
-        for q in queries:
-            for r in search(q)[:max_repos]:
-                if r["btih"] in lead_hashes:
-                    continue
-                hold("%s@btih:%s" % (r["repo"], r["btih"]), "found by search %r; %s" % (q, ROBOTS_REASON), r["btih"])
-        for repo in repos:
-            hold(repo + "@", ROBOTS_REASON)
-        return cands, holds, info
 
     seen_ids = set()
 
@@ -458,6 +434,8 @@ def convert(cand, fetcher, small_files=False):
     lead = cand.get("lead")
     if lead and lead.get("btih") and lead["btih"] != v1:
         raise HoldForReview("lead infohash %s does not match Pirate Face's %s" % (lead["btih"], v1))
+    if lead and lead.get("btmh") and lead["btmh"] != v2:
+        raise HoldForReview("lead infohash v2 does not match Pirate Face's magnet")
     try:
         info = HF.fetch_info(fetcher, repo, rev)
     except ImportError_ as e:
@@ -479,7 +457,6 @@ def convert(cand, fetcher, small_files=False):
     r.x = v1
     r.btmh = v2
     r.notes += notes
-    r.review(SOURCE_POLICY_REASON)
 
     files, mismatches, missing = [], [], []
     by_sha = 0
@@ -664,7 +641,7 @@ def lead_report(items, node=None):
                          "reasons": ["no outcome in this run"]})
         elif got[0] == "ok":
             rec = got[1]
-            rs = [x for x in rec.review_reasons if x != SOURCE_POLICY_REASON]
+            rs = rec.review_reasons
             rows.append({"label": ld["label"], "btih": ld["btih"], "status": "held for review" if rs else "eligible",
                          "reasons": rec.review_reasons})
         else:

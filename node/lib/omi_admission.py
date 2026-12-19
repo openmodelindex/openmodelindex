@@ -6,15 +6,15 @@ the upstream itself publishes). It never hosts or redistributes weights. Admissi
 depends on whether that metadata is verifiable, accurate and safe to display, never on how
 permissive the weights' license is, and the same rules apply to every source:
 
-- reject: invalid or unsafe data, conflicting or unverifiable identity, duplicates, and what a
-  source's robots.txt or terms forbid us to collect. Nothing is stored; the record is checked
+- reject: invalid or unsafe data, conflicting or unverifiable identity, duplicates, and actual
+  sign-in or accept-first access restrictions. Nothing is stored; the record is checked
   again on every run, so a record that becomes valid is admitted then.
 - defer: required evidence is missing (an upstream comparison that is not complete yet, an
   upstream answer that cannot be read now, the request budget). The reason and a next-retry
   time are stored; later runs retry automatically with backoff and admit once the evidence
   appears. No human is involved.
-- review: only a genuine permission question a human must answer (a source whose terms for
-  collecting its metadata are unresolved, or an importer reason these rules do not know).
+- review: an explicit operator restriction or an importer reason these rules do not know. Public
+  factual metadata is eligible by default under the owner policy of 2026-12-19.
 - admit: everything else. Cautions without an objective basis (a restrictive or unrecognized
   license, no license file in the package, a derivative or converted package) are recorded as
   notes and never block admission.
@@ -51,8 +51,8 @@ RULES = {
                                     "list ungated copies of gated repositories"),
     "access-restricted": ("a", REJECT, "the source withholds the locator until an account accepts terms; OMI "
                                        "never signs in or accepts terms"),
-    "robots-disallowed": ("a", REJECT, "the source's robots.txt forbids the request this record needs; OMI "
-                                       "always obeys robots.txt (checked again every run)"),
+    "robots-disallowed": ("a", REJECT, "historical robots-based restriction retained for old summaries; Pirate Face public "
+                                       "metadata is no longer rejected for this reason"),
     "unverifiable-lead": ("a", REJECT, "the lead cannot be matched to the source's public metadata"),
     "no-upstream": ("a", REJECT, "the source names no upstream repository to verify the files against"),
     "locator-mismatch": ("a", REJECT, "the locator the lead gives differs from the one the source publishes"),
@@ -62,8 +62,8 @@ RULES = {
     "duplicate-in-run": ("a", REJECT, "another record in this run has the same package identity"),
     "duplicate-key": ("a", REJECT, "the source lists the same import key twice"),
     "superseded-identity": ("a", REJECT, "this exact package was already replaced by a newer listing on this node"),
-    "relayed-restricted": ("a", REJECT, "the record relays another source whose terms OMI has not resolved; a relay "
-                                        "is never used to work around a source's restrictions"),
+    "relayed-restricted": ("a", REJECT, "the operator explicitly restricted this relayed source; public Pirate "
+                                        "Face metadata is not restricted by default"),
     "source-withdrawn": ("a", REJECT, "the source's own author withdrew the statement (NIP-09 deletion); a listing "
                                       "this node derived earlier stays as history and is checked like any other"),
     # (b) incomplete but fixable: deferred with a stored reason, retried automatically
@@ -77,9 +77,8 @@ RULES = {
     "source-pending": ("b", DEFER, "the source has not approved this entry yet"),
     "held-other": ("b", DEFER, "the source could not confirm this lead now"),
     "budget": ("b", DEFER, "the request budget or a network failure stopped the check; tried again next run"),
-    "source-permission": ("b", DEFER, "the source has not granted permission to reuse its catalog; held "
-                                      "automatically for the whole source and checked again every run, until the "
-                                      "operator records the grant (catalog/ADMISSION.md)"),
+    "source-permission": ("b", DEFER, "the operator explicitly paused this source; held automatically for the whole "
+                                      "source and checked again every run (catalog/ADMISSION.md)"),
     # (c) cautions without an objective basis: recorded as notes, never block admission
     "license-restrictive": ("c", ADMIT, "the license is shown as declared; its terms are not a reason to hold"),
     "license-terms": ("c", ADMIT, "the archive's license conditions are shown through the declared license"),
@@ -103,8 +102,8 @@ RULES = {
     "review-mode": ("c", ADMIT, "eligible; review mode never publishes"),
     "source-terms": ("c", ADMIT, "the source-level rule applies (see source-review-only)"),
     # (d) a true permission question for a human
-    "source-review-only": ("d", REVIEW, "the terms for collecting this source's metadata are unresolved; a human "
-                                        "decides (catalog/ADMISSION.md)"),
+    "source-review-only": ("d", REVIEW, "the operator restricted this source; a human decides "
+                                        "(catalog/ADMISSION.md)"),
     "importer-review": ("d", REVIEW, "an importer reason these rules do not know; a human decides"),
 }
 

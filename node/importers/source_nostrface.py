@@ -7,10 +7,9 @@ checks every record against the upstream publisher (Hugging Face) through the sa
 sources use, so admission is identical across sources. catalog/LICENSING.md and catalog/ADMISSION.md
 (section NostrFace) hold what was verified about the relay, its key and its terms.
 
-Status: off by default. NostrFace has not granted permission to reuse or republish its catalog, so
-every NostrFace record is held automatically (admission code source-permission) until the operator
-records a written grant with OMI_NOSTRFACE_PERMISSION=granted. Enabling the source
-(OMI_INGEST_SOURCES) only reads; it never writes anything to any relay.
+Status: public metadata is eligible by default (owner policy 2026-12-19). An explicit operator
+setting OMI_NOSTRFACE_PERMISSION=hold pauses publication. This source only reads; it never writes
+anything to any relay.
 
 Reading (fetch_fresh): a bounded NIP-01 REQ/EOSE walk over relay.nostrface.co with nostr_read
 (read-only client), for kinds 2003 and 5 by the configured authors only:
@@ -20,7 +19,7 @@ Reading (fetch_fresh): a bounded NIP-01 REQ/EOSE walk over relay.nostrface.co wi
 - a forward window from the newest event seen minus OVERLAP seconds, so late events are found;
 - what the budget does not reach stays as pending windows in sync.json and is read on later runs;
 - caps: events per run, requests (the ingest request budget), bytes, time, message size.
-The relay host's robots.txt is honoured (a 4xx answer means no rules, RFC 9309).
+Public relay reads are not gated by robots.txt; actual connection/access failures are reported.
 
 Checks before parsing (check_event): strict JSON, the NIP-01 envelope and types, the resource limits
 of SCHEMA.md section 6 (64 KiB, 256 tags, 4 KiB values and content, no control characters), kind
@@ -39,9 +38,8 @@ Translation rules (convert):
 - format is computed from the files (NostrFace may repeat format); params, architecture,
   quantization, title text and content are not copied. type=dataset is not listed.
 - trackers and web seeds are not copied (untrusted metadata, never contacted).
-- Records that relay Pirate Face (category, trackers or web seeds at pirateface.co, or content saying
-  so) are rejected: Pirate Face's terms are unresolved and its robots.txt disallows its API, and a
-  relay is never a way around a source's restrictions.
+- Public Pirate Face records relayed by NostrFace undergo the same upstream checks as other
+  records; their source alone is not a rejection reason (owner policy 2026-12-19).
 - NIP-09 deletions count only from the author of the deleted event (third-party deletions are
   ignored). A withdrawn record is rejected as source-withdrawn; a listing this node derived earlier
   stays as history, and `omi ingest reconcile` checks it like any other.
@@ -80,11 +78,9 @@ SECOND_CAP = 400              # events read for one second that holds more than 
 MAX_MESSAGE = 128 * 1024      # a relay message: the 64 KiB event limit of SCHEMA.md plus the envelope
 PIECE_BLOCK = 16384           # BEP-52 leaf size: a pieces root equals the file SHA-256 only up to this size
 PERMISSION_ENV = "OMI_NOSTRFACE_PERMISSION"
-PERMISSION_HOLD = ("NostrFace has not granted permission to reuse or republish its catalog (catalog/ADMISSION.md, "
-                   "NostrFace); every NostrFace record is held automatically until the operator records a written "
-                   "grant with %s=granted" % PERMISSION_ENV)
-# Sources NostrFace relays whose terms OMI has not resolved (catalog/ADMISSION.md).
-RESTRICTED_RELAYS = {"pirateface": "Pirate Face"}
+PERMISSION_HOLD = "NostrFace records are held automatically by the operator setting %s=hold" % PERMISSION_ENV
+# Optional explicit source restrictions. Public Pirate Face metadata is eligible by default.
+RESTRICTED_RELAYS = {}
 
 # Test hooks: CONNECT(url, deadline) -> context manager with req(filter, max_events); VERIFY(lines) -> bad indexes.
 CONNECT = None
@@ -135,9 +131,9 @@ def limits():
 
 
 def permission_hold(env=None):
-    """The source-level reason every record is held, or None once the operator recorded a grant."""
+    """An explicit operator hold, or None for normal public metadata ingestion."""
     env = os.environ if env is None else env
-    return None if (env.get(PERMISSION_ENV) or "").strip().lower() == "granted" else PERMISSION_HOLD
+    return PERMISSION_HOLD if (env.get(PERMISSION_ENV) or "").strip().lower() == "hold" else None
 
 
 def store_dir(fetcher):
@@ -293,26 +289,6 @@ def verify_sigs(texts):
         raise ImportError_("cannot verify signatures: %s" % e)
 
 
-# ---------------------------------------------------------------- robots.txt
-
-def check_robots(fetcher, url):
-    """Raise ImportError_ when the relay host's robots.txt disallows reading it. A 4xx answer (no robots.txt;
-    relay.nostrface.co answers 426) means no rules (RFC 9309); a 5xx or network failure stops the read."""
-    host = urllib.parse.urlsplit(url).hostname
-    robots_url = "https://%s/robots.txt" % host
-    try:
-        data, _, _ = fetcher.get_fresh(robots_url, max_bytes=256 * 1024)
-    except ImportError_ as e:
-        msg = str(e)
-        if msg.startswith("HTTP 4"):
-            return
-        raise ImportError_("robots.txt of %s cannot be read (%s); the relay is not read this run" % (host, msg[:200]))
-    from source_pirateface import Robots
-    path = urllib.parse.urlsplit(url).path or "/"
-    if not Robots(data.decode("utf-8", errors="replace")).can_fetch("https://%s%s" % (host, path)):
-        raise ImportError_("robots.txt of %s disallows %s; OMI always obeys robots.txt" % (host, path))
-
-
 # ---------------------------------------------------------------- reading the relay
 
 class _Budget:
@@ -362,7 +338,6 @@ def sync(fetcher, store, now=None):
     stats = {"started": now, "relay": url, "authors": allowed, "requests": 0, "received": 0, "duplicates": 0,
              "already_stored": 0, "already_refused": 0, "oversized": 0, "over_cap": 0, "invalid": {}, "valid_signature": 0, "stored": 0,
              "by_kind": {}, "bytes": 0, "stopped_by": None, "error": None, "examples": []}
-    check_robots(fetcher, url)
     budget = _Budget(fetcher, lim)
     windows = ([[st["newest"] - OVERLAP, None]] if st.get("newest") is not None else []) + \
         [list(w) for w in st.get("windows") or []]
@@ -878,7 +853,7 @@ def main(argv=None):
     st = store.sync_state()
     print(json.dumps({"events_stored": store.count(), "relay": st.get("relay"), "authors": st.get("authors"),
                       "newest": st.get("newest"), "windows_pending": st.get("windows"),
-                      "permission": permission_hold() or "granted by the operator", "last": st.get("last")},
+                      "permission": permission_hold() or "public metadata eligible", "last": st.get("last")},
                      indent=1, sort_keys=True))
     return 0
 

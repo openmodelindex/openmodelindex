@@ -1,0 +1,59 @@
+DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt
+(DeepSeek-V4.1-Flash-1214-STQ-2.7bpw-Basalt.basalt + optional abliteration-edit.npz)
+
+This Derivative Work is distributed under the MIT License (see LICENSE).
+It is an unofficial community repack for Basalt and is not affiliated with
+or endorsed by DeepSeek, beamster / Sushi, mixture88, Piecrust, or Basalt.
+
+Upstream sources and attribution:
+
+1. Base model (original checkpoint & weights):
+   deepseek-ai/DeepSeek-V4.1-Flash-1214
+   https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214
+   Copyright (c) 2023 DeepSeek, licensed under the MIT License.
+
+2. Calibrated STQ (Sushi Trellis Quant) PAIR1 routed expert weights and encoder:
+   - beamster/DeepSeek-V4.1-Flash-1214-Sushi-STQ-2.7bpw
+     https://huggingface.co/beamster/DeepSeek-V4.1-Flash-1214-Sushi-STQ-2.7bpw
+     Revision: 2c3aeb58015b341efa5cb3a315cf5ec20840133f
+     Licensed under the MIT License (Copyright (c) 2023 DeepSeek).
+     Source of all 15,360 routed experts (40 layers x 384 experts; dynamic
+     per-layer 2.724 bpw average: 10,869 at 2.5 bpw, 2,098 at 3.0 bpw,
+     2,393 at 3.5 bpw), calibrated on 906,240 tokens of 6pCorpus-1m with
+     layer-major Hessians (conversion run with thanks to STRML).
+   - STQ format and encoder:
+     beamivalice/sushi
+     https://github.com/beamivalice/sushi
+     Copyright (c) 2026 Theinruj Toranavikrai, Copyright (c) 2026 David Dalcu,
+     licensed under the MIT License (trellis quantization design building on
+     turboderp-org/exllamav3, Copyright (c) 2025 Turboderp, MIT License).
+
+3. Base .basalt v2 non-expert sections (copied bit-identically):
+   mixture88/DeepSeek-V4.1-Flash-1214-STQ-2.5-Basalt
+   https://huggingface.co/mixture88/DeepSeek-V4.1-Flash-1214-STQ-2.5-Basalt
+   Revision: b7fee10853a1e03eaf7fe7551f7b75ec52e67d29
+   Licensed under the MIT License (Copyright (c) 2023 DeepSeek).
+   Source of the lossless native MXFP8 (F8_E4M3_RAW) Engram table (188.83 GiB),
+   Q8_0 dense trunk + BF16 routers + F32 norms/gates (8.86 GiB), 1214 BF16
+   vision projector (0.91 GiB), 1214 Q8_0 DSpark speculative drafter (7.43 GiB),
+   tokenizer, and 1214 parallel-tool-calling chat template.
+
+4. Optional runtime refusal-subspace edit (abliteration-edit.npz):
+   Piecrust/DeepSeek-V4.1-Flash-1214-Abliterated
+   https://huggingface.co/Piecrust/DeepSeek-V4.1-Flash-1214-Abliterated
+   Revision: ba0f08cb4e68773bdff4ec66c58f29501eadf08e
+   Licensed under the MIT License (Copyright (c) 2023 DeepSeek).
+   Distributed as a separate optional file (41,780 bytes, SHA-256
+   e87d7e146be0a6ef1d380fdc4f2e86f3f0599d5d4113c7ae8de460234b549346) for live
+   FP32 runtime application via Basalt's --proj-edit hook. The .basalt pack
+   itself is stock and unmodified on disk.
+
+5. Basalt container format, STQ repacker, and inference runtime:
+   - jesdga95/basalt
+     https://github.com/jesdga95/basalt
+     Copyright (c) 2026 Jesús Gulfo, licensed under the MIT License
+     (Basalt is a fork of Niko1221/Strata, MIT License).
+   - aesoteric-labs/basalt (tools/convert/stq_pack.py, sm_86 Ampere support
+     #11, runtime --proj-edit hook #12; commit 6b11f3d)
+     https://github.com/aesoteric-labs/basalt
+     Licensed under the MIT License.

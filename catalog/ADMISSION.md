@@ -1,4 +1,4 @@
-# Admission rules for automatic import (2026-12-13)
+# Admission rules for automatic import (updated 2026-12-19)
 
 OMI is a search index. A listing states public facts about a model package: its name, who
 publishes it, the license as the publisher declares it, file names, sizes, hashes and where
@@ -11,6 +11,14 @@ when the publisher declares none), and anyone using the weights must follow it.
 The same rules apply to every source. They are code, in `node/lib/omi_admission.py`; this file
 explains them. `omi ingest reconcile` applies them to everything an earlier version queued,
 held, deferred or rejected, and to this node's own published listings.
+
+
+Owner policy, 2026-12-19: index public factual metadata by default. Pirate Face's robots.txt
+and absent catalog reuse terms no longer hold records. NostrFace's public signed metadata and
+Bit Face's public API are eligible too. Hugging Face also supplies direct revision-pinned
+single-file GGUF/Basalt downloads. Actual access barriers, invalid identities, contradictory
+hashes and incomplete evidence still have their existing outcomes. Collection stays bounded
+and rate limited. Earlier queue measurements below describe the old policy, not the defaults.
 
 ## The four outcomes
 
@@ -40,7 +48,7 @@ Class (a), rejected:
 | license-conflict | The source and the upstream publisher name two different known licenses. |
 | upstream-gated | The upstream publisher requires sign-in or acceptance before showing the files. OMI does not bypass access controls. |
 | access-restricted | The source shows the package only after accepting terms. |
-| robots-disallowed | The source's robots.txt disallows the request the record needs. |
+| robots-disallowed | Historical reason, retained for old summaries; no longer emitted for Pirate Face. |
 | unverifiable-lead | A lead that names no package the source can confirm. |
 | no-upstream | The upstream repository or revision does not exist. |
 | locator-mismatch | A locator does not match the files it claims to point to. |
@@ -49,7 +57,7 @@ Class (a), rejected:
 | duplicate-in-run | The same package appears twice in one run; the first is kept. |
 | duplicate-key | The source lists the same key twice with different content. |
 | superseded-identity | A newer record from the same source replaces this one. |
-| relayed-restricted | The record relays another source whose terms are unresolved (NostrFace records imported from Pirate Face). A relay is never a way around a source's restrictions. |
+| relayed-restricted | An explicit operator restriction on a relayed source. Public Pirate Face records are no longer restricted. |
 | source-withdrawn | The source's own author withdrew the statement (a NIP-09 deletion by the same key). A listing this node made from it earlier stays as history. |
 
 Unsafe URLs are refused by schema validation (only `https` and the listed locator schemes pass),
@@ -69,7 +77,7 @@ Class (b), deferred and retried:
 | source-pending | The source has not finished checking the package. |
 | held-other | The importer held the record for another reason it could not decide. |
 | budget | The run's request budget ran out before this record. |
-| source-permission | The source has not granted permission to reuse its catalog. A source-level hold: every record of the source carries it, it is checked again every run (no backoff), `omi ingest approve` cannot override it, and nothing goes to the review queue. It lifts only when the operator records the source's written grant (NostrFace: `OMI_NOSTRFACE_PERMISSION=granted`). |
+| source-permission | An explicit source-level operator hold. For NostrFace, `OMI_NOSTRFACE_PERMISSION=hold` pauses publication; empty or `granted` allows ordinary admission. |
 
 Class (c), admitted with a note: `license-restrictive`, `license-terms` (conditional or
 accept-first license, shown as declared), `license-archive-differs` (the source uses its own
@@ -150,14 +158,19 @@ apart per site.
   catalog)" and ask clients not to flood its endpoints. OMI reads catalog.jsonl within its request
   budget, takes only identifiers (repository, revision, infohashes) and confirms every other
   fact with Hugging Face. OpenFace text is never copied. Details in LICENSING.md.
-- `pirateface` (off by default, never publishes on its own): robots.txt disallows `/api`, the
-  only place its file lists and infohashes are published, and its terms state no reuse terms for
-  its metadata. Its sitemap now lists model pages, but those pages load their data from `/api`,
-  so there is no compliant path. With the source on, leads are rejected as `robots-disallowed`
-  and checked again each run.
-
-- `nostrface` (off by default, read only, every record held as `source-permission`): see the
-  next section.
+- `pirateface` (on by default): public file lists and infohashes from its API, checked against
+  Hugging Face at the stated revision. No source-level permission or robots gate. Actual
+  accept-first responses remain `access-restricted`. Discovery uses supplied leads and bounded
+  configured repository/search inputs; it is not a complete catalog enumeration.
+- `bitface` (on by default): all pages of its public model catalog, then file manifests, sizes
+  and v1/v2 locators checked against the pinned Hub revision. A v1 locator is currently required.
+- `huggingface` (on by default): 50 recent GGUF repositories plus supplied and configured
+  repositories (`OMI_HUGGINGFACE_REPOS`). Only complete single-file GGUF/Basalt downloads are
+  emitted, pinned to a commit, path, size and LFS SHA-256. Projectors, adapters, imatrices and
+  split shards are excluded. This is a bounded discovery window, not the entire Hub.
+- `nostrface` (on by default): read-only signed discovery with the existing signature, author,
+  resource and upstream checks. `OMI_NOSTRFACE_PERMISSION=hold` is an explicit operator pause;
+  no grant is required for normal public-metadata indexing.
 
 ## NostrFace (checked 2026-12-13)
 
@@ -183,8 +196,8 @@ What was verified, read only (no event was sent to any relay):
 - Content: in a sample of the newest events, about 80% are datasets, and nearly every model event
   says it was imported from OpenFace or from Pirate Face (category tag, content, trackers).
 
-Permission status: unresolved, so the source is off by default and every record that passes every
-other rule is held automatically as `source-permission` (a source-level reason, no human queue).
+Historical permission status: the source was off and held before 2026-12-19. The current owner
+policy above enables public factual indexing; only an explicit operator hold pauses it.
 The question to ask NostrFace (draft in [outreach/nostrface.md](outreach/nostrface.md), not sent):
 "May OMI read your signed kind 2003 catalog from relay.nostrface.co automatically, within a small
 request budget, and republish the identifiers (repository, revision, infohashes, file paths, sizes
@@ -194,7 +207,7 @@ How records are translated (node/importers/source_nostrface.py): the original ev
 signature, author and SCHEMA.md resource limits are checked first and the event is kept unchanged
 under `ingest/nostrface/events`. The fourth item of a NostrFace file tag is a BEP-52 pieces root and
 is never used as a SHA-256; only sha256 tags give file hashes, and nothing missing is filled in.
-Datasets are `not-a-model`; records NostrFace relays from Pirate Face are `relayed-restricted`;
+Datasets are `not-a-model`; public records relayed from Pirate Face receive ordinary upstream checks;
 trackers, web seeds, params and prose are not copied; the publication date is Hugging Face
 createdAt, never the NostrFace created_at. Every record then goes through the same upstream checks
 and rules as OpenFace. Deduplication is by torrent locator and file set against every listing on
@@ -236,15 +249,13 @@ the correction waits with it, and an approval then counts only for the same base
 
 ## Questions only the owner can answer
 
-1. Pirate Face: ask Pirate Face (the contact its terms name, @ThePirateFace on X) "May an index
-   read /api/torrents automatically, within a request budget, and may it republish the file
-   paths, SHA-256 hashes and infohashes as facts under a license such as CC0 or ODC-By?" Until
-   then Pirate Face stays off.
+1. Pirate Face: resolved by the owner on 2026-12-19. Public factual metadata is indexed by
+   default; the old permission question no longer blocks it.
 2. Gated upstream repositories: "Should OMI list packages whose upstream requires sign-in or
    accepting terms, using only facts visible without signing in?" Today they are rejected
    (`upstream-gated`); 0 records were affected in the reproduced queue.
 3. Withdrawals: `omi ingest reconcile --apply --withdraw-invalid` withdraws this node's own
    listings that are objectively invalid. "Run it on pirAItebay after reading the dry-run
    report?" It is never run automatically.
-4. NostrFace: whether to send the draft in [outreach/nostrface.md](outreach/nostrface.md). Until
-   NostrFace answers, the source stays off and held.
+4. NostrFace: public factual metadata is enabled by the 2026-12-19 owner policy. The old
+   outreach draft is retained as history and was not sent.

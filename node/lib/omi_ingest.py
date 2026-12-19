@@ -19,8 +19,8 @@ without publishing anything twice. Exit status 130 (SIGINT) or 143 (SIGTERM).
 
 Admission follows objective rules that are the same for every source (omi_admission.py,
 catalog/ADMISSION.md): records are admitted, deferred (missing evidence; retried automatically
-with backoff) or rejected (invalid, unsafe, conflicting, duplicate, or forbidden by the source's
-robots.txt or terms). Only genuine permission questions reach the review queue.
+with backoff) or rejected (invalid, unsafe, conflicting, duplicate, or actually access-restricted).
+Public Pirate Face factual metadata is eligible by default; catalog/ADMISSION.md records policy.
 
 One run goes through separate stages:
 
@@ -42,10 +42,9 @@ One run goes through separate stages:
 6. summarize: ingest/runs/<run-id>.json and one line in ingest/ingest.log.
 
 Settings come from the environment (CLI flags override): OMI_INGEST (off | review | publish),
-OMI_INGEST_SOURCES (default "6529 openface"), OMI_INGEST_AUTO_PUBLISH (default empty, meaning
-every enabled source whose collection terms are resolved; "none" publishes approved items only).
-Pirate Face is off by default and never auto-publishes: its metadata reuse terms are unresolved
-and its robots.txt disallows the API (catalog/ADMISSION.md). Exit status: 0 success, 2 failure,
+OMI_INGEST_SOURCES (default "6529 openface pirateface bitface huggingface nostrface"), OMI_INGEST_AUTO_PUBLISH (default empty, meaning
+every enabled eligible source; "none" publishes approved items only). Public factual metadata
+is eligible by default under the owner policy in catalog/ADMISSION.md. Exit status: 0 success, 2 failure,
 3 another run holds the lock (--wait waits for it instead), 130/143 stopped by SIGINT/SIGTERM.
 
 Deduplication reads the signed events on the local relay (strfry scan), keyed by import key,
@@ -79,7 +78,7 @@ MODES = ("off", "review", "publish")
 # Source registry. module: the importer module in node/importers; pointer: how the mutable source
 # pointer is read ("commit": module.latest_commit(fetcher) -> (sha, time); "document":
 # module.fetch_fresh(fetcher) -> (body, meta, changed)); auto_publish: whether this source may ever
-# auto-publish: whether collecting this source's metadata is resolved from its documented terms
+# auto-publish: whether source policy permits automatic publication
 # (catalog/ADMISSION.md). False is enforced in code, whatever OMI_INGEST_AUTO_PUBLISH says: records
 # that meet every other rule go to the review queue, because the question is a human one. default:
 # whether the source is checked when OMI_INGEST_SOURCES is not set. Records come from
@@ -93,21 +92,24 @@ SOURCE_SPECS = {
                  "terms": "resolved: OpenFace publishes a full catalog snapshot and invites anyone to mirror it; "
                           "OMI takes only factual identifiers and checks every other fact upstream "
                           "(catalog/ADMISSION.md)"},
-    "pirateface": {"module": "source_pirateface", "pointer": "document", "auto_publish": False, "default": False,
-                   "why": "Pirate Face is review-only and off by default: it states no reuse terms for its "
-                          "metadata, and its robots.txt disallows the API that holds the file lists "
-                          "(catalog/ADMISSION.md)",
-                   "terms": "unresolved: no metadata reuse terms; robots.txt disallows /api"},
-    # NostrFace: read-only relay connector, off by default. "permission" holds every record automatically
-    # (admission code source-permission, never the review queue) until the operator records a written grant.
-    "nostrface": {"module": "source_nostrface", "pointer": "document", "auto_publish": True, "default": False,
+    "pirateface": {"module": "source_pirateface", "pointer": "document", "auto_publish": True, "default": True,
+                   "why": None,
+                   "terms": "owner policy 2026-12-19: index public factual identifiers with upstream checks; "
+                            "robots.txt and absent metadata reuse terms do not hold records "
+                            "(catalog/ADMISSION.md)"},
+    "bitface": {"module": "source_bitface", "pointer": "document", "auto_publish": True, "default": True,
+                "why": None, "terms": "public factual metadata with pinned upstream comparison; owner policy "
+                                       "2026-12-19 (catalog/ADMISSION.md)"},
+    "huggingface": {"module": "source_huggingface", "pointer": "document", "auto_publish": True, "default": True,
+                    "why": None, "terms": "public upstream file identities and revision-pinned HTTPS downloads; "
+                                           "owner policy 2026-12-19 (catalog/ADMISSION.md)"},
+    # Signed public metadata is eligible by default. An explicit operator hold still pauses publication.
+    "nostrface": {"module": "source_nostrface", "pointer": "document", "auto_publish": True, "default": True,
                   "why": None,
-                  "permission": {"env": "OMI_NOSTRFACE_PERMISSION", "granted": "granted",
-                                 "why": "NostrFace has not granted permission to reuse or republish its catalog "
-                                        "(catalog/ADMISSION.md, NostrFace); every NostrFace record is held "
-                                        "automatically until the operator records a written grant with "
-                                        "OMI_NOSTRFACE_PERMISSION=granted"},
-                  "terms": "unresolved: no reuse terms for its signed catalog; permission asked, not granted"},
+                  "permission": {"env": "OMI_NOSTRFACE_PERMISSION", "granted": "granted", "blocked": "hold",
+                                 "why": "NostrFace records are held automatically by the operator setting "
+                                        "OMI_NOSTRFACE_PERMISSION=hold"},
+                  "terms": "public factual metadata with signature and upstream checks; owner policy 2026-12-19"},
 }
 SOURCES = tuple(SOURCE_SPECS)
 DEFAULT_SOURCES = tuple(k for k, v in SOURCE_SPECS.items() if v["default"])
@@ -115,11 +117,13 @@ NO_AUTO_PUBLISH = {k: v["why"] for k, v in SOURCE_SPECS.items() if not v["auto_p
 
 
 def source_hold(src, env=None):
-    """The source-level reason every record of src is held automatically (its permission is not granted), or None."""
+    """An explicit source-level hold under the operator policy, or None."""
     p = SOURCE_SPECS.get(src, {}).get("permission")
     if not p:
         return None
     env = os.environ if env is None else env
+    if p.get("blocked"):
+        return p["why"] if (env.get(p["env"]) or "").strip().lower() == p["blocked"] else None
     return None if (env.get(p["env"]) or "").strip().lower() == p["granted"] else p["why"]
 
 
@@ -397,7 +401,7 @@ class Settings:
     def __init__(self, mode="off", sources=DEFAULT_SOURCES, auto_publish=ALL, offline=False, max_requests=600,
                  timeout=30, retries=3, min_interval=1.0, cache_max_bytes=256 << 20, keep_runs=100,
                  log_max_bytes=1 << 20, queue_max=5000):
-        """auto_publish: ALL (every enabled source whose collection terms are resolved) or a list."""
+        """auto_publish: ALL (every enabled eligible source) or a list."""
         if mode not in MODES:
             raise IngestError("OMI_INGEST must be off, review or publish (got %r)" % mode)
         if auto_publish != ALL:
@@ -2256,8 +2260,7 @@ def build_parser():
     s.add_argument("--mode", choices=["review", "publish"], help="override OMI_INGEST")
     s.add_argument("--source", action="append", choices=SOURCES, help="override OMI_INGEST_SOURCES (repeatable)")
     s.add_argument("--auto-publish", action="append", choices=SOURCES,
-                   help="override OMI_INGEST_AUTO_PUBLISH (repeatable). pirateface is review-only and always "
-                        "refused; nostrface records stay held until OMI_NOSTRFACE_PERMISSION=granted")
+                   help="override OMI_INGEST_AUTO_PUBLISH (repeatable)")
     s.add_argument("--offline", action="store_true", help="use only cached source data")
     s.add_argument("--json", action="store_true", help="print the run summary as JSON (progress stays on stderr)")
     add_long_options(s)

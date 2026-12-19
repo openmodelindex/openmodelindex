@@ -426,9 +426,8 @@ standard input, never on a command line.
 ### Automatic catalog import (optional)
 
 A node can check public catalogs on a schedule and list new open-weight packages without
-anyone curating them: the 6529 AI registry (`6529`) and the OpenFace catalog (`openface`).
-Pirate Face (`pirateface`) is supported but off by default (see below). Import is **off by
-default**. It never downloads model weights, never seeds torrents and never runs anything it
+anyone curating them: 6529 AI, OpenFace, Pirate Face, Bit Face, Hugging Face and NostrFace.
+Import itself is **off by default**; enabling it selects all six sources unless you specify a list. It never downloads model weights, never seeds torrents and never runs anything it
 finds. It reads catalog metadata and matching Hugging Face metadata, and fetches bounded
 small non-LFS ancillary files to compare their hashes. It does not check the bytes served
 by torrent or IPFS sources. A listing
@@ -447,11 +446,10 @@ Every record from every source goes through the same objective rules
   to 7 days; budget deferrals are retried on the next run). Nothing for you to do.
 - **rejected**: invalid or unsafe data, a license the source and the upstream state
   differently, an upstream that gates access, two records that contradict each other,
-  duplicates, or anything a source's robots.txt or terms forbid. Rejected records are not
+  duplicates, or actual access restrictions. Rejected records are not
   stored; every run checks them again, so one that becomes valid is admitted then.
-- **review**: only a genuine permission question for a human: records of a source whose
-  terms for collecting its metadata are unresolved (Pirate Face, if you turn it on). The
-  queue is meant to stay empty.
+- **review**: a source restricted by the operator or an unknown importer reason. Public facts
+  do not wait for a catalog reuse grant. The queue is meant to stay empty.
 
 There are two modes:
 
@@ -494,14 +492,15 @@ automatically by the next publish run.
 | Setting | Default | Meaning |
 |---|---|---|
 | `OMI_INGEST` | `off` | `off`, `review` (dry run) or `publish` |
-| `OMI_INGEST_SOURCES` | `6529 openface` | sources to check |
-| `OMI_INGEST_AUTO_PUBLISH` | empty | empty or `all`: every enabled source whose collection terms are resolved; a list limits it; `none` publishes approved items only |
+| `OMI_INGEST_SOURCES` | `6529 openface pirateface bitface huggingface nostrface` | sources to check |
+| `OMI_INGEST_AUTO_PUBLISH` | empty | empty or `all`: every enabled source eligible under the operator policy; a list limits it; `none` publishes approved items only |
 | `OMI_INGEST_MAX_REQUESTS` | `600` | requests per source and run |
 | `OMI_INGEST_HOURS` | `1` | hours between runs in the container |
 
-Each run makes at most 600 requests per source, at least one second apart per site, and obeys
-robots.txt. A first run over a large catalog stops early and defers the rest; later runs
-continue from the local cache, so after some hours every package has been checked. Small
+Each run makes at most 600 requests per source, at least one second apart per site. Actual
+access failures are handled when encountered. Public factual metadata is eligible by default under the owner policy
+of 2026-12-19. A first run over a large catalog may defer evidence checks to later runs; the
+Hub recent feed and Pirate Face search inputs are bounded windows, not complete enumerations. Small
 upstream files (configs, tokenizers, model cards; at most 10 MiB, never LFS files and never
 files named as weights) are fetched once so their SHA-256 can be compared; this is what lets
 OpenFace records be verified.
@@ -525,28 +524,23 @@ while one is still going exits with status 3 and does nothing.
 - `openface`: OpenFace publishes a full catalog snapshot and invites anyone to mirror it.
   OMI takes only its identifiers (infohashes, file paths) and confirms every other fact with
   Hugging Face; OpenFace's own text is never copied.
-- `pirateface`: off by default and never published automatically. Its terms state no reuse
-  terms for its metadata, and its robots.txt disallows `/api`, the only place its torrents'
-  file lists are published. OMI always obeys robots.txt, so with Pirate Face turned on its
-  records are rejected with the reason `robots-disallowed` and checked again every run. If
-  Pirate Face ever allows `/api`, records that meet every other rule still go to the review
-  queue until its terms are clarified. It has no supported way to list its whole catalog, so
-  it is checked only for the repositories and search words in `OMI_PIRATEFACE_REPOS` and
-  `OMI_PIRATEFACE_QUERIES` (by default, the models named in the original list of magnets).
-- `nostrface`: off by default, read only. It reads the signed catalog on
-  `wss://relay.nostrface.co` (never writes to it) and checks every record with Hugging Face
-  like the other sources. NostrFace has not granted permission to reuse its catalog, so every
-  record is held automatically (reason `source-permission`, never the review queue). To turn
-  it on, add it to `OMI_INGEST_SOURCES` (for example `6529 openface nostrface`). Only after
-  NostrFace grants reuse in writing, also set `OMI_NOSTRFACE_PERMISSION=granted`; records that
-  meet every rule are then published like OpenFace ones. Optional limits:
-  `OMI_NOSTRFACE_MAX_EVENTS` (new events read per run, default 500), `OMI_NOSTRFACE_PAGE`
-  (100), `OMI_NOSTRFACE_TIME_BUDGET` (seconds, 120), `OMI_NOSTRFACE_AUTHORS` (accepted signing
-  keys; default the NostrFace indexer key). Original events are kept in `ingest/nostrface/`.
-  A full page with no verified timestamps, or a second containing at least 400 events (fewer with
-  a smaller byte budget), leaves backfill pending with an explicit reason instead of skipping
-  records. Dense seconds may require a future source pagination method to finish.
-  Details: [../catalog/ADMISSION.md](../catalog/ADMISSION.md).
+- `pirateface`: enabled by default. Public API metadata is checked against the pinned
+  Hugging Face revision. Robots rules and absent metadata reuse terms do not hold records.
+  Accept-first packages still require their source's own access process. Discovery is bounded
+  by the lead list, `OMI_PIRATEFACE_REPOS` and `OMI_PIRATEFACE_QUERIES`.
+- `bitface`: enabled by default. Reads the paginated public catalog and validates detail
+  manifests against Hugging Face. Currently requires a v1 torrent locator; v2 is retained
+  where supplied. No model weights or torrent payloads are fetched.
+- `huggingface`: enabled by default. Discovers 50 recent GGUF repositories plus supplied
+  leads and `OMI_HUGGINGFACE_REPOS` (space-separated repository ids). Complete single-file
+  GGUF/Basalt variants get commit-pinned HTTPS downloads. Projectors, adapters, imatrices
+  and split shards are not indexed as standalone models. This does not enumerate the whole Hub.
+- `nostrface`: enabled by default, read only. Signature, author, resource and upstream file
+  checks remain enforced. Optional `OMI_NOSTRFACE_PERMISSION=hold` pauses publication,
+  including previously staged batches. `OMI_NOSTRFACE_MAX_EVENTS` (500),
+  `OMI_NOSTRFACE_PAGE` (100), `OMI_NOSTRFACE_TIME_BUDGET` (120 seconds), and
+  `OMI_NOSTRFACE_AUTHORS` control its bounded relay reads. Original events remain in
+  `ingest/nostrface/`.
 
 Published records are signed with this node's own key (`keys/author.key`), exactly like
 `omi publish`. In v0.2.7 the container creates this key once when started with

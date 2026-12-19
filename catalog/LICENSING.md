@@ -1,5 +1,13 @@
 # Catalog data licensing (findings 2026-12-11, rechecked 2026-12-12 and 2026-12-13)
 
+Current owner decision, 2026-12-19: index public factual metadata by default. Pirate Face,
+NostrFace, Bit Face and direct Hugging Face records are eligible with normal identity and
+upstream checks. The absence of a metadata reuse license or a robots.txt rule is not a
+source-level hold. Actual sign-in/accept-first barriers remain enforced. No upstream grant is
+claimed by this decision. Earlier off/review-only conclusions below are historical and are
+superseded by this decision; [SOURCE-LEADS.md](SOURCE-LEADS.md) records the new sources.
+
+
 Status: findings behind catalog/initial and catalog/review (see catalog/README.md), the importer in
 node/importers and the optional scheduled ingestion (`omi ingest`).
 
@@ -95,10 +103,17 @@ The derivative packages declare Apache-2.0 on Hugging Face while their MiniMax b
 ## Hugging Face
 - Facts used: file paths, sizes, LFS SHA-256, git blob SHA-1 and declared license at a pinned revision, from the public API without a token. These are factual identifiers; model cards themselves are not copied.
 
-## Recommendation
-Ask Pirate Face for permission for automated /api reads and a metadata reuse license (see above). The other open source-level permission question is NostrFace (above, draft in outreach/nostrface.md); see catalog/ADMISSION.md.
-OpenFace: resolved on 2026-12-13 (see above). An explicit license on catalog.jsonl would still be welcome.
+## Current recommendation
+
+Use the 2026-12-19 public-metadata policy in [ADMISSION.md](ADMISSION.md). Pirate Face,
+NostrFace, Bit Face and direct Hugging Face variants are eligible after their factual checks.
+The old outreach drafts remain unsent history. More explicit source data licenses are welcome
+but are not prerequisites for indexing public factual identifiers under the owner's policy.
 
 ## Other sources checked
+
+- Bit Face and the supplied Aesoteric magnet are implemented and checked; Atomic Chat has
+  direct Hub listings. Swarm Finder is a research reference for further source coverage.
+  Findings and exact identifiers: [SOURCE-LEADS.md](SOURCE-LEADS.md).
 - Ollama registry manifests (registry.ollama.ai): layer digests are SHA-256 of the files; reuse terms for bulk metadata not checked.
 - Academic Torrents: robots.txt allows browse and details pages; terms for bulk metadata reuse not checked.

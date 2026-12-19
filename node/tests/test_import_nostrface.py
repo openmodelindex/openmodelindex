@@ -275,16 +275,23 @@ class Base(unittest.TestCase):
         return sm["reasons"]
 
 
-class DisabledByDefault(Base):
-    def test_not_a_default_source(self):
-        self.assertNotIn("nostrface", G.DEFAULT_SOURCES)
-        self.assertNotIn("nostrface", G.Settings.from_env({}).sources)
+class SourcePolicy(Base):
+    def test_public_metadata_is_enabled_by_default(self):
+        self.assertIn("nostrface", G.DEFAULT_SOURCES)
+        self.assertIn("nostrface", G.Settings.from_env({}).sources)
         self.assertIn("nostrface", G.Settings.from_env({"OMI_INGEST_SOURCES": "6529 nostrface"}).sources)
 
-    def test_nothing_fetched_unless_enabled(self):
+    def test_public_records_do_not_need_a_permission_flag_or_robots_read(self):
+        self.hf.add(REPO, REV, {p: (n, d) for p, n, d, _ in FILES})
+        self.nostr.events = [self.good_event()]
+        sm = self.run_ingest()
+        self.assertEqual(sm["counts"]["new-eligible"], 1)
+        self.assertFalse(any(url.endswith("/robots.txt") for url in self.hf.log))
+
+    def test_explicit_source_list_is_respected(self):
         self.nostr.events = [self.good_event()]
         web = []
-        s = G.Settings(mode="review", sources=G.DEFAULT_SOURCES, min_interval=0, retries=0, offline=True)
+        s = G.Settings(mode="review", sources=("6529", "openface"), min_interval=0, retries=0, offline=True)
         f = G.make_fetcher(os.path.join(self.home, "ingest", "cache"), offline=True, timeout=5, retries=0,
                            min_interval=0, opener=lambda req, timeout=None: web.append(req.full_url))
         with contextlib.redirect_stderr(io.StringIO()):
@@ -293,6 +300,7 @@ class DisabledByDefault(Base):
         self.assertFalse(os.path.exists(os.path.join(self.home, "ingest", "nostrface")))
 
     def test_permission_hold_is_source_level_and_automatic(self):
+        os.environ["OMI_NOSTRFACE_PERMISSION"] = "hold"
         self.hf.add(REPO, REV, {p: (n, d) for p, n, d, _ in FILES})
         self.nostr.events = [self.good_event()]
         sm = self.run_ingest()
@@ -330,7 +338,7 @@ class DisabledByDefault(Base):
         self.assertNotEqual(code, 0)
         self.assertEqual([it["source"] for it in self.staged_items()], ["nostrface"])
         # Permission revoked: the staged batch is not published, and it stays staged.
-        os.environ["OMI_NOSTRFACE_PERMISSION"] = ""
+        os.environ["OMI_NOSTRFACE_PERMISSION"] = "hold"
         self.relay.fail = False
         code, sm = self.run_raw()
         self.assertEqual(self.relay.listings(), [])
@@ -463,8 +471,9 @@ class Validation(Base):
 
 class Translation(Base):
     def test_dataset_and_relayed_pirate_face(self):
+        self.hf.add(REPO, REV, {p: (n, d) for p, n, d, _ in FILES})
         ds = sign(SEC_A, 2003, [t if t[0] != "type" else ["type", "dataset"] for t in model_tags(REPO, REV, X1, FILES)])
-        pf = sign(SEC_A, 2003, model_tags("acme/other", REV, X2, FILES, extra=[["category", "pirateface"]]),
+        pf = sign(SEC_A, 2003, model_tags(REPO, REV, X2, FILES, extra=[["category", "pirateface"]]),
                   "Imported from PirateFace torrent index.", T0 + 1)
         ds2 = sign(SEC_A, 2003, [["type", "dataset"] if t[0] == "type" else
                                  ["upstream", "https://huggingface.co/datasets/" + REPO] if t[0] == "upstream" else t
@@ -473,7 +482,9 @@ class Translation(Base):
         self.nostr.events = [ds, pf]
         sm = self.run_ingest()
         self.assertEqual(sm["reasons"].get("not-a-model"), 1, sm["reasons"])
-        self.assertEqual(sm["reasons"].get("relayed-restricted"), 1, sm["reasons"])
+        self.assertNotIn("relayed-restricted", sm["reasons"])
+        self.assertEqual(sm["counts"]["rejected"], 1)
+        self.assertEqual(sm["counts"]["new-eligible"], 1)
 
     def test_gated_upstream_rejected(self):
         self.hf.add(REPO, REV, {p: (n, d) for p, n, d, _ in FILES}, gated="manual")

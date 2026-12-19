@@ -1,0 +1,17 @@
+{
+  "checked_at": "2026-12-19",
+  "status": "unsigned; not published",
+  "source_post": "https://x.com/AesotericLabs/status/2134008267651293661",
+  "key": "hf:aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt@a7ad9bbd1001841e23cb8b311dba6e9c22550624#btih:c82ee0eefdc42b2b44661533a267bb8b2ee3a61b",
+  "files": 5,
+  "size_bytes": 407031087964,
+  "admission": "admit",
+  "notes": [
+    "derived from hf:beamster/DeepSeek-V4.1-Flash-1214-Sushi-STQ-2.7bpw (quantized); the base model's own license and the right to redistribute a derivative were not checked"
+  ],
+  "requests": {
+    "requests": 0,
+    "cache_hits": 5,
+    "not_modified": 0
+  }
+}

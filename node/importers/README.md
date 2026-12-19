@@ -14,8 +14,10 @@ Supported sources:
 |---|---|---|
 | OpenFace (`openface`) | `https://openface.co/api/v1/snapshot/catalog.jsonl` | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
 | 6529 AI (`6529`) | GitHub `6529-Collections/6529-ai` at a pinned commit: `pins/registry/index.json`, `pins/registry/manifests/<entry>.json`, `pins/ipfs.tsv` | IPFS folder CID (`i ipfs:`, kind 7864) |
-| Pirate Face (`pirateface`, review-only) | `https://pirateface.co/robots.txt`, `/s/<query>`, and `/api/torrents?repo=<repo>[&quant=<id>]` only while robots.txt allows /api (it does not on 2026-12-12) | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
-| NostrFace (`nostrface`, off by default, held until permission) | signed kind 2003 and 5 events of the indexer key on `wss://relay.nostrface.co`, read only through `nostr_read.py` (REQ and CLOSE only) by `omi ingest`; see `source_nostrface.py` and catalog/ADMISSION.md | BitTorrent v1 infohash (`x`, kind 2003) and v2 (`i btmh:`) |
+| Pirate Face (`pirateface`) | public `/s/<query>` and `/api/torrents?repo=<repo>[&quant=<id>]`, bounded by configured discovery inputs | BitTorrent v1 and v2 |
+| NostrFace (`nostrface`) | signed public kind 2003/5 events, read only, with signature and upstream checks | BitTorrent v1 and v2 |
+| Bit Face (`bitface`) | paginated `https://api.bitface.co/api/v1/models` and per-id file manifests | BitTorrent v1 and v2 (v1 currently required) |
+| Hugging Face (`huggingface`) | recent GGUF feed plus supplied/operator repos; pinned public API file identities | HTTPS for complete single-file GGUF/Basalt variants |
 | Hugging Face (cross-check only) | `https://huggingface.co/api/models/<repo>/revision/<rev>?blobs=true`, and optionally non-LFS files up to 10 MiB | none (no single package URL) |
 
 Licensing of each source's metadata: see `catalog/LICENSING.md`.
@@ -47,10 +49,9 @@ The cache defaults to `~/.cache/omi-import` (`--cache` or `OMI_IMPORT_CACHE`).
   answers are retried with backoff and `Retry-After`. Responses over 64 MiB are refused; only https
   URLs are fetched. `--timeout` sets the per-request timeout (default 60 s) and `--max-requests N`
   stops with an error after N network requests. Responses at a full commit or revision sha are
-  cached as immutable and reused unless `--refresh`. The two mutable pointers are revalidated on
-  every fetch: the OpenFace catalog with a conditional GET (`If-None-Match` / `If-Modified-Since`,
+  cached as immutable and reused unless `--refresh`. Mutable source pointers are revalidated on every fetch, including the OpenFace catalog with a conditional GET (`If-None-Match` / `If-Modified-Since`,
   so an unchanged catalog costs one small request), and the 6529-ai `main` branch with one GitHub
-  API request.
+  API request. Bit Face pages, the Hub recent feed and repository heads use conditional GETs too.
 - `convert` turns cached metadata into `OUT/initial.jsonl`, `OUT/review.jsonl`, `OUT/claims.jsonl`
   and `OUT/summary.json` (counts, every rejection with its reason, review reasons, notes and related
   packages). `--dry-run` prints the summary and writes nothing. `--offline` never touches the network.
@@ -219,24 +220,28 @@ objective admission rules of [catalog/ADMISSION.md](../../catalog/ADMISSION.md) 
 node/lib/omi_admission.py): rejected, deferred and retried, admitted with the license shown as
 declared, or, only for a genuine permission question, the review queue.
 
-## Pirate Face (review-only)
+## Pirate Face
 
-`source_pirateface.py`. Pirate Face has no supported bulk enumeration, so discovery is bounded and
-set by the operator: the 11 issue #3 leads (`LEADS`), exact repository ids in
-`OMI_PIRATEFACE_REPOS` and search terms in `OMI_PIRATEFACE_QUERIES` (both space-separated; the
-default queries are the lead model names). Every lead infohash is looked up in Pirate Face's public
-metadata; a hash that is not there, or that sits behind accept-first terms (`magnet: null` plus a
-`terms` object), is held for review and never used. The importer honors robots.txt with RFC 9309
-longest-match rules; while /api is disallowed it only checks the search page and holds everything
-for review. When /api is allowed, files and hashes come from `/api/torrents`, sizes, LFS SHA-256,
-license and base-model relations from Hugging Face at the revision Pirate Face names, and locators
-are the btih/btmh of the public magnet (trackers and web seeds are not copied). Every record is
-`review` (no stated reuse license for the metadata); holds come back as rejects with
-`"hold": True` and a reason starting with "held for review:". Scheduled ingestion maps those holds
-to admission codes: robots.txt and accept-first terms are rejects (`robots-disallowed`,
-`access-restricted`), an upstream that cannot be read is deferred and retried; none reaches the
-review queue. `lead_report()` gives the per-lead
-outcome, `duplicates(tmpl, node)` the node listings sharing a locator. Findings: catalog/LICENSING.md.
+`source_pirateface.py` reads public metadata by default under the owner's 2026-12-19 policy.
+A robots.txt rule or absent metadata reuse license is not a source-level hold. Discovery stays
+bounded: all original eleven issue #3 leads plus the Aesoteric lead, exact repositories in
+`OMI_PIRATEFACE_REPOS`, and queries in `OMI_PIRATEFACE_QUERIES`. Every locator is looked up in
+public source metadata and every declared file is compared with its pinned Hub revision.
+Actual accept-first responses are rejected as `access-restricted`; missing evidence is deferred
+and retried. No account or terms are accepted. Only btih/btmh locators are copied, never trackers,
+web seeds or descriptions. `lead_report()` reports outcomes. See [source leads](../../catalog/SOURCE-LEADS.md).
+
+## Bit Face and direct Hugging Face
+
+`source_bitface.py` follows all catalog pages and verifies each per-model file manifest with
+Hugging Face; malformed identities, counts, sizes and hashes are rejected. The adapter reuses
+the existing declared-manifest comparison without treating Bit Face as the model publisher.
+
+`source_huggingface.py` reads a bounded recent GGUF feed and supplied/configured repositories
+(`OMI_HUGGINGFACE_REPOS`). Each complete single-file GGUF/Basalt variant is a package with a
+commit-pinned HTTPS locator and upstream LFS SHA-256 and size. It does not download model bytes
+or manufacture torrents. Projectors, adapters, imatrices and split shards are excluded as
+standalone models. Full multi-file repositories still need a package locator from another source.
 
 ## Functions for scheduled ingestion
 
@@ -248,7 +253,7 @@ outcome, `duplicates(tmpl, node)` the node listings sharing a locator. Findings:
 | `Fetcher.get(url)` / `get_json(url)` | body / parsed JSON | cache first (immutable URLs only) |
 | `Fetcher.get_fresh(url)` / `get_json_fresh(url)` | `(body, meta, changed)` / `(obj, meta, changed)` | conditional GET with the cached ETag / Last-Modified; 304 returns the cached body with `changed=False`; offline returns the cache with `changed=False` |
 | `source_openface.fetch_fresh(fetcher)` | `(data, meta, changed)` for catalog.jsonl | one request; `meta` has `sha256`, `fetched_at`, `checked_at`, `etag` |
-| `source_pirateface.fetch_fresh(fetcher)` | `(body, meta, changed)`: robots.txt plus the configured search pages | one conditional GET each |
+| `source_pirateface.fetch_fresh(fetcher)` | `(body, meta, changed)`: configured public search pages | one conditional GET each |
 | `source_6529.latest_commit(fetcher, ref="main")` | `(sha, committer_time_unix)` | one GitHub API request (revalidated, not trusted from cache); also caches the answer under the full sha |
 | `source_6529.resolve_commit(fetcher, ref)` | `(sha, time)` | none for a cached full sha; a branch name goes through `latest_commit` |
 | `content_identity(tmpl)` | hex SHA-256 | none |
@@ -280,5 +285,5 @@ rebuilds the fixture cache from a real cache.
 - Academic Torrents: torrents with v1 infohashes and a browse category for models; robots.txt
   allows `/browse.php` and `/details/`. Listings lack per-file SHA-256, so imports would have
   `files_complete=false` unless matched against an upstream source.
-- Hugging Face alone gives facts but no package-level locator, so it is a cross-check, not a source
-  of listings.
+- Hugging Face multi-file repositories have no single package locator. The direct source above
+  indexes supported complete single-file variants, while other sources supply multi-file packages.

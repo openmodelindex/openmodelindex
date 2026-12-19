@@ -3,9 +3,9 @@
     python3 -m unittest discover -s node/tests -p 'test_import_pirateface.py'
 
 Fixtures in node/importers/tests/fixtures/pirateface are public metadata answers recorded on
-2026-12-12 (pirateface.co robots.txt, /s/<query>, /api/torrents?repo=..., Hugging Face model API at
-pinned revisions), trimmed to the fields the importer reads. Nothing here touches the network:
-every request goes to FixtureOpener.
+2026-12-12, plus one public search row on 2026-12-18: pirateface.co robots.txt, /s/<query>,
+/api/torrents?repo=..., and Hugging Face model API at pinned revisions. They are trimmed to the
+fields the importer reads. Nothing here touches the network: every request goes to FixtureOpener.
 """
 import copy
 import email.message
@@ -147,19 +147,35 @@ class RobotsAgentMatch(unittest.TestCase):
         self.assertTrue(PF.api_allowed(rp))
 
 
-class RobotsRespected(Base):
-    def test_recorded_robots_blocks_api(self):
+class PublicMetadata(Base):
+    def test_public_api_is_used_without_a_robots_gate(self):
         f, op = self.fetcher(allow=False)
-        items = list(PF.gather(f, repos=[], queries=["GLM-5.3-Flash"]))
-        self.assertFalse([u for u in op.calls if "/api/" in u], "no /api request while robots.txt disallows it")
-        self.assertTrue(items and all(k == "reject" and it["hold"] for k, it in items))
+        items = list(PF.gather(f, repos=[], queries=[]))
+        self.assertTrue([u for u in op.calls if "/api/" in u])
+        self.assertNotIn(PF.ROBOTS_URL, op.calls)
+        self.assertEqual(len([r for k, r in items if k == "ok"]), 11)
         rows = {r["btih"]: r for r in PF.lead_report(items)}
-        self.assertEqual(len(rows), 11)
-        self.assertTrue(all(r["status"] == "held for review" for r in rows.values()))
-        self.assertIn("not in the public search results", rows["cf0e8badfd27dedc8df2fff7c4c2699a7ceb67c5"]["reasons"][0])
-        self.assertIn("listed in Pirate Face search", rows["d6ce0fe52e7d15a933d6e8f27e5f07291fc1c9fa"]["reasons"][0])
-        others = [it for _, it in items if it["id"].startswith("GCSA-AiLab/GLM-5.3-Flash-Abliterated-LoRA-GGUF@")]
-        self.assertTrue(others and "robots.txt" in others[0]["reason"])
+        self.assertEqual(len(rows), 12)
+        self.assertFalse(any("robots.txt" in reason for row in rows.values() for reason in row["reasons"]))
+
+    def test_aesoteric_is_admitted_after_complete_upstream_comparison(self):
+        import omi_admission as A
+        lead = LEAD["c82ee0eefdc42b2b44661533a267bb8b2ee3a61b"]
+        f, op = self.fetcher(allow=False)
+        items = list(PF.gather(f, leads=[lead], repos=[], queries=[], small_files=True))
+        self.assertEqual([k for k, _ in items], ["ok"])
+        rec = items[0][1]
+        self.assertEqual(rec.btmh, lead["btmh"])
+        self.assertEqual(rec.revision, "a7ad9bbd1001841e23cb8b311dba6e9c22550624")
+        self.assertEqual(A.decide([A.code_for_review(r, rec, C) for r in rec.review_reasons]), A.ADMIT)
+        self.assertTrue(any(c["claim"] == "origin_match" and c["result"] == "confirmed" for c in rec.claims))
+        self.assertEqual(next(f["role"] for f in rec.files if f["path"].endswith(".basalt")), "weights")
+        self.assertFalse(any(url.endswith((".basalt", ".npz")) for url in op.calls))
+        rows = PF.parse_search(op.body(PF.search_url(lead["query"]))[1].decode())
+        match = next(row for row in rows if row["btih"] == lead["btih"])
+        self.assertEqual(match["repo"], lead["repo"])
+        self.assertEqual(match["btmh"], lead["btmh"])
+        self.assertEqual(match["revision"], "a7ad9bbd1001841e23cb8b311dba6e9c22550624")
 
     def test_fetch_fresh_pointer(self):
         f, op = self.fetcher(allow=False)
@@ -172,7 +188,7 @@ class RobotsRespected(Base):
 
 
 class Leads(Base):
-    """The 11 issue #3 leads against the recorded public answers (robots permission simulated)."""
+    """Original issue #3 leads and the later Aesoteric lead against recorded public answers."""
 
     @classmethod
     def setUpClass(cls):
@@ -187,7 +203,7 @@ class Leads(Base):
     def test_every_lead_has_an_outcome(self):
         rows = PF.lead_report(self.items)
         self.assertEqual([r["btih"] for r in rows], [l["btih"] for l in PF.LEADS])
-        self.assertEqual(len(self.ok), 10)
+        self.assertEqual(len(self.ok), 11)
         self.assertNotIn("eligible", [r["status"] for r in rows])
 
     def test_inkling_revision_missing_upstream_is_held(self):
@@ -203,7 +219,7 @@ class Leads(Base):
             self.assertTrue(r.title.startswith(LEAD[x]["repo"]))
             self.assertNotIn("Pirate Face", r.title)
             self.assertEqual(r.cls, "review")
-            self.assertIn(PF.SOURCE_POLICY_REASON, r.review_reasons)
+            self.assertFalse(any("reuse license" in reason for reason in r.review_reasons))
             self.assertEqual(r.downloads, [])
             tmpl, _ = C.build_listing(r)
             self.assertEqual(V.validate_event(tmpl, template=True), [])
@@ -347,10 +363,11 @@ class Cases(Base):
         a = argparse.Namespace(source=["pirateface"], no_hf=True, hf_small_files=False, cache=self.tmp)
         items = list(IA.gather(a, f, None))
         self.assertIn("pirateface", IA.SOURCES)
-        self.assertTrue(items and all(k == "reject" and it.get("hold") for k, it in items))
+        self.assertTrue(any(k == "ok" for k, it in items))
+        self.assertTrue(any("/api/torrents" in url for url in op.calls))
 
-    def test_auto_publish_refused(self):
-        self.assertFalse(PF.AUTO_PUBLISH_PERMITTED)
+    def test_auto_publish_permitted(self):
+        self.assertTrue(PF.AUTO_PUBLISH_PERMITTED)
 
 
 if __name__ == "__main__":

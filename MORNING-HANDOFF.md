@@ -1,5 +1,9 @@
 # Handoff: OMI node and simplified deployment (2026-12-12)
 
+Current source-integration and 0.2.8 deployment handoff:
+[DEPLOYMENT-HANDOFF-2026-12-19.md](DEPLOYMENT-HANDOFF-2026-12-19.md).
+The material below is historical.
+
 ## Update, afternoon: one sample node, easy replication
 
 The deployment plan is now: GitHub for source, releases and snapshots; `openmodelindex.org` as a

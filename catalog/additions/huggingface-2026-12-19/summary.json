@@ -1,0 +1,10 @@
+{
+  "status": "unsigned; not published",
+  "checked_at": "2026-12-19",
+  "repository": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+  "revision": "be02fed9b4b2145d47068a2589e4cfcfef374b56",
+  "listings": 13,
+  "locator": "commit-pinned HTTPS file",
+  "weights_downloaded": false,
+  "excluded": "projectors, adapter and split shards"
+}

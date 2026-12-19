@@ -6,7 +6,7 @@
 Every class of reason is covered (a: rejected, b: deferred and retried, c: admitted with a note,
 d: a question for a human), and so are the transition defer -> evidence appears -> admit, that
 reconcile never approves in bulk, that it is idempotent, its checks of published listings, and
-that the Pirate Face importer obeys robots.txt inside an ingest run. Fixtures are the fake sources
+that public Pirate Face records can publish after upstream checks. Fixtures are the fake sources
 of test_ingest.py and the recorded Pirate Face answers of test_import_pirateface.py; nothing goes
 to the network.
 """
@@ -504,9 +504,8 @@ class Reconcile(T.Base):
         self.assertIn("--apply", out)
 
 
-class Robots(T.Base):
-    """The Pirate Face importer inside an ingest run: robots.txt is always obeyed and the source never
-    publishes on its own."""
+class PirateFace(T.Base):
+    """Public Pirate Face metadata is eligible without a source-level permission hold."""
 
     def setUp(self):
         T.Base.setUp(self)
@@ -525,23 +524,28 @@ class Robots(T.Base):
             code, sm = G.Ingest(self.node, s, fetcher=f, relay=self.relay, signer=self.signer).run()
         return code, sm, op
 
-    def test_robots_disallow_api_is_obeyed(self):
+    def test_public_metadata_is_not_blocked_by_robots(self):
         code, sm, op = self.run_pf()
         self.assertEqual(code, 0, sm["errors"])
-        self.assertFalse([u for u in op.calls if "/api/" in u], op.calls)
-        self.assertEqual(sm["outcomes"]["reject"].get("robots-disallowed"), len(self.P.PF.LEADS))
-        self.assertEqual(self.queue(), {})                 # never queued for a human
-        self.assertEqual(self.state().get("deferred"), {})
-        self.assertEqual(self.relay.store, {})
+        self.assertTrue([u for u in op.calls if "/api/" in u], op.calls)
+        self.assertNotIn("robots-disallowed", sm["outcomes"].get("reject", {}))
+        self.assertEqual(self.queue(), {})
+        self.assertTrue(any("aesoteric/" in G.import_key(ev) for ev in self.relay.listings()))
 
-    def test_with_api_allowed_pirate_face_still_never_publishes(self):
-        code, sm, op = self.run_pf({self.P.PF.ROBOTS_URL: (200, self.P.ALLOW_ROBOTS)})
+    def test_public_listing_and_labels_publish_once(self):
+        code, sm, op = self.run_pf()
         self.assertEqual(code, 0, sm["errors"])
-        self.assertEqual(self.relay.listings(), [])
-        self.assertNotIn("admit", sm["outcomes"])
-        for e in self.queue().values():
-            self.assertEqual(e["class"], "review")
-            self.assertIn("source-review-only", [r["code"] for r in e["reasons"]])
+        listings = self.relay.listings()
+        self.assertTrue(listings)
+        self.assertTrue(self.relay.labels())
+        self.assertEqual(self.queue(), {})
+        self.assertNotIn("source-review-only", sm["outcomes"].get("review", {}))
+        for ev in listings:
+            self.assertEqual(V.validate_event(ev), [])
+        code, again, _ = self.run_pf()
+        self.assertEqual(code, 0, again["errors"])
+        self.assertEqual(again["counts"]["published_listings"], 0)
+        self.assertEqual(len(self.relay.listings()), len(listings))
 
 
 if __name__ == "__main__":

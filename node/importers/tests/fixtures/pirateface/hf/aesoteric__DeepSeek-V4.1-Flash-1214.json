@@ -1,0 +1,97 @@
+{
+ "id": "aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt",
+ "sha": "a7ad9bbd1001841e23cb8b311dba6e9c22550624",
+ "gated": false,
+ "lastModified": "2026-12-15T18:29:01.000Z",
+ "createdAt": "2026-12-15T17:58:04.000Z",
+ "siblings": [
+  {
+   "rfilename": ".gitattributes",
+   "blobId": "82866f8abb3571e65282530800a849420e1b6cdd",
+   "size": 1605
+  },
+  {
+   "rfilename": "DeepSeek-V4.1-Flash-1214-STQ-2.7bpw-Basalt.basalt",
+   "blobId": "54c7a0b3345d047b5f8319460247e0a72c207e2a",
+   "size": 407031028871,
+   "lfs": {
+    "sha256": "c0ae23e6aa0b83a43d3b3eefe7351d05fd598ba33c232eef32b07c02d6a1d395",
+    "size": 407031028871,
+    "pointerSize": 137
+   }
+  },
+  {
+   "rfilename": "LICENSE",
+   "blobId": "d84f527e101b2cdd171e2b14253f84ea4fedabe9",
+   "size": 1065
+  },
+  {
+   "rfilename": "NOTICE",
+   "blobId": "fdb3d89e0a28bff572227456311d786199f71c49",
+   "size": 3210
+  },
+  {
+   "rfilename": "README.md",
+   "blobId": "f22306a9c05c03eef51d3aef798c6a2479b4a781",
+   "size": 13038
+  },
+  {
+   "rfilename": "abliteration-edit.npz",
+   "blobId": "813668819458e6dadf7691acbdea5af5ffddd6f6",
+   "size": 41780,
+   "lfs": {
+    "sha256": "e87d7e146be0a6ef1d380fdc4f2e86f3f0599d5d4113c7ae8de460234b549346",
+    "size": 41780,
+    "pointerSize": 130
+   }
+  }
+ ],
+ "cardData": {
+  "license": "mit",
+  "library_name": "basalt",
+  "base_model": [
+   "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+   "beamster/DeepSeek-V4.1-Flash-1214-Sushi-STQ-2.7bpw",
+   "mixture88/DeepSeek-V4.1-Flash-1214-STQ-2.5-Basalt"
+  ],
+  "base_model_relation": "quantized",
+  "pipeline_tag": "image-text-to-text",
+  "tags": [
+   "deepseek",
+   "deepseek_v41",
+   "moe",
+   "basalt",
+   "stq",
+   "quantized",
+   "ampere",
+   "hopper",
+   "blackwell",
+   "local-inference",
+   "vision",
+   "tool-calling",
+   "uncensored",
+   "abliterated"
+  ]
+ },
+ "tags": [
+  "basalt",
+  "deepseek",
+  "deepseek_v41",
+  "moe",
+  "stq",
+  "quantized",
+  "ampere",
+  "hopper",
+  "blackwell",
+  "local-inference",
+  "vision",
+  "tool-calling",
+  "uncensored",
+  "abliterated",
+  "image-text-to-text",
+  "base_model:beamster/DeepSeek-V4.1-Flash-1214-Sushi-STQ-2.7bpw",
+  "base_model:quantized:beamster/DeepSeek-V4.1-Flash-1214-Sushi-STQ-2.7bpw",
+  "license:mit",
+  "region:us"
+ ]
+}

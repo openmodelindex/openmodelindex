@@ -328,7 +328,7 @@ class Classification(Base):
         self.assertNotIn("must not be copied", tmpl_contents)
 
     def test_review_only_source_never_auto_publishes(self):
-        """A source whose collection terms are unresolved (Pirate Face) never publishes on its own, whatever
+        """An explicit operator hold on a source prevents publishing, whatever
         OMI_INGEST_AUTO_PUBLISH says: records that meet every rule wait for a human."""
         from unittest import mock
         with mock.patch.dict(G.NO_AUTO_PUBLISH, {"openface": "test: terms unresolved"}):
@@ -340,8 +340,8 @@ class Classification(Base):
         self.assertEqual(of["class"], "review")
         self.assertEqual([r["code"] for r in of["reasons"]], ["source-review-only"])
         self.assertEqual(sm["queue"]["needs_human"], 1)
-        self.assertNotIn("pirateface", G.DEFAULT_SOURCES)
-        self.assertIn("pirateface", G.NO_AUTO_PUBLISH)
+        self.assertIn("pirateface", G.DEFAULT_SOURCES)
+        self.assertNotIn("pirateface", G.NO_AUTO_PUBLISH)
 
     def test_published_listing_and_labels(self):
         code, sm = self.run_ingest()
@@ -390,17 +390,17 @@ class Classification(Base):
             G.Settings.from_env({"OMI_INGEST": "review", "OMI_INGEST_SOURCES": "6529 nowhere"})
         s = G.Settings.from_env({"OMI_INGEST": "publish", "OMI_INGEST_AUTO_PUBLISH": "openface pirateface 6529"})
         allowed, warnings = s.effective_auto()
-        self.assertEqual(allowed, ["openface", "6529"])
-        self.assertEqual(len(warnings), 1)                       # pirateface: refused
-        self.assertIn("refused", warnings[0])
+        self.assertEqual(allowed, ["openface", "pirateface", "6529"])
+        self.assertEqual(warnings, [])
         d = G.Settings.from_env({})
         self.assertEqual(d.mode, "off")
-        self.assertEqual(d.sources, ["6529", "openface"])        # Pirate Face is off by default
-        self.assertEqual(d.effective_auto(), (["6529", "openface"], []))   # empty: every resolved source
+        expected = ["6529", "openface", "pirateface", "bitface", "huggingface", "nostrface"]
+        self.assertEqual(d.sources, expected)
+        self.assertEqual(d.effective_auto(), (expected, []))
         s = G.Settings.from_env({"OMI_INGEST_SOURCES": "6529 openface pirateface"})
         allowed, warnings = s.effective_auto()
-        self.assertEqual(allowed, ["6529", "openface"])
-        self.assertTrue(warnings and "pirateface" in warnings[0])
+        self.assertEqual(allowed, ["6529", "openface", "pirateface"])
+        self.assertEqual(warnings, [])
         self.assertEqual(G.Settings.from_env({"OMI_INGEST_AUTO_PUBLISH": "none"}).effective_auto(), ([], []))
         self.assertEqual(G.Settings.from_env({"OMI_INGEST_AUTO_PUBLISH": "all"}).auto_publish, G.ALL)
         code, sm = self.run_ingest(mode="off")

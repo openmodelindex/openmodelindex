@@ -381,7 +381,7 @@ def license_from_spdx(value):
 # ---------------------------------------------------------------- files and roles
 
 WEIGHT_EXT = (".safetensors", ".gguf", ".bin", ".pt", ".pth", ".ckpt", ".onnx", ".h5", ".msgpack", ".pkl",
-              ".npz", ".tflite", ".mlmodel", ".nemo", ".pte", ".ggml")
+              ".npz", ".tflite", ".mlmodel", ".nemo", ".pte", ".ggml", ".basalt")
 PICKLE_EXT = (".bin", ".pt", ".pth", ".ckpt", ".pkl")
 
 

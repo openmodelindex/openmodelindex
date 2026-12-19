@@ -35,16 +35,17 @@
 #   OMI_INGEST       automatic catalog import: off (default), publish (publish every record that meets
 #                    the objective admission rules, catalog/ADMISSION.md; recommended once import is on)
 #                    or review (a dry run of the same rules; never publishes)
-#   OMI_INGEST_SOURCES  sources to check (default "6529 openface"; pirateface is off by default)
-#   OMI_INGEST_AUTO_PUBLISH  empty or all: every enabled source whose collection terms are resolved; a
-#                    list limits it; none: approved items only (pirateface never publishes on its own)
+#   OMI_INGEST_SOURCES  sources to check (default "6529 openface pirateface bitface huggingface nostrface")
+#   OMI_INGEST_AUTO_PUBLISH  empty or all: every enabled eligible source; a
+#                    list limits it; none: approved items only
 #   OMI_INGEST_HOURS hours between import runs (default 1; 0 disables)
 #   OMI_INGEST_MAX_REQUESTS, _TIMEOUT, _CACHE_MB, _KEEP_RUNS, _QUEUE_MAX, _FIRST_DELAY, _OFFLINE, OMI_PROGRESS,
 #   OMI_PROGRESS_INTERVAL, OMI_STOP_TIMEOUT and OMI_NOSTRFACE_*  import limits, progress and the NostrFace
-#                    source (held until OMI_NOSTRFACE_PERMISSION=granted); empty uses the built-in default
+#                    source (OMI_NOSTRFACE_PERMISSION=hold pauses it); empty uses the built-in default
 #   In publish mode the container creates the node's author key once (on the data volume) if it has none.
 #   OMI_PIRATEFACE_REPOS / OMI_PIRATEFACE_QUERIES  Hugging Face repo ids / search words to look up on
-#                    Pirate Face (it has no supported way to list its whole catalog; review-only)
+#                    Pirate Face (bounded discovery, not its entire catalog)
+#   OMI_HUGGINGFACE_REPOS  additional public Hub repository ids for direct-file discovery
 #   OMI_WEB_DONATE_ENABLED=true, OMI_WEB_DONATE_ADDRESSES="Bitcoin | Bitcoin | bc1...; Monero | Monero | 4..." and
 #   OMI_WEB_DONATE_TEXT show an optional support page (off by default)
 #   OMI_IMAGE        node image (default: the 0.2 release line on ghcr.io)
@@ -76,11 +77,12 @@ services:
       OMI_BACKUP_HOURS: ${OMI_BACKUP_HOURS:-24}
       OMI_BACKUP_KEEP: ${OMI_BACKUP_KEEP:-14}
       OMI_INGEST: ${OMI_INGEST:-off}
-      OMI_INGEST_SOURCES: ${OMI_INGEST_SOURCES:-6529 openface}
+      OMI_INGEST_SOURCES: ${OMI_INGEST_SOURCES:-6529 openface pirateface bitface huggingface nostrface}
       OMI_INGEST_AUTO_PUBLISH: ${OMI_INGEST_AUTO_PUBLISH:-}
       OMI_INGEST_HOURS: ${OMI_INGEST_HOURS:-1}
       OMI_PIRATEFACE_REPOS: ${OMI_PIRATEFACE_REPOS:-}
       OMI_PIRATEFACE_QUERIES: ${OMI_PIRATEFACE_QUERIES:-}
+      OMI_HUGGINGFACE_REPOS: ${OMI_HUGGINGFACE_REPOS:-}
       # Import limits and progress; empty uses the built-in default (see docs/operator-guide.md).
       OMI_INGEST_MAX_REQUESTS: ${OMI_INGEST_MAX_REQUESTS:-}
       OMI_INGEST_TIMEOUT: ${OMI_INGEST_TIMEOUT:-}
@@ -92,7 +94,7 @@ services:
       OMI_PROGRESS: ${OMI_PROGRESS:-}
       OMI_PROGRESS_INTERVAL: ${OMI_PROGRESS_INTERVAL:-}
       OMI_STOP_TIMEOUT: ${OMI_STOP_TIMEOUT:-}
-      # NostrFace (off by default; records are held until OMI_NOSTRFACE_PERMISSION=granted).
+      # NostrFace public metadata is enabled; OMI_NOSTRFACE_PERMISSION=hold pauses publication.
       OMI_NOSTRFACE_PERMISSION: ${OMI_NOSTRFACE_PERMISSION:-}
       OMI_NOSTRFACE_RELAY: ${OMI_NOSTRFACE_RELAY:-}
       OMI_NOSTRFACE_AUTHORS: ${OMI_NOSTRFACE_AUTHORS:-}

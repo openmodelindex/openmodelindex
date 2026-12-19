@@ -45,9 +45,9 @@ issue). Kind 7864 is unclaimed; registering it blocks public interoperability. n
 converts OpenFace and 6529 AI metadata; catalog/initial has 27 permissive listings, catalog/review 6
 conditional ones. `omi ingest` imports 6529 and OpenFace on a schedule under objective admission
 rules with no routine human step (catalog/ADMISSION.md); the OpenFace terms were resolved on
-2026-12-13. Pirate Face and NostrFace stay off until their terms or permission are settled.
+2026-12-13. The owner changed this on 2026-12-19: public Pirate Face and NostrFace metadata are enabled, alongside Bit Face and direct Hugging Face variants.
 
-Remaining: resolve provisional kind 7864 and identifier conventions with upstream maintainers, and test broader NIP-35 client compatibility and pure-v2 interoperability. Do not publish provisional events to unrelated relays. OpenFace/6529 source terms and scheduled metadata import are implemented; Pirate Face/NostrFace permission work remains open. Keep pinned provenance and complete versus partial manifests distinct. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.
+Remaining: resolve provisional kind 7864 and identifier conventions with upstream maintainers, and test broader NIP-35 client compatibility and pure-v2 interoperability. Do not publish provisional events to unrelated relays. OpenFace/6529 source terms and scheduled metadata import are implemented; The 2026-12-19 public-metadata policy removes the old Pirate Face/NostrFace permission holds. Keep pinned provenance and complete versus partial manifests distinct. Never infer package equivalence from shared weights. No weight downloads or duplicate swarms.
 
 ## 4. Public discovery and deployment
 

@@ -1,6 +1,6 @@
 # Open Model Index: founding brief and implementation priorities
 
-Reconciled 2026-12-12, with the admission-policy and public-explanation clarification updated 2026-12-14. This is a product-level continuity document for maintainers and coding agents, not a protocol specification or a claim that all requirements have been met. Follow the protocol/schema for technical details. Update this brief when the owner changes direction; do not treat experimental implementation choices as new product requirements.
+Reconciled 2026-12-12, with the public-metadata source policy updated 2026-12-19. This is a product-level continuity document for maintainers and coding agents, not a protocol specification or a claim that all requirements have been met. Follow the protocol/schema for technical details. Update this brief when the owner changes direction; do not treat experimental implementation choices as new product requirements.
 
 ## Purpose
 
@@ -15,14 +15,18 @@ Open weights matter because people should be able to possess, study and run mode
 
 | Source | Location | Role and current status |
 |---|---|---|
-| Pirate Face | https://pirateface.co/ | Original discovery lead; separate from OpenFace. Connector exists but is off by default and not an active publishing source: robots.txt blocks its API and metadata reuse terms remain unresolved. See catalog/ADMISSION.md and issue #3. |
+| Pirate Face | https://pirateface.co/ | Original discovery lead; separate from OpenFace. Enabled by default under the owner's 2026-12-19 public-metadata policy; the public API is checked against pinned Hugging Face files. See catalog/ADMISSION.md and issue #3. |
 | Ryan Lee X post | https://x.com/ryanleeminimax/status/2131217573538922671 | Eleven supplied magnet hashes, none in the original 27 records. Exact hashes and model names preserved in issue #3. Verify against authorized public metadata and upstream license evidence before publication. |
 | OpenFace | https://openface.co/ ; https://x.com/openface_ai/status/2131105029839003772 ; https://github.com/openface-ai/openface | Torrent catalog; 15 original seed records. Source terms resolved on 2026-12-13 for bounded identifier import with upstream checks; one of the default sources when import is enabled. See catalog/LICENSING.md and issue #1. |
 | 6529 AI | https://6529.io/ai/models/pinned ; https://github.com/6529-Collections/6529-ai | IPFS pins; 12 seed records. Use permitted registry metadata and preserve attribution/NOTICE. 6529 is the archive, not the publisher. |
-| Hugging Face | https://huggingface.co/ | Upstream revision, license and file-manifest evidence. Not an archive feed by itself. |
-| NostrFace | https://nostrface.co/ | Read-only connector exists, off by default and held pending catalog reuse permission. Not an active publishing source. See catalog/ADMISSION.md. |
+| Hugging Face | https://huggingface.co/ | Upstream revision, license and file-manifest evidence; also a default discovery source for direct single-file GGUF/Basalt downloads, using a bounded recent feed and explicit repositories. |
+| NostrFace | https://nostrface.co/ | Read-only signed catalog connector, enabled by default with signature and upstream file checks. An explicit operator hold can pause publication. See catalog/ADMISSION.md. |
+| Bit Face | https://bitface.co/ | Added 2026-12-18: torrent source, 82 models observed through its public paginated API. Revision-pinned file manifests and separate v1/v2 magnets available. Paginated connector implemented and enabled by default, with pinned upstream checks. See catalog/SOURCE-LEADS.md. |
+| Aesoteric X post | https://x.com/AesotericLabs/status/2134008267651293661 | Added 2026-12-18: exact DeepSeek 1214 Basalt magnet matched to Pirate Face public search and upstream Hugging Face revision. Appended to the existing connector's leads; all five files checked against the pinned upstream manifest, unsigned listing prepared. See catalog/SOURCE-LEADS.md. |
+| Atomic Chat model post | https://x.com/atomic_chat_hq/status/2134064194043736527 | Direct HF lead: AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF, pinned and covered by the new Hub importer. |
+| Swarm Finder | https://x.com/_QCAI/status/2133888633434521784 ; https://swarm.qcai.uk/ ; https://github.com/chloecaffeinexo/swarm-finder | Source inventory and publisher-magnet discovery reference; inspected as text, not executed. See catalog/SOURCE-LEADS.md. |
 
-The 27 records in catalog/initial are a historical pilot dataset, not a coverage goal. Discover new eligible records from sources whose access and metadata reuse terms permit import, not just the original selection. Keep restricted connectors inactive until those questions are resolved. Preserve source links and explicit reasons for every rejected/review item. Ollama and Academic Torrents were investigated as possible further sources, not approved integrations.
+The 27 records in catalog/initial are a historical pilot dataset, not a coverage goal. Discover new eligible records from public sources, not just the original selection. Owner policy updated 2026-12-19: index public factual metadata by default. Do not hold public facts merely because a robots file or missing metadata reuse license raised a speculative concern. Retain factual validation, provenance, budgets, actual access barriers and operator controls. Preserve source links and explicit reasons for every rejected/review item. Ollama and Academic Torrents were investigated as possible further sources, not approved integrations.
 
 The philosophical readings currently in docs/why-open-weights.md are Coin Center, Lawfare and the Oversight Board. Maintain the distinction between arguments for free expression and unsettled legal questions.
 

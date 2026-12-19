@@ -108,7 +108,8 @@ class NoCatalogNamesInCode(unittest.TestCase):
 
     def test_web_code_names_nothing_from_the_catalog(self):
         # The one deliberate exception: the upstream host table names the repository hosts it knows.
-        allowed = {x for u in W.UPSTREAM_HOSTS for x in (u["name"], u["host"])}
+        # A source id may equal the repository host's first label (e.g. huggingface).
+        allowed = {x for u in W.UPSTREAM_HOSTS for x in (u["name"], u["host"], u["host"].split(".")[0])}
         code = {WEB: python_code(WEB), CSS: css_code(CSS)}
         found = []
         for kind, term in sorted(catalog_terms()):

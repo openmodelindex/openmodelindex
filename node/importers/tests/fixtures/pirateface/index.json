@@ -1,4 +1,19 @@
 {
+ "https://huggingface.co/aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt/resolve/a7ad9bbd1001841e23cb8b311dba6e9c22550624/LICENSE": {
+  "content_type": "text/plain",
+  "file": "hf/aesoteric-small/LICENSE",
+  "status": 200
+ },
+ "https://huggingface.co/aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt/resolve/a7ad9bbd1001841e23cb8b311dba6e9c22550624/NOTICE": {
+  "content_type": "text/plain",
+  "file": "hf/aesoteric-small/NOTICE",
+  "status": 200
+ },
+ "https://huggingface.co/aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt/resolve/a7ad9bbd1001841e23cb8b311dba6e9c22550624/README.md": {
+  "content_type": "text/plain",
+  "file": "hf/aesoteric-small/README.md",
+  "status": 200
+ },
  "https://huggingface.co/api/models/Qwen/Qwen4-35B-A3B-FP8/revision/7e689cc8aa1658cac9c3186dacd502852f312385?blobs=true": {
   "content_type": "application/json",
   "file": "hf/Qwen__Qwen4-35B-A3B-FP8.json",
@@ -12,6 +27,11 @@
  "https://huggingface.co/api/models/StillDeadcode/qwen4-35b-a3b-iq8r-rtn/revision/7e3f4bfd8a54687af4be6066ee30508b51b7e84b?blobs=true": {
   "content_type": "application/json",
   "file": "hf/StillDeadcode__qwen4-35b-a3b-iq8r-rtn.json",
+  "status": 200
+ },
+ "https://huggingface.co/api/models/aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt/revision/a7ad9bbd1001841e23cb8b311dba6e9c22550624?blobs=true": {
+  "content_type": "application/json",
+  "file": "hf/aesoteric__DeepSeek-V4.1-Flash-1214.json",
   "status": 200
  },
  "https://huggingface.co/api/models/deepseek-ai/DeepSeek-V4.1-Flash/revision/dba1be0a40aa45a94ad051997016db3960a90277?blobs=true": {
@@ -72,6 +92,11 @@
  "https://pirateface.co/api/torrents?repo=StillDeadcode/qwen4-35b-a3b-iq8r-rtn": {
   "content_type": "application/json",
   "file": "pf/StillDeadcode_qwen4-35b-a3b-iq8r-rtn.json",
+  "status": 200
+ },
+ "https://pirateface.co/api/torrents?repo=aesoteric/DeepSeek-V4.1-Flash-1214-Uncensored-STQ-2.7bpw-Basalt": {
+  "content_type": "application/json",
+  "file": "pf/aesoteric_DeepSeek-V4.1-Flash-1214.json",
   "status": 200
  },
  "https://pirateface.co/api/torrents?repo=deepseek-ai/DeepSeek-V4.1-Flash": {
@@ -142,6 +167,11 @@
  "https://pirateface.co/s/DeepSeek-V4.1-Flash": {
   "content_type": "text/plain",
   "file": "search/DeepSeek-V4.1-Flash.txt",
+  "status": 200
+ },
+ "https://pirateface.co/s/DeepSeek-V4.1-Flash-1214": {
+  "content_type": "text/plain",
+  "file": "search/DeepSeek-V4.1-Flash-1214.txt",
   "status": 200
  },
  "https://pirateface.co/s/GLM-5.3-Flash": {

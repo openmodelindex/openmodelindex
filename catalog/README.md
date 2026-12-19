@@ -7,6 +7,9 @@ The 27 initial listings were published on piraitebay.com, the first public node,
 up. This folder is the original pilot selection; a node's scheduled import (`omi ingest`) does not
 read it and decides with the rules in [ADMISSION.md](ADMISSION.md).
 
+Later source research and supplied magnets: [SOURCE-LEADS.md](SOURCE-LEADS.md)
+(Bit Face and Aesoteric, checked 2026-12-18).
+
 | Path | Contents |
 |---|---|
 | `initial/listings.jsonl` | 27 listings: 15 OpenFace BitTorrent packages (kind 2003), 12 6529 AI IPFS folders (kind 7864) |

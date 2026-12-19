@@ -24,10 +24,12 @@ import source_hf as HF  # noqa: E402
 import source_openface as OF  # noqa: E402
 import source_pirateface as PF  # noqa: E402
 import source_nostrface as NF  # noqa: E402
+import source_bitface as BF  # noqa: E402
+import source_huggingface as HUB  # noqa: E402
 from importer_common import ImportError_, V  # noqa: E402
 
 DEFAULT_CACHE = os.environ.get("OMI_IMPORT_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "omi-import")
-SOURCES = ("openface", "6529", "pirateface", "nostrface")
+SOURCES = ("openface", "6529", "pirateface", "nostrface", "bitface", "huggingface")
 
 
 def die(msg, code=1):
@@ -96,9 +98,19 @@ def cmd_fetch(a):
                             print("  %s: %s" % (m["repo_id"], p))
                 except ImportError_ as e:
                     print("  hf: %s" % e)
+    elif src in ("bitface", "huggingface"):
+        mod = BF if src == "bitface" else HUB
+        data, meta, changed = mod.fetch_fresh(f)
+        print("%s catalog: %d bytes, sha256 %s (%s)" % (
+            src, len(data), meta.get("sha256"), "changed" if changed else "unchanged"))
+        only = sel.get(src) if sel is not None else None
+        kw = {"small_files": a.hf_small_files} if src == "bitface" else {}
+        for kind, item in mod.gather(f, selection=only, **kw):
+            if kind == "reject":
+                print("  %s: %s" % (item["id"], item["reason"][:200]))
     elif src == "pirateface":
         data, meta, changed = PF.fetch_fresh(f)
-        print("pirateface robots.txt and search pages: %d bytes, sha256 %s (%s)" % (
+        print("pirateface public search pages: %d bytes, sha256 %s (%s)" % (
             len(data), meta.get("sha256"), "changed" if changed else "unchanged"))
         n = 0
         for kind, item in PF.gather(f, small_files=a.hf_small_files):
@@ -174,8 +186,13 @@ def gather(a, fetcher, sel):
                     yield "ok", K.convert(reg, e, use_hf=not a.no_hf)
                 except ImportError_ as ex:
                     yield "reject", {"source": "6529", "id": str(e.get("name")), "reason": str(ex)}
+        elif src in ("bitface", "huggingface"):
+            mod = BF if src == "bitface" else HUB
+            only = sel.get(src) if sel is not None else None
+            kw = {"small_files": getattr(a, "hf_small_files", False)} if src == "bitface" else {}
+            yield from mod.gather(fetcher, selection=only, **kw)
         elif src == "pirateface":
-            # Bounded discovery (leads, OMI_PIRATEFACE_REPOS, OMI_PIRATEFACE_QUERIES); honors robots.txt.
+            # Bounded public discovery (leads, OMI_PIRATEFACE_REPOS, OMI_PIRATEFACE_QUERIES).
             # Upstream facts at the pinned revision are always needed (Pirate Face gives no sizes), so
             # --no-hf does not apply; those answers are immutable and cached.
             only = sel.get("pirateface") if sel is not None else None
