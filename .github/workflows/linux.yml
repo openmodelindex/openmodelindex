@@ -390,9 +390,9 @@ jobs:
           retention-days: 7
 
   macos:
-    name: macOS (Homebrew, Intel)
-    # macos-latest uses ARM64 runners, whose capacity constraints can cancel queued jobs.
-    runs-on: macos-15-intel
+    name: macOS (Homebrew)
+    # Keep Homebrew on supported ARM64 and use a fixed runner image.
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
