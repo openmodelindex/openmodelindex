@@ -50,8 +50,10 @@ check "search page answers 200" "$(curl -fsS -o /dev/null -w '%{http_code}' --ma
 check "NIP-11 names the node" "$(curl -fsS --max-time 10 -H 'Accept: application/nostr+json' http://127.0.0.1/ | python3 -c 'import json,sys;print(json.load(sys.stdin)["name"])' 2>/dev/null)" agent-guide-ci
 events() { sudo docker compose exec -T omi omi status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["events"])'; }
 check "synced events from the default peer" "$(wait_for 600 sh -c "[ \"\$(sudo docker compose exec -T omi omi status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"events\"])')\" -gt 0 ]")" yes
+# Events arrive before the sync's verification pass records its final peer status.
+peer_sync_complete() { sudo docker compose exec -T omi omi status --json | python3 -c 'import json,sys;d=json.load(sys.stdin)["peers"];sys.exit(0 if d and all(str(v.get("last_status", "")).startswith("complete") for v in d.values()) else 1)'; }
+check "peer status complete" "$(wait_for 600 peer_sync_complete)" yes
 sudo docker compose exec -T omi omi status | grep -E 'events|peer' | sed 's/^/    /'
-check "peer status complete" "$(sudo docker compose exec -T omi omi status --json | python3 -c 'import json,sys;d=json.load(sys.stdin)["peers"];print(all(str(v.get("last_status","")).startswith("complete") for v in d.values()) and bool(d))')" True
 check "only 80 and 443 published" "$(sudo docker ps --format '{{.Ports}}' | grep -oE '0\.0\.0\.0:[0-9]+' | sort -u | tr '\n' ' ')" "0.0.0.0:443 0.0.0.0:80 "
 if [ "$FAIL" -gt 0 ]; then
   echo "== diagnostics"
